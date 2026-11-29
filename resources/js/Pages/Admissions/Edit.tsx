@@ -109,7 +109,7 @@ export default function AdmissionsEdit({ admission, clinicalStaff = [] }: Props)
     ward_room_no: admission.ward_room_no || '',
     format: admission.format || 'general',
     surgery_type: admission.surgery_type || 'other',
-    diagnosis: admission.diagnosis || '',
+    diagnosis: toUpperCaseValue(admission.diagnosis || ''),
     mrd_no: resolveMrdNo(admission.mrd_no, admission.ip_no),
     payment_mode: normalizePaymentMode(admission.payment_mode),
     insurance_type: admission.insurance_type || '',
@@ -147,8 +147,8 @@ export default function AdmissionsEdit({ admission, clinicalStaff = [] }: Props)
     investigations: admission.investigations || '',
     discharge_at: admission.discharge_at ? admission.discharge_at.slice(0, 16) : '',
     discharge_condition: admission.discharge_condition || '',
-    clinical_history: admission.clinical_history || '',
-    examination: admission.examination || '',
+    clinical_history: toUpperCaseValue(admission.clinical_history || ''),
+    examination: toUpperCaseValue(admission.examination || ''),
     treatment_course: admission.treatment_course || '',
     medication_orders: admission.medication_orders || '',
     discharge_advice: admission.discharge_advice || '',
@@ -600,9 +600,12 @@ export default function AdmissionsEdit({ admission, clinicalStaff = [] }: Props)
                 <label className="form-label required">Provisional / Admission Diagnosis</label>
                 <textarea
                   className={`form-control ${errors.diagnosis ? 'is-invalid' : ''}`}
+                  style={{ textTransform: 'uppercase' }}
                   rows={2}
                   value={data.diagnosis}
-                  onChange={(e) => setData('diagnosis', e.target.value)}
+                  onChange={(e) =>
+                    handleNormalizedInputChange(e, toUpperCaseValue, (val) => setData('diagnosis', val))
+                  }
                   required
                 />
                 {errors.diagnosis && <div className="invalid-feedback">{errors.diagnosis}</div>}

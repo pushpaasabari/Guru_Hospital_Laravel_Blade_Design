@@ -2,11 +2,13 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Requests\Concerns\HasClinicalInputNormalization;
 use App\Http\Requests\Concerns\HasInsuranceValidationRules;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateDischargeRequest extends FormRequest
 {
+    use HasClinicalInputNormalization;
     use HasInsuranceValidationRules;
 
     public function authorize(): bool

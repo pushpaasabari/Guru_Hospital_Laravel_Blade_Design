@@ -77,7 +77,7 @@ class AdmissionInputNormalizationTest extends TestCase
             'staff_nurse' => 'MISS SOUDNHARYA',
             'ot_technician' => 'OT TECH SELVAM',
             'pediatrician_name' => 'DR. NITHYAPRIYA',
-            'diagnosis' => 'G3P1L1A1 / TWINS / Preterm',
+            'diagnosis' => 'G3P1L1A1 / TWINS / PRETERM',
             'anaesthesia_type' => 'Spinal Anesthesia (SA)',
         ]);
 
@@ -113,8 +113,45 @@ class AdmissionInputNormalizationTest extends TestCase
             'address' => '18B NORTH MAIN ROAD, PENNAGARAM, TAMIL NADU - 636810',
             'contact' => '9876543210',
             'consultant' => 'DR. PRIYA SUNDARAM',
-            'diagnosis' => 'Updated mixed case diagnosis',
+            'diagnosis' => 'UPDATED MIXED CASE DIAGNOSIS',
         ]);
+    }
+
+    public function test_diagnosis_clinical_history_and_examination_always_store_in_uppercase(): void
+    {
+        $storeResp = $this->actingAs($this->nurse)->post(route('admissions.store'), [
+            'patient_name' => 'Devika S',
+            'uhid' => '2026/1090',
+            'ip_no' => 'IP-CAPS-CLIN-01',
+            'age' => '27',
+            'sex' => 'Female',
+            'admission_at' => '2026-11-29 09:00:00',
+            'diagnosis' => 'Primi / term / oligohydramnios',
+            'clinical_history' => 'C/o abdominal pain since morning. Admitted for safe confinement.',
+            'examination' => "O/E: No pallor, Mild B/L PE (+)\nCVS & RS: NAD\nP/A: Uterus term | not acting | FHR: 136 bpm",
+            'format' => 'general',
+            'surgery_type' => 'delivery',
+        ]);
+
+        $storeResp->assertSessionHasNoErrors();
+
+        $admission = Admission::where('ip_no', 'IP-CAPS-CLIN-01')->firstOrFail();
+        $this->assertSame('PRIMI / TERM / OLIGOHYDRAMNIOS', $admission->diagnosis);
+        $this->assertSame('C/O ABDOMINAL PAIN SINCE MORNING. ADMITTED FOR SAFE CONFINEMENT.', $admission->clinical_history);
+        $this->assertSame("O/E: NO PALLOR, MILD B/L PE (+)\nCVS & RS: NAD\nP/A: UTERUS TERM | NOT ACTING | FHR: 136 BPM", $admission->examination);
+
+        // Stage 2 (2.1 Clinical History & 2.2 Clinical & Systemic Examination) update preserves strict CAPS
+        $clinicalResp = $this->actingAs($this->nurse)->put(route('admissions.clinical.update', $admission), [
+            'clinical_history' => 'Primi | EDD 12.12.2026 | C/o leaking P/V since 1 hour',
+            'examination' => "O/E: Conscious, afebrile\nP/V: Cervix uneffaced | OS admit 1 finger | show (+)",
+            'next_step' => 'stay',
+        ]);
+
+        $clinicalResp->assertSessionHasNoErrors();
+        $admission->refresh();
+
+        $this->assertSame('PRIMI | EDD 12.12.2026 | C/O LEAKING P/V SINCE 1 HOUR', $admission->clinical_history);
+        $this->assertSame("O/E: CONSCIOUS, AFEBRILE\nP/V: CERVIX UNEFFACED | OS ADMIT 1 FINGER | SHOW (+)", $admission->examination);
     }
 
     public function test_surgery_stage_update_always_stores_surgical_and_anaesthesia_team_in_uppercase(): void

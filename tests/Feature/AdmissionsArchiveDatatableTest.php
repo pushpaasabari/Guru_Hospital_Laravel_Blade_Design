@@ -67,7 +67,7 @@ class AdmissionsArchiveDatatableTest extends TestCase
             ->where('counts.draft', 1)
             ->where('counts.in_admission', 1)
             ->has('admissions.data', 2)
-            ->where('admissions.data.0.diagnosis', 'Right Ureteric Calculus')
+            ->where('admissions.data.0.diagnosis', 'RIGHT URETERIC CALCULUS')
             ->where('admissions.data.1.mrd_no', 'MRD-2026/801')
         );
 

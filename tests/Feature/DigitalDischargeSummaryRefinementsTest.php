@@ -555,7 +555,7 @@ class DigitalDischargeSummaryRefinementsTest extends TestCase
         $this->assertStringContainsString('<div class="a4-clinical-row" style="grid-template-columns: minmax(0, 1fr);">', $page1Html);
         $this->assertStringNotContainsString('repeat(2, minmax(0, 1fr))', $page1Html);
         $this->assertStringContainsString('<span class="a4-lbl">&nbsp;</span>', $page1Html);
-        $this->assertStringContainsString('Swelling in right groin for 6 months', $page1Html);
+        $this->assertStringContainsString('SWELLING IN RIGHT GROIN FOR 6 MONTHS', $page1Html);
     }
 
     public function test_investigations_does_not_fallback_to_discharge_vitals_when_stage3_vitals_are_empty(): void

@@ -14,6 +14,7 @@ use App\Models\ClinicalStaff;
 use App\Models\DocumentRevision;
 use App\Models\Newborn;
 use App\Services\AuditService;
+use App\Support\AdmissionInputNormalizer;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -157,6 +158,9 @@ class AdmissionController extends Controller
             'clinical_history' => ['nullable', 'string', 'max:10000'],
             'examination' => ['nullable', 'string', 'max:10000'],
         ]);
+
+        $validated['clinical_history'] = AdmissionInputNormalizer::toUpper($validated['clinical_history'] ?? null);
+        $validated['examination'] = AdmissionInputNormalizer::toUpper($validated['examination'] ?? null);
 
         $oldData = $admission->toArray();
         $admission->update($validated);

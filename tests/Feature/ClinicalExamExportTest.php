@@ -85,7 +85,7 @@ class ClinicalExamExportTest extends TestCase
         $this->assertStringContainsString('2.2 Clinical & Systemic Examination', $csv);
         $this->assertStringContainsString('MRS. ANITHA', $csv);
         $this->assertStringContainsString('MR. RAMESH', $csv);
-        $this->assertStringContainsString('O/E: Conscious, afebrile, no pallor', $csv);
+        $this->assertStringContainsString('O/E: CONSCIOUS, AFEBRILE, NO PALLOR', $csv);
 
         $this->assertDatabaseHas('audit_logs', [
             'action' => 'admission.clinical_exam_exported',
@@ -139,7 +139,7 @@ class ClinicalExamExportTest extends TestCase
         $this->assertSame(2, $nadLine['count']);
 
         $topPhrases = collect($payload['summary']['top_examination_phrases']);
-        $consciousPhrase = $topPhrases->firstWhere('phrase', 'Conscious');
+        $consciousPhrase = $topPhrases->firstWhere('phrase', 'CONSCIOUS');
         $this->assertNotNull($consciousPhrase);
         $this->assertSame(2, $consciousPhrase['count']);
 

@@ -566,7 +566,7 @@ export default function DigitalDischargeSummaryPreview({
         {isFilled(admission.diagnosis) && (
           <div className="a4-diagnosis-card">
             <span className="a4-lbl">Final Diagnosis</span>
-            <div className="a4-diagnosis-val">{admission.diagnosis}</div>
+            <div className="a4-diagnosis-val">{String(admission.diagnosis).toUpperCase()}</div>
           </div>
         )}
 
@@ -581,13 +581,13 @@ export default function DigitalDischargeSummaryPreview({
             {hasComplaints && (
               <div className="a4-clinical-col">
                 <span className="a4-lbl">Presenting Complaints</span>
-                <span className="a4-val">{renderMultiline(rawComplaints)}</span>
+                <span className="a4-val">{renderMultiline(String(rawComplaints).toUpperCase())}</span>
               </div>
             )}
             {hasHpi && (
               <div className="a4-clinical-col">
                 <span className="a4-lbl">History of Present Illness</span>
-                <span className="a4-val">{renderMultiline(rawHpi)}</span>
+                <span className="a4-val">{renderMultiline(String(rawHpi).toUpperCase())}</span>
               </div>
             )}
           </div>
@@ -596,7 +596,7 @@ export default function DigitalDischargeSummaryPreview({
         {hasExam && (
           <div className="a4-clinical-block">
             <span className="a4-lbl">Clinical Examination</span>
-            <span className="a4-val">{renderMultiline(admission.examination)}</span>
+            <span className="a4-val">{renderMultiline(String(admission.examination).toUpperCase())}</span>
           </div>
         )}
 

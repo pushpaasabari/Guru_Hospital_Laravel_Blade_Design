@@ -476,10 +476,13 @@ export default function AdmissionsCreate({ clinicalStaff = [] }: Props) {
                 <label className="form-label required">Provisional / Admission Diagnosis</label>
                 <textarea
                   className={`form-control ${errors.diagnosis ? 'is-invalid' : ''}`}
+                  style={{ textTransform: 'uppercase' }}
                   rows={2}
                   value={data.diagnosis}
-                  onChange={(e) => setData('diagnosis', e.target.value)}
-                  placeholder="e.g. G3P1L1A1 / TWINS / Preterm / PROM"
+                  onChange={(e) =>
+                    handleNormalizedInputChange(e, toUpperCaseValue, (val) => setData('diagnosis', val))
+                  }
+                  placeholder="e.g. G3P1L1A1 / TWINS / PRETERM / PROM"
                   required
                 />
                 {errors.diagnosis && <div className="invalid-feedback">{errors.diagnosis}</div>}

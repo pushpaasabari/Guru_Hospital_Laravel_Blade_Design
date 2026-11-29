@@ -6,6 +6,7 @@ import ActionDropdown, {
   buildClinicalExamExportMenuItems,
   buildClinicalExamExportUrl,
 } from '@/Components/ActionDropdown';
+import { handleNormalizedInputChange, toUpperCaseValue } from '@/utils/inputNormalizers';
 import {
   CLINICAL_EXAM_PRESET_GROUPS,
   ExamBundleType,
@@ -76,8 +77,8 @@ export default function AdmissionsClinical({ admission }: Props) {
   const [showObstetricPresets, setShowObstetricPresets] = useState<boolean>(isObgContext);
   const [fhrInput, setFhrInput] = useState<string>('');
   const { data, setData, put, processing, errors } = useForm({
-    clinical_history: admission.clinical_history || '',
-    examination: admission.examination || '',
+    clinical_history: toUpperCaseValue(admission.clinical_history || ''),
+    examination: toUpperCaseValue(admission.examination || ''),
     next_step: 'test-reports',
   });
 
@@ -143,10 +144,13 @@ export default function AdmissionsClinical({ admission }: Props) {
               </label>
               <textarea
                 className={`form-control ${errors.clinical_history ? 'is-invalid' : ''}`}
+                style={{ textTransform: 'uppercase' }}
                 rows={5}
                 value={data.clinical_history}
-                onChange={(e) => setData('clinical_history', e.target.value)}
-                placeholder="e.g. G3P1L1A1 / TWINS / EDD 22-9-2026 / admitted for safe confinement. C/O abdominal pain for 2 hours."
+                onChange={(e) =>
+                  handleNormalizedInputChange(e, toUpperCaseValue, (val) => setData('clinical_history', val))
+                }
+                placeholder="e.g. G3P1L1A1 / TWINS / EDD 22-9-2026 / ADMITTED FOR SAFE CONFINEMENT. C/O ABDOMINAL PAIN FOR 2 HOURS."
               />
               {errors.clinical_history && (
                 <div className="invalid-feedback">{errors.clinical_history}</div>
@@ -357,13 +361,16 @@ export default function AdmissionsClinical({ admission }: Props) {
               </label>
               <textarea
                 className={`form-control ${errors.examination ? 'is-invalid' : ''}`}
+                style={{ textTransform: 'uppercase' }}
                 rows={5}
                 value={data.examination}
-                onChange={(e) => setData('examination', e.target.value)}
+                onChange={(e) =>
+                  handleNormalizedInputChange(e, toUpperCaseValue, (val) => setData('examination', val))
+                }
                 placeholder={
                   isObgContext
-                    ? 'e.g. O/E: No pallor, Mild B/L PE (+) | CVS & RS: NAD\nP/A: Uterus term | not acting | head mobile | FHR: 136 bpm\nP/V: Cervix uneffaced | OS admit 1 finger | no show / draining P/V'
-                    : 'e.g. CVS: NAD\nRS: Clear\nAbdomen: Soft, no mass, no free fluid, no organomegaly'
+                    ? 'e.g. O/E: NO PALLOR, MILD B/L PE (+) | CVS & RS: NAD\nP/A: UTERUS TERM | NOT ACTING | HEAD MOBILE | FHR: 136 BPM\nP/V: CERVIX UNEFFACED | OS ADMIT 1 FINGER | NO SHOW / DRAINING P/V'
+                    : 'e.g. CVS: NAD\nRS: CLEAR\nABDOMEN: SOFT, NO MASS, NO FREE FLUID, NO ORGANOMEGALY'
                 }
               />
               {errors.examination && (

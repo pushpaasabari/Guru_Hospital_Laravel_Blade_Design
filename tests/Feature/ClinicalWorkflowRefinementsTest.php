@@ -102,8 +102,8 @@ class ClinicalWorkflowRefinementsTest extends TestCase
 
         $postRes->assertRedirect(route('admissions.test-reports', $admission));
         $admission->refresh();
-        $this->assertStringContainsString('Safe confinement', $admission->clinical_history);
-        $this->assertStringContainsString('110/70 mmHg', $admission->examination);
+        $this->assertStringContainsString('SAFE CONFINEMENT', $admission->clinical_history);
+        $this->assertStringContainsString('110/70 MMHG', $admission->examination);
     }
 
     public function test_stage_3_vitals_persistence(): void

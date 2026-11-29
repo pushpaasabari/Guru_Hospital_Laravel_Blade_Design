@@ -9,7 +9,7 @@ import QuickAddDropdownModal, {
   QuickAddDropdownConfig,
   SavedDropdownOption,
 } from '../../Components/QuickAddDropdownModal';
-import { defaultMrdFromIp, resolveMrdNo } from '../../utils/inputNormalizers';
+import { defaultMrdFromIp, resolveMrdNo, toUpperCaseValue } from '../../utils/inputNormalizers';
 
 interface AdmissionData {
   id: number;
@@ -233,8 +233,8 @@ export default function AdmissionsDischarge({
     discharge_bp: admission.discharge_bp || '',
     discharge_pulse: admission.discharge_pulse || '',
     discharge_spo2: admission.discharge_spo2 || '',
-    clinical_history: admission.clinical_history || '',
-    examination: admission.examination || '',
+    clinical_history: toUpperCaseValue(admission.clinical_history || ''),
+    examination: toUpperCaseValue(admission.examination || ''),
     treatment_course: '',
     medication_orders: admission.medication_orders || serializeMedications(initialMedRows),
     discharge_advice: admission.discharge_advice || '',

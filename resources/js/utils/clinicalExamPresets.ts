@@ -383,7 +383,7 @@ export function toggleExamPreset(currentText: string, preset: ExamPresetItem): s
     .filter((l) => l.trim().length > 0);
 
   if (selected) {
-    return removePresetTextFromLines(lines, preset).join('\n');
+    return removePresetTextFromLines(lines, preset).join('\n').toUpperCase();
   }
 
   // Remove mutually exclusive findings first so doctors never end up with contradictory notes
@@ -432,12 +432,12 @@ export function toggleExamPreset(currentText: string, preset: ExamPresetItem): s
     );
   }
 
-  return lines.join('\n');
+  return lines.join('\n').toUpperCase();
 }
 
 export function setExamFhrBpm(currentText: string, rawBpm: string): string {
   const cleaned = rawBpm.replace(/[^\d]/g, '').trim();
-  if (!cleaned) return currentText;
+  if (!cleaned) return (currentText || '').toUpperCase();
 
   const fhrText = `FHR: ${cleaned} bpm`;
   let lines = (currentText || '')
@@ -463,7 +463,9 @@ export function setExamFhrBpm(currentText: string, rawBpm: string): string {
     })
     .filter(Boolean);
 
-  return appendToLineGroup(lines, lineMatcher('obstetric'), fhrText, ' | ', `P/A: ${fhrText}`).join('\n');
+  return appendToLineGroup(lines, lineMatcher('obstetric'), fhrText, ' | ', `P/A: ${fhrText}`)
+    .join('\n')
+    .toUpperCase();
 }
 
 const BUNDLE_ITEM_IDS: Record<ExamBundleType, string[]> = {

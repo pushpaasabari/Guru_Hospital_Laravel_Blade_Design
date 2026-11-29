@@ -18,7 +18,7 @@ export function digitsOnlyValue(value: string): string {
  * Normalize a controlled React input value while preserving cursor position when characters are transformed or stripped.
  */
 export function handleNormalizedInputChange(
-  e: React.ChangeEvent<HTMLInputElement>,
+  e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
   transform: (value: string) => string,
   apply: (nextValue: string) => void
 ): void {

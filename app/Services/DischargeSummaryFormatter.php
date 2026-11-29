@@ -1377,7 +1377,11 @@ class DischargeSummaryFormatter
         }
         if (preg_match('/BP\s*[:\-]?\s*([0-9\/\s]+(?:mmHg|mmhg)?)/i', $text, $m)) {
             $bp = trim($m[1]);
-            if (!str_contains(strtolower($bp), 'mmhg')) $bp .= 'mmhg';
+            if (!str_contains(strtolower($bp), 'mmhg')) {
+                $bp .= ' mmHg';
+            } else {
+                $bp = preg_replace('/\bmmhg\b/i', 'mmHg', $bp) ?? $bp;
+            }
             $res['bp'] = $bp;
         }
 
@@ -1633,9 +1637,12 @@ class DischargeSummaryFormatter
         // Preserve clinical examination free of standalone extracted Past History lines if needed
         $hospitalCourse = trim((string) ($admission->treatment_course ?? ''));
 
+        $complaintsText = implode("\n", $complaintsLines);
+        $hpiText = implode("\n", $hpiLines);
+
         return [
-            'complaints' => implode("\n", $complaintsLines) ?: '—',
-            'hpi' => implode("\n", $hpiLines) ?: '—',
+            'complaints' => $complaintsText !== '' ? mb_strtoupper($complaintsText, 'UTF-8') : '—',
+            'hpi' => $hpiText !== '' ? mb_strtoupper($hpiText, 'UTF-8') : '—',
             'has_past_history' => $hasPastHistory,
             'past_history' => $pastHistory,
             'hospital_course' => $hospitalCourse ?: '—',

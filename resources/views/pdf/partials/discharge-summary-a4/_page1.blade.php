@@ -152,7 +152,7 @@
         @if(!empty(trim((string)$admission->diagnosis)) && trim((string)$admission->diagnosis) !== '—')
             <div class="a4-diagnosis-card">
                 <span class="a4-lbl">Final Diagnosis</span>
-                <div class="a4-diagnosis-val">{{ $admission->diagnosis }}</div>
+                <div class="a4-diagnosis-val">{{ mb_strtoupper((string) $admission->diagnosis, 'UTF-8') }}</div>
             </div>
         @endif
 
@@ -182,7 +182,7 @@
         @if($hasExam)
             <div class="a4-clinical-block" style="margin-bottom: 4px;">
                 <span class="a4-lbl">Clinical Examination</span>
-                <span class="a4-val">{!! nl2br(e($admission->examination)) !!}</span>
+                <span class="a4-val">{!! nl2br(e(mb_strtoupper((string) $admission->examination, 'UTF-8'))) !!}</span>
             </div>
         @endif
 

@@ -222,7 +222,7 @@ class DischargeSummaryFormatsTest extends TestCase
         $this->assertNotNull($admission);
         $this->assertEquals('MRS. ANITHA', $admission->patient_name);
         $this->assertEquals('2023/3931', $admission->uhid);
-        $this->assertEquals('G3P1L1A1 / TWINS / Preterm / PROM', $admission->diagnosis);
+        $this->assertEquals('G3P1L1A1 / TWINS / PRETERM / PROM', $admission->diagnosis);
         $this->assertCount(2, $admission->newborns);
 
         // Preview Check via Inertia
@@ -235,7 +235,7 @@ class DischargeSummaryFormatsTest extends TestCase
             ->where('admission.patient_name', 'MRS. ANITHA')
             ->where('admission.ip_no', '2026/567')
             ->where('admission.uhid', '2023/3931')
-            ->where('admission.diagnosis', 'G3P1L1A1 / TWINS / Preterm / PROM')
+            ->where('admission.diagnosis', 'G3P1L1A1 / TWINS / PRETERM / PROM')
             ->has('admission.newborns', 2)
             ->where('admission.newborns.0.neonatal_care', fn ($care) => str_contains($care, 'NICU'))
             ->where('admission.newborns.1.birth_weight_kg', 2.25)
@@ -273,7 +273,7 @@ class DischargeSummaryFormatsTest extends TestCase
         $this->assertNotNull($admission);
         $this->assertEquals('MR. GOPALAKRISHNAN', $admission->patient_name);
         $this->assertEquals('2026/1247', $admission->uhid);
-        $this->assertEquals('Right Lower Ureteric Calculus', $admission->diagnosis);
+        $this->assertEquals('RIGHT LOWER URETERIC CALCULUS', $admission->diagnosis);
         $this->assertEquals('other', $admission->surgery_type);
 
         // Preview Check via Inertia
@@ -286,7 +286,7 @@ class DischargeSummaryFormatsTest extends TestCase
             ->where('admission.patient_name', 'MR. GOPALAKRISHNAN')
             ->where('admission.ip_no', '2026/507')
             ->where('admission.uhid', '2026/1247')
-            ->where('admission.diagnosis', 'Right Lower Ureteric Calculus')
+            ->where('admission.diagnosis', 'RIGHT LOWER URETERIC CALCULUS')
             ->where('admission.surgery_type', 'other')
         );
 
