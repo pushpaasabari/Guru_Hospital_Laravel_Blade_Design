@@ -570,6 +570,16 @@ class ReportWorkflowTest extends TestCase
                 ->where('records.data.0.id', $mrdSigned->id)
             );
 
+        // Filter by ICD coding status, format, and per_page default (200 for full client DataTable)
+        $this->actingAs($this->user)
+            ->get('/reports/mrd?icd_status=uncoded')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('records.total', 1)
+                ->where('records.data.0.id', $mrdPending->id)
+                ->where('filters.per_page', 200)
+            );
+
         // CSV export contains exact MRD register columns
         $csvResp = $this->actingAs($this->user)->get('/reports/mrd?handover_status=signed&export=csv');
         $csvResp->assertOk();

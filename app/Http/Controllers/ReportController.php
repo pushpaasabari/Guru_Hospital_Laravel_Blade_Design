@@ -307,7 +307,12 @@ class ReportController extends Controller
                     ->orWhere('ip_no', 'like', "%{$search}%")
                     ->orWhere('mrd_no', 'like', "%{$search}%")
                     ->orWhere('icd_code', 'like', "%{$search}%")
-                    ->orWhere('diagnosis', 'like', "%{$search}%");
+                    ->orWhere('diagnosis', 'like', "%{$search}%")
+                    ->orWhere('consultant', 'like', "%{$search}%")
+                    ->orWhere('department', 'like', "%{$search}%")
+                    ->orWhere('procedure_done', 'like', "%{$search}%")
+                    ->orWhere('procedure_name', 'like', "%{$search}%")
+                    ->orWhere('mrd_incharge_name', 'like', "%{$search}%");
             });
         }
 
@@ -329,8 +334,13 @@ class ReportController extends Controller
             $query->where('surgery_type', $workflow);
         }
 
+        if ($format = $request->input('format')) {
+            $query->where('format', $format);
+        }
+
         if ($status = $request->input('status')) {
-            $query->where('status', $status);
+            $normalizedStatus = $status === 'returned' ? 'returned_for_correction' : $status;
+            $query->where('status', $normalizedStatus);
         }
 
         if ($handoverStatus = $request->input('handover_status')) {
@@ -339,6 +349,16 @@ class ReportController extends Controller
             } elseif ($handoverStatus === 'pending') {
                 $query->where(function ($q) {
                     $q->whereNull('mrd_incharge_name')->orWhere('mrd_incharge_name', '');
+                });
+            }
+        }
+
+        if ($icdStatus = $request->input('icd_status')) {
+            if ($icdStatus === 'coded') {
+                $query->whereNotNull('icd_code')->where('icd_code', '!=', '');
+            } elseif ($icdStatus === 'uncoded') {
+                $query->where(function ($q) {
+                    $q->whereNull('icd_code')->orWhere('icd_code', '');
                 });
             }
         }
@@ -381,9 +401,9 @@ class ReportController extends Controller
             );
         }
 
-        $perPage = (int) $request->input('per_page', 50);
-        if ($perPage < 5 || $perPage > 200) {
-            $perPage = 50;
+        $perPage = (int) $request->input('per_page', 200);
+        if ($perPage < 5 || $perPage > 250) {
+            $perPage = 200;
         }
 
         $records = $query->paginate($perPage)->withQueryString();
@@ -397,8 +417,10 @@ class ReportController extends Controller
             'search',
             'payment_mode',
             'surgery_type',
+            'format',
             'status',
             'handover_status',
+            'icd_status',
             'per_page',
         ]);
         $filters['date_basis'] = $request->input('date_basis', 'admission');
