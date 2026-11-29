@@ -42,7 +42,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapse }: Sidebar
     return currentPath.startsWith(path);
   };
 
-  const adminPaths = ['/templates', '/clinical-staff', '/anesthesia-types', '/users', '/backups', '/audit-logs'];
+  const adminPaths = ['/templates', '/clinical-staff', '/anesthesia-types', '/users', '/backups', '/audit-logs', '/downloads'];
   const isAnyAdminActive = adminPaths.some((p) => isLinkActive(p));
 
   const reportPaths = ['/reports/day', '/reports/mrd', '/reports/birth', '/reports/surgery', '/reports/medical', '/reports/month-wise', '/reports'];
@@ -473,6 +473,19 @@ export default function Sidebar({ collapsed = false, onToggleCollapse }: Sidebar
                         >
                           <i className="bi bi-shield-check icon-audit"></i>
                           <span>Audit Trail</span>
+                        </Link>
+                      )}
+
+                      {(user.is_admin || user.can_view_audit) && (
+                        <Link
+                          href="/downloads"
+                          prefetch
+                          className={`fg-sidebar-sublink ${isLinkActive('/downloads') ? 'active' : ''}`}
+                          onClick={closeMobile}
+                          title="Data Downloads & Exports"
+                        >
+                          <i className="bi bi-cloud-download text-primary"></i>
+                          <span>Downloads</span>
                         </Link>
                       )}
                     </div>

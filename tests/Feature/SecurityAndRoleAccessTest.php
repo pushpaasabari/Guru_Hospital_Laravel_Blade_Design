@@ -110,9 +110,11 @@ class SecurityAndRoleAccessTest extends TestCase
         ]);
         $response->assertForbidden();
 
-        // Auditor CAN view audit logs
+        // Auditor CAN view audit logs & administration downloads
         $response = $this->actingAs($this->auditor)->get(route('audit.index'));
         $response->assertStatus(200);
+
+        $this->actingAs($this->auditor)->get(route('downloads.index'))->assertStatus(200);
     }
 
     public function test_admin_can_create_new_staff_user(): void
@@ -212,6 +214,11 @@ class SecurityAndRoleAccessTest extends TestCase
             ->get(route('anesthesia-types.index'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page->component('AnesthesiaTypes/Index'));
+
+        $this->actingAs($this->admin)
+            ->get(route('downloads.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('Downloads/Index'));
     }
 }
 

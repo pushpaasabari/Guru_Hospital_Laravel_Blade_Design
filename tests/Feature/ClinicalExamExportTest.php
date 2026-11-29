@@ -155,4 +155,50 @@ class ClinicalExamExportTest extends TestCase
 
         $this->assertGreaterThanOrEqual(2, AuditLog::where('action', 'admission.clinical_exam_exported')->count());
     }
+
+    public function test_administration_downloads_hub_enforces_access_and_reports_metrics(): void
+    {
+        $this->createAdmission([
+            'patient_name' => 'MRS. DOWNLOAD ONE',
+            'uhid' => 'GH/301',
+            'ip_no' => 'IP/301',
+            'clinical_history' => 'G2P1L1 at term',
+            'examination' => 'CVS: NAD, RS: CLEAR',
+            'status' => 'generated',
+        ]);
+
+        $this->createAdmission([
+            'patient_name' => 'MR. DOWNLOAD TWO',
+            'uhid' => 'GH/302',
+            'ip_no' => 'IP/302',
+            'sex' => 'Male',
+            'examination' => null,
+            'clinical_history' => null,
+            'status' => 'draft',
+        ]);
+
+        // Guests redirect to login; regular clinical roles cannot open Administration Downloads
+        $this->get(route('downloads.index'))->assertRedirect(route('login'));
+        $this->actingAs($this->user)->get(route('downloads.index'))->assertForbidden();
+
+        $admin = User::create([
+            'name' => 'Hospital Admin',
+            'email' => 'admin.dl@guruhospital.local',
+            'password' => bcrypt('Secret123!'),
+            'role' => 'administrator',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('downloads.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Downloads/Index')
+                ->where('stats.total_admissions', 2)
+                ->where('stats.filled_2_2_exams', 1)
+                ->where('stats.filled_2_1_history', 1)
+                ->where('stats.generated_count', 1)
+                ->has('consultants', 1)
+            );
+    }
 }

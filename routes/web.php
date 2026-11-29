@@ -10,6 +10,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DatabaseBackupController;
 use App\Http\Controllers\DocumentApprovalController;
 use App\Http\Controllers\DocumentPackController;
+use App\Http\Controllers\DownloadsController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\TemplateController;
 use App\Http\Controllers\UserController;
@@ -85,6 +86,9 @@ Route::middleware('auth')->group(function () {
 
     // Audit Logs (Admins & Auditors)
     Route::get('/audit-logs', [AuditLogController::class, 'index'])->name('audit.index');
+
+    // Data Downloads Hub (Admins & Auditors)
+    Route::get('/downloads', [DownloadsController::class, 'index'])->name('downloads.index');
 
     // Clinical Staff & Doctors Management (Admins)
     Route::get('/clinical-staff', [ClinicalStaffController::class, 'index'])->name('clinical-staff.index');

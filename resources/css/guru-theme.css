@@ -1498,6 +1498,16 @@ body {
   background: var(--fg-surface-soft, #f8fafc);
 }
 
+.fg-download-tile {
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.fg-download-tile:hover {
+  border-color: #94a3b8 !important;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06) !important;
+  transform: translateY(-1px);
+}
+
 .fg-sidebar-sublink:hover i {
   transform: translateX(1px);
 }
