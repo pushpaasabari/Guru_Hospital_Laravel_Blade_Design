@@ -1,3 +1,7 @@
+import { splitPatientNamePrefix } from './inputNormalizers';
+
+const EXTRA_TITLE_PATTERN = /^(?:smt|selvi|kumari|b\/o|shri)(?:\.(?=\s*\S)|\s+)/i;
+
 /**
  * Discharge Intimation WhatsApp/SMS Message Generator
  * Format strictly matches the official Guru Hospital TN VHN/PHC discharge intimation structure:
@@ -83,8 +87,9 @@ export function formatPatientHeader(
   let formattedName = name.trim();
   const isFemale = (sex || '').toLowerCase().startsWith('f');
 
-  // Check if name already begins with a title
-  const hasTitle = /^(mr\.|mrs\.|ms\.|dr\.|master|smt\.|baby)\b/i.test(formattedName);
+  // Check if name already begins with a salutation/title (dotted or undotted)
+  const { prefix } = splitPatientNamePrefix(formattedName);
+  const hasTitle = prefix !== '' || EXTRA_TITLE_PATTERN.test(formattedName);
   if (!hasTitle) {
     formattedName = isFemale ? `Mrs. ${formattedName}` : `Mr. ${formattedName}`;
   }
