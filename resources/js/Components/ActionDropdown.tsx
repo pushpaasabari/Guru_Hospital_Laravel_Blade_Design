@@ -30,9 +30,11 @@ export type ActionDropdownItem =
     };
 
 export interface ActionDropdownProps {
-  primaryAction: React.ReactNode;
+  primaryAction?: React.ReactNode;
+  triggerLabel?: React.ReactNode;
   items: ActionDropdownItem[];
   toggleClassName?: string;
+  toggleStyle?: React.CSSProperties;
   groupClassName?: string;
   toggleTitle?: string;
   align?: 'start' | 'end';
@@ -42,13 +44,15 @@ export interface ActionDropdownProps {
 }
 
 /**
- * Self-contained React split dropdown rendered with viewport coordinates so it never
- * clips inside overflow-hidden cards or horizontally scrollable tables and needs no Bootstrap JS.
+ * Self-contained React split or single-button dropdown rendered with viewport coordinates
+ * so it never clips inside overflow-hidden cards or tables and needs no Bootstrap JS.
  */
 export default function ActionDropdown({
   primaryAction,
+  triggerLabel,
   items,
   toggleClassName = 'btn btn-outline-secondary dropdown-toggle dropdown-toggle-split',
+  toggleStyle,
   groupClassName = 'btn-group btn-group-sm',
   toggleTitle = 'More options',
   align = 'end',
@@ -123,13 +127,18 @@ export default function ActionDropdown({
       <button
         type="button"
         className={toggleClassName}
+        style={toggleStyle}
         aria-expanded={open}
         aria-haspopup="menu"
         title={toggleTitle}
         disabled={disabled}
         onClick={() => setOpen((prev) => !prev)}
       >
-        <span className="visually-hidden">{toggleTitle}</span>
+        {primaryAction ? (
+          <span className="visually-hidden">{toggleTitle}</span>
+        ) : (
+          triggerLabel ?? toggleTitle
+        )}
       </button>
 
       {open && (

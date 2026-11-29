@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link, router } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
 import ActionDropdown, { ActionDropdownItem } from './ActionDropdown';
 import DataTablePaginationFooter, { DataTableSortIcon } from './DataTablePaginationFooter';
 import { formatDate, parseWallClockParts } from '../utils/dateFormatter';
@@ -474,14 +474,35 @@ export default function MrdDataTable({
     );
   };
 
-  const buildRowReviewMenuItems = (item: MrdRecord): ActionDropdownItem[] => [
+  const buildRowActionMenuItems = (item: MrdRecord): ActionDropdownItem[] => [
     { type: 'header', label: 'MRD & Dossier Actions' },
+    {
+      type: 'external',
+      label: 'Download MRD Form PDF',
+      href: `/admissions/${item.id}/documents/pdf/mrd-form`,
+      iconClass: 'bi bi-file-earmark-pdf text-success',
+      className: 'fw-semibold',
+    },
     {
       type: 'inertia',
       label: 'Review Document Pack',
       href: `/admissions/${item.id}/documents/preview`,
       iconClass: 'bi bi-eye text-primary',
+      className: 'fw-semibold',
     },
+    {
+      type: 'external',
+      label: 'Discharge Summary PDF',
+      href: `/admissions/${item.id}/documents/pdf/discharge-summary`,
+      iconClass: 'bi bi-file-earmark-text text-secondary',
+    },
+    {
+      type: 'external',
+      label: 'Complete 3-in-1 Pack PDF',
+      href: `/admissions/${item.id}/documents/pdf/pack`,
+      iconClass: 'bi bi-collection text-dark',
+    },
+    { type: 'divider' },
     {
       type: 'inertia',
       label: 'Edit MRD & Sign-Off (Stage 5)',
@@ -499,19 +520,6 @@ export default function MrdDataTable({
       label: 'Audit Trail & Revisions',
       href: `/documents/${item.id}/history`,
       iconClass: 'bi bi-clock-history text-dark',
-    },
-    { type: 'divider' },
-    {
-      type: 'external',
-      label: 'Download MRD Form PDF',
-      href: `/admissions/${item.id}/documents/pdf/mrd-form`,
-      iconClass: 'bi bi-file-earmark-pdf text-success',
-    },
-    {
-      type: 'external',
-      label: 'Download Discharge Summary PDF',
-      href: `/admissions/${item.id}/documents/pdf/discharge-summary`,
-      iconClass: 'bi bi-file-earmark-text text-primary',
     },
   ];
 
@@ -825,7 +833,7 @@ export default function MrdDataTable({
         <table className="table table-hover align-top mb-0 fg-fit-table fg-table-compact fg-table-stack-lg" style={{ fontSize: '12px' }}>
           <thead className="table-light text-muted small text-uppercase" style={{ fontSize: '11px', letterSpacing: '0.04em' }}>
             <tr>
-              <th className="ps-3 text-center" style={{ width: '4%', userSelect: 'none' }}>
+              <th className="text-center" style={{ width: '5%', userSelect: 'none', whiteSpace: 'nowrap' }}>
                 S.No
               </th>
               <th
@@ -840,7 +848,7 @@ export default function MrdDataTable({
               </th>
               <th
                 onClick={() => handleSort('patient_name')}
-                style={{ cursor: 'pointer', userSelect: 'none', width: '13%' }}
+                style={{ cursor: 'pointer', userSelect: 'none', width: '12.5%' }}
                 className={sortField === 'patient_name' ? 'bg-primary-subtle text-primary' : ''}
               >
                 <div className="d-flex align-items-center justify-content-between gap-1">
@@ -850,7 +858,7 @@ export default function MrdDataTable({
               </th>
               <th
                 onClick={() => handleSort('admission_at')}
-                style={{ cursor: 'pointer', userSelect: 'none', width: '11%' }}
+                style={{ cursor: 'pointer', userSelect: 'none', width: '10.5%' }}
                 className={sortField === 'admission_at' ? 'bg-primary-subtle text-primary' : ''}
               >
                 <div className="d-flex align-items-center justify-content-between gap-1">
@@ -860,7 +868,7 @@ export default function MrdDataTable({
               </th>
               <th
                 onClick={() => handleSort('icd_code')}
-                style={{ cursor: 'pointer', userSelect: 'none', width: '13%' }}
+                style={{ cursor: 'pointer', userSelect: 'none', width: '12%' }}
                 className={sortField === 'icd_code' ? 'bg-primary-subtle text-primary' : ''}
               >
                 <div className="d-flex align-items-center justify-content-between gap-1">
@@ -900,7 +908,7 @@ export default function MrdDataTable({
               </th>
               <th
                 onClick={() => handleSort('status')}
-                style={{ cursor: 'pointer', userSelect: 'none', width: '8%' }}
+                style={{ cursor: 'pointer', userSelect: 'none', width: '9%' }}
                 className={sortField === 'status' ? 'bg-primary-subtle text-primary' : ''}
               >
                 <div className="d-flex align-items-center justify-content-between gap-1">
@@ -908,7 +916,7 @@ export default function MrdDataTable({
                   <DataTableSortIcon active={sortField === 'status'} direction={sortDirection} />
                 </div>
               </th>
-              <th className="text-end pe-3 no-print" style={{ width: '10%', userSelect: 'none' }}>
+              <th className="text-end no-print" style={{ width: '10%', userSelect: 'none' }}>
                 Actions
               </th>
             </tr>
@@ -947,7 +955,7 @@ export default function MrdDataTable({
 
                 return (
                   <tr key={item.id}>
-                    <td className="ps-3 text-center fw-semibold text-muted" data-label="S.No">
+                    <td className="text-center px-1 fw-semibold text-muted" data-label="S.No">
                       {rowOffset + idx + 1}
                     </td>
 
@@ -1058,38 +1066,27 @@ export default function MrdDataTable({
                     <td data-label="Status">
                       <span
                         className={`badge text-uppercase ${getStatusBadgeClass(item.status)}`}
-                        style={{ fontSize: '9.5px', padding: '3px 6px' }}
+                        style={{ fontSize: '9px', padding: '3px 5px' }}
                       >
                         {item.status.replace(/_/g, ' ')}
                       </span>
                     </td>
 
-                    <td className="text-end pe-3 no-print" data-label="Actions">
-                      <div className="d-inline-flex flex-wrap justify-content-end gap-1">
-                        <a
-                          href={`/admissions/${item.id}/documents/pdf/mrd-form`}
-                          className="btn btn-sm btn-outline-success"
-                          title="Download MRD Inpatient Form PDF"
-                          style={{ borderRadius: '8px', fontSize: '11px', padding: '3px 7px', whiteSpace: 'nowrap' }}
-                        >
-                          <i className="bi bi-file-earmark-pdf me-1"></i>MRD Form
-                        </a>
-                        <ActionDropdown
-                          toggleTitle="More MRD record actions"
-                          fontSize="12px"
-                          items={buildRowReviewMenuItems(item)}
-                          primaryAction={
-                            <Link
-                              href={`/admissions/${item.id}/documents/preview`}
-                              prefetch
-                              className="btn btn-outline-secondary"
-                              style={{ fontSize: '11px', padding: '3px 7px', whiteSpace: 'nowrap' }}
-                            >
-                              <i className="bi bi-eye me-1"></i>Review
-                            </Link>
-                          }
-                        />
-                      </div>
+                    <td className="text-end no-print" data-label="Actions">
+                      <ActionDropdown
+                        toggleTitle="MRD & dossier actions"
+                        toggleClassName="btn btn-sm btn-outline-secondary dropdown-toggle d-inline-flex align-items-center gap-1"
+                        toggleStyle={{
+                          borderRadius: '8px',
+                          fontSize: '11px',
+                          padding: '3px 7px',
+                          whiteSpace: 'nowrap',
+                        }}
+                        groupClassName="d-inline-block"
+                        triggerLabel={<span>Actions</span>}
+                        fontSize="12px"
+                        items={buildRowActionMenuItems(item)}
+                      />
                     </td>
                   </tr>
                 );
