@@ -769,7 +769,8 @@ class DischargeSummaryFormatter
             $existingLabels = array_column($items, 'label');
             $existingSet = array_flip($existingLabels);
 
-            $bpVal = trim((string)($admission->vital_bp ?: $admission->discharge_bp));
+            // Investigations only displays Stage 3.1 diagnostic vitals; never fall back to Stage 5.1 discharge vitals.
+            $bpVal = trim((string) ($admission->vital_bp ?? ''));
             if ($bpVal !== '' && $bpVal !== '—' && !isset($existingSet['BP'])) {
                 $items[] = [
                     'label' => 'BP',
@@ -780,7 +781,7 @@ class DischargeSummaryFormatter
                 ];
             }
 
-            $pulseVal = trim((string)($admission->vital_pulse ?: $admission->discharge_pulse));
+            $pulseVal = trim((string) ($admission->vital_pulse ?? ''));
             if ($pulseVal !== '' && $pulseVal !== '—' && !isset($existingSet['PULSE'])) {
                 $items[] = [
                     'label' => 'PULSE',
@@ -791,7 +792,7 @@ class DischargeSummaryFormatter
                 ];
             }
 
-            $spo2Val = trim((string)($admission->vital_spo2 ?: $admission->discharge_spo2));
+            $spo2Val = trim((string) ($admission->vital_spo2 ?? ''));
             if ($spo2Val !== '' && $spo2Val !== '—' && !isset($existingSet['SPO2'])) {
                 $items[] = [
                     'label' => 'SPO2',

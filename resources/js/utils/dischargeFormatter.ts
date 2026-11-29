@@ -548,7 +548,8 @@ export function formatInvestigations(
   if (admission) {
     const existingLabels = new Set(items.map((i) => i.label));
 
-    const bpVal = (admission.vital_bp || admission.discharge_bp || '').trim();
+    // Investigations only displays Stage 3.1 diagnostic vitals; never fall back to Stage 5.1 discharge vitals.
+    const bpVal = (admission.vital_bp || '').trim();
     if (bpVal && bpVal !== '—' && !existingLabels.has('BP')) {
       items.push({
         label: 'BP',
@@ -559,7 +560,7 @@ export function formatInvestigations(
       });
     }
 
-    const pulseVal = (admission.vital_pulse || admission.discharge_pulse || '').trim();
+    const pulseVal = (admission.vital_pulse || '').trim();
     if (pulseVal && pulseVal !== '—' && !existingLabels.has('PULSE')) {
       items.push({
         label: 'PULSE',
@@ -570,7 +571,7 @@ export function formatInvestigations(
       });
     }
 
-    const spo2Val = (admission.vital_spo2 || admission.discharge_spo2 || '').trim();
+    const spo2Val = (admission.vital_spo2 || '').trim();
     if (spo2Val && spo2Val !== '—' && !existingLabels.has('SPO2')) {
       items.push({
         label: 'SPO2',

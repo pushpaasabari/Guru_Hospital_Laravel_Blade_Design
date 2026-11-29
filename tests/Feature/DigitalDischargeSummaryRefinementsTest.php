@@ -557,4 +557,50 @@ class DigitalDischargeSummaryRefinementsTest extends TestCase
         $this->assertStringContainsString('<span class="a4-lbl">&nbsp;</span>', $page1Html);
         $this->assertStringContainsString('Swelling in right groin for 6 months', $page1Html);
     }
+
+    public function test_investigations_does_not_fallback_to_discharge_vitals_when_stage3_vitals_are_empty(): void
+    {
+        $admission = Admission::create([
+            'patient_name' => 'MARY MARGARET',
+            'uhid' => '2026/816',
+            'ip_no' => '2026/922',
+            'format' => 'general',
+            'surgery_type' => 'delivery',
+            'diagnosis' => 'OLIGOHYDRAMNIOS',
+            'vital_bp' => null,
+            'vital_pulse' => null,
+            'vital_spo2' => null,
+            'investigations' => "Blood Group: B POSITIVE\nHB: 14.2\nRBS: 113.3",
+            'discharge_condition' => 'Good',
+            'discharge_bp' => '110/70',
+            'discharge_pulse' => '98',
+            'discharge_spo2' => '99',
+            'admission_at' => now(),
+            'discharge_at' => now()->addDays(4),
+            'created_by' => $this->doctor->id,
+            'approved_by' => $this->doctor->id,
+            'status' => 'approved',
+        ]);
+
+        $labels = array_column($admission->formatted_investigations, 'label');
+        $this->assertNotContains('BP', $labels);
+        $this->assertNotContains('PULSE', $labels);
+        $this->assertNotContains('SPO2', $labels);
+        $this->assertContains('BLOOD GROUP', $labels);
+        $this->assertContains('HB', $labels);
+        $this->assertContains('RBS', $labels);
+
+        $page1Html = view('pdf.partials.discharge-summary-a4._page1', ['admission' => $admission])->render();
+        $invSection = substr($page1Html, strpos($page1Html, 'Investigations'));
+        $this->assertStringNotContainsString('110/70', $invSection);
+        $this->assertStringNotContainsString('(mmHg)', $invSection);
+        $this->assertStringNotContainsString('(bpm)', $invSection);
+        $this->assertStringContainsString('B POSITIVE', $invSection);
+        $this->assertStringContainsString('14.2', $invSection);
+
+        $page2Html = view('pdf.partials.discharge-summary-a4._page2', ['admission' => $admission])->render();
+        $this->assertStringContainsString('110/70 mmHg', $page2Html);
+        $this->assertStringContainsString('98 b/min', $page2Html);
+        $this->assertStringContainsString('99%', $page2Html);
+    }
 }
