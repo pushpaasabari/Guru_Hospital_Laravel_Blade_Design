@@ -2,6 +2,10 @@ import React, { useState } from 'react';
 import { Head, Link, useForm } from '@inertiajs/react';
 import AppLayout from '@/Layouts/AppLayout';
 import AdmissionStageNav from '@/Components/AdmissionStageNav';
+import ActionDropdown, {
+  buildClinicalExamExportMenuItems,
+  buildClinicalExamExportUrl,
+} from '@/Components/ActionDropdown';
 import {
   CLINICAL_EXAM_PRESET_GROUPS,
   applyNormalExamBundle,
@@ -145,6 +149,22 @@ export default function AdmissionsClinical({ admission }: Props) {
                   <i className="bi bi-x-circle me-1"></i> Clear
                 </button>
               )}
+              <ActionDropdown
+                toggleTitle="Export 2.2 Clinical Examination dataset across all admissions"
+                minMenuWidth={245}
+                fontSize="12.5px"
+                items={buildClinicalExamExportMenuItems()}
+                primaryAction={
+                  <a
+                    href={buildClinicalExamExportUrl('json')}
+                    className="btn btn-outline-secondary d-inline-flex align-items-center gap-1"
+                    title="Export all recorded 2.2 Clinical Examination data (JSON + analytics, or use arrow for CSV)"
+                  >
+                    <i className="bi bi-download"></i>
+                    <span>Export 2.2 Data</span>
+                  </a>
+                }
+              />
             </div>
           </div>
           <div className="card-body">

@@ -1,6 +1,8 @@
 import React, { useState, useMemo } from 'react';
 import { Link } from '@inertiajs/react';
 import ActionDropdown, {
+  buildClinicalExamExportMenuItems,
+  buildClinicalExamExportUrl,
   buildDocumentPreviewMenuItems,
   buildEditStageMenuItems,
   buildPdfDownloadMenuItems,
@@ -391,7 +393,7 @@ export default function AdmissionsDataTable({
             </div>
           </div>
 
-          <div className="d-flex align-items-center gap-2">
+          <div className="d-flex flex-wrap align-items-center gap-2">
             <button
               type="button"
               onClick={exportToCSV}
@@ -402,6 +404,31 @@ export default function AdmissionsDataTable({
               <i className="bi bi-download"></i>
               <span>Export CSV</span>
             </button>
+            <ActionDropdown
+              toggleTitle="Export 2.2 Clinical & Systemic Examination options (CSV / JSON)"
+              minMenuWidth={250}
+              fontSize="12.5px"
+              items={buildClinicalExamExportMenuItems({
+                search: searchQuery,
+                status: statusFilter,
+                format: formatFilter,
+                surgery_type: workflowFilter,
+                consultant: consultantFilter,
+                date_from: dateFrom,
+                date_to: dateTo,
+              })}
+              primaryAction={
+                <a
+                  href={buildClinicalExamExportUrl('json')}
+                  className="btn btn-outline-primary d-inline-flex align-items-center gap-1 shadow-none"
+                  style={{ fontSize: '12.5px' }}
+                  title="Download all 2.2 Clinical & Systemic Examination data + phrase analytics (JSON)"
+                >
+                  <i className="bi bi-clipboard2-pulse"></i>
+                  <span>Export 2.2 Exam</span>
+                </a>
+              }
+            />
             {isFiltered && (
               <button
                 type="button"

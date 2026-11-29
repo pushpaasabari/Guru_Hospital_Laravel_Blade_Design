@@ -135,37 +135,11 @@ class Admission extends Model
     }
 
     /**
-     * Shared status counts + filtered directory pagination for Dashboard and Archive datatables.
-     *
-     * @return array{counts: array<string, int>, admissions: \Illuminate\Contracts\Pagination\LengthAwarePaginator, filters: array<string, mixed>}
+     * Apply shared Admissions directory filters across listing views and clinical exports.
      */
-    public static function buildDirectoryListing(Request $request, int $defaultPerPage = 50): array
+    public function scopeApplyDirectoryFilters(Builder $query, Request $request): Builder
     {
-        $statusCounts = static::query()
-            ->selectRaw('status, COUNT(*) as total')
-            ->groupBy('status')
-            ->pluck('total', 'status');
-
-        $inAdmissionCount = (int) static::query()
-            ->whereNull('discharge_at')
-            ->count();
-
-        $counts = [
-            'total' => (int) $statusCounts->sum(),
-            'draft' => (int) ($statusCounts['draft'] ?? 0),
-            'ready_for_review' => (int) ($statusCounts['ready_for_review'] ?? 0),
-            'returned_for_correction' => (int) ($statusCounts['returned_for_correction'] ?? 0),
-            'approved' => (int) ($statusCounts['approved'] ?? 0),
-            'generated' => (int) ($statusCounts['generated'] ?? 0),
-            'superseded' => (int) ($statusCounts['superseded'] ?? 0),
-            'in_admission' => $inAdmissionCount,
-        ];
-
-        $query = static::query()
-            ->summaryColumns()
-            ->with('newborns:id,admission_id')
-            ->filterSearch($request->input('search'), true)
-            ->latest('id');
+        $query->filterSearch($request->input('search'), true);
 
         if ($status = $request->input('status')) {
             if ($status === 'in_admission') {
@@ -200,6 +174,42 @@ class Admission extends Model
         if ($dateTo = $request->input('date_to')) {
             $query->whereDate('admission_at', '<=', $dateTo);
         }
+
+        return $query;
+    }
+
+    /**
+     * Shared status counts + filtered directory pagination for Dashboard and Archive datatables.
+     *
+     * @return array{counts: array<string, int>, admissions: \Illuminate\Contracts\Pagination\LengthAwarePaginator, filters: array<string, mixed>}
+     */
+    public static function buildDirectoryListing(Request $request, int $defaultPerPage = 50): array
+    {
+        $statusCounts = static::query()
+            ->selectRaw('status, COUNT(*) as total')
+            ->groupBy('status')
+            ->pluck('total', 'status');
+
+        $inAdmissionCount = (int) static::query()
+            ->whereNull('discharge_at')
+            ->count();
+
+        $counts = [
+            'total' => (int) $statusCounts->sum(),
+            'draft' => (int) ($statusCounts['draft'] ?? 0),
+            'ready_for_review' => (int) ($statusCounts['ready_for_review'] ?? 0),
+            'returned_for_correction' => (int) ($statusCounts['returned_for_correction'] ?? 0),
+            'approved' => (int) ($statusCounts['approved'] ?? 0),
+            'generated' => (int) ($statusCounts['generated'] ?? 0),
+            'superseded' => (int) ($statusCounts['superseded'] ?? 0),
+            'in_admission' => $inAdmissionCount,
+        ];
+
+        $query = static::query()
+            ->summaryColumns()
+            ->with('newborns:id,admission_id')
+            ->applyDirectoryFilters($request)
+            ->latest('id');
 
         $perPage = (int) $request->input('per_page', $defaultPerPage);
         if ($perPage < 5 || $perPage > 250) {

@@ -343,3 +343,112 @@ export function buildPdfDownloadMenuItems(
   return items;
 }
 
+export interface ClinicalExamExportFilters {
+  search?: string;
+  status?: string;
+  format?: string;
+  surgery_type?: string;
+  consultant?: string;
+  date_from?: string;
+  date_to?: string;
+}
+
+export function buildClinicalExamExportUrl(
+  exportType: 'csv' | 'json',
+  options?: { onlyFilled?: boolean; filters?: ClinicalExamExportFilters }
+): string {
+  const params = new URLSearchParams();
+  params.set('export', exportType);
+
+  if (options?.onlyFilled) {
+    params.set('only_filled', '1');
+  }
+
+  const filters = options?.filters;
+  if (filters) {
+    (['search', 'status', 'format', 'surgery_type', 'consultant', 'date_from', 'date_to'] as const).forEach(
+      (key) => {
+        const val = filters[key]?.trim();
+        if (val && val !== 'all') {
+          params.set(key, val);
+        }
+      }
+    );
+  }
+
+  return `/admissions/export/clinical-exam?${params.toString()}`;
+}
+
+export function buildClinicalExamExportMenuItems(
+  filters?: ClinicalExamExportFilters
+): ActionDropdownItem[] {
+  const hasFilters = Boolean(
+    filters &&
+      (['search', 'status', 'format', 'surgery_type', 'consultant', 'date_from', 'date_to'] as const).some(
+        (key) => {
+          const val = filters[key]?.trim();
+          return Boolean(val && val !== 'all');
+        }
+      )
+  );
+
+  const items: ActionDropdownItem[] = [];
+
+  if (hasFilters) {
+    items.push(
+      { type: 'header', label: 'Filtered Admissions (2.2 Exam)' },
+      {
+        type: 'external',
+        label: 'Filtered Records — CSV (Excel)',
+        href: buildClinicalExamExportUrl('csv', { filters }),
+        iconClass: 'bi bi-file-earmark-spreadsheet text-success',
+        target: '_self',
+      },
+      {
+        type: 'external',
+        label: 'Filtered Records — JSON + Analytics',
+        href: buildClinicalExamExportUrl('json', { filters }),
+        iconClass: 'bi bi-filetype-json text-primary',
+        target: '_self',
+      },
+      { type: 'divider' }
+    );
+  }
+
+  items.push(
+    { type: 'header', label: 'All Live DB Records (2.2 Exam)' },
+    {
+      type: 'external',
+      label: 'All Records — CSV (Excel)',
+      href: buildClinicalExamExportUrl('csv'),
+      iconClass: 'bi bi-file-earmark-spreadsheet text-success',
+      target: '_self',
+    },
+    {
+      type: 'external',
+      label: 'All Records — JSON + Analytics',
+      href: buildClinicalExamExportUrl('json'),
+      iconClass: 'bi bi-filetype-json text-primary',
+      target: '_self',
+      className: 'fw-semibold',
+    },
+    { type: 'divider' },
+    {
+      type: 'external',
+      label: 'Only Filled 2.2 Exams — CSV',
+      href: buildClinicalExamExportUrl('csv', { onlyFilled: true }),
+      iconClass: 'bi bi-check2-square text-dark',
+      target: '_self',
+    },
+    {
+      type: 'external',
+      label: 'Only Filled 2.2 Exams — JSON + Analytics',
+      href: buildClinicalExamExportUrl('json', { onlyFilled: true }),
+      iconClass: 'bi bi-braces text-dark',
+      target: '_self',
+    }
+  );
+
+  return items;
+}
+

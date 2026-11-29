@@ -14,11 +14,13 @@ use App\Models\ClinicalStaff;
 use App\Models\DocumentRevision;
 use App\Models\Newborn;
 use App\Services\AuditService;
+use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 class AdmissionController extends Controller
 {
@@ -460,5 +462,322 @@ class AdmissionController extends Controller
                 $admission->newborns()->create($newborn);
             }
         }
+    }
+
+    /**
+     * Export Section 2.2 Clinical & Systemic Examination records (CSV or JSON + phrase frequency analytics).
+     */
+    public function exportClinicalExam(Request $request): HttpResponse
+    {
+        $this->authorize('viewAny', Admission::class);
+
+        $exportFormat = strtolower((string) $request->input('export', 'csv'));
+        if (!in_array($exportFormat, ['csv', 'json'], true)) {
+            $exportFormat = 'csv';
+        }
+        $onlyFilled = $request->boolean('only_filled', false);
+
+        $query = Admission::query()
+            ->select([
+                'id',
+                'patient_name',
+                'uhid',
+                'ip_no',
+                'mrd_no',
+                'age',
+                'sex',
+                'format',
+                'surgery_type',
+                'department',
+                'consultant',
+                'diagnosis',
+                'icd_code',
+                'procedure_name',
+                'procedure_done',
+                'vital_bp',
+                'vital_pulse',
+                'vital_spo2',
+                'clinical_history',
+                'examination',
+                'status',
+                'admission_at',
+                'discharge_at',
+                'updated_at',
+            ])
+            ->applyDirectoryFilters($request);
+
+        if ($onlyFilled) {
+            $query->whereNotNull('examination')
+                ->whereRaw("TRIM(examination) <> ''");
+        }
+
+        $admissions = $query
+            ->latest('admission_at')
+            ->latest('id')
+            ->get();
+
+        $scopeSuffix = $onlyFilled ? 'filled_only' : 'all';
+        $filename = "clinical_examination_2_2_{$scopeSuffix}_" . date('Y-m-d_His') . ".{$exportFormat}";
+
+        AuditService::log(
+            'admission.clinical_exam_exported',
+            'Admission',
+            null,
+            "Exported {$admissions->count()} record(s) of 2.2 Clinical & Systemic Examination as " . strtoupper($exportFormat)
+            . ($onlyFilled ? ' (only filled)' : ' (all records)')
+        );
+
+        if ($exportFormat === 'json') {
+            return $this->streamClinicalExamJson($admissions, $request, $onlyFilled, $filename);
+        }
+
+        return $this->streamClinicalExamCsv($admissions, $filename);
+    }
+
+    private function streamClinicalExamCsv($admissions, string $filename): HttpResponse
+    {
+        return response()->streamDownload(function () use ($admissions) {
+            $handle = fopen('php://output', 'w');
+            // UTF-8 BOM preserves special clinical symbols in Excel
+            fwrite($handle, "\xEF\xBB\xBF");
+
+            fputcsv($handle, [
+                'Admission ID',
+                'Patient Name',
+                'Age',
+                'Sex',
+                'UHID',
+                'IP No',
+                'MRD No',
+                'Admission Date',
+                'Discharge Date',
+                'Format',
+                'Workflow',
+                'Department',
+                'Consultant',
+                'Diagnosis',
+                'ICD Code',
+                'Procedure',
+                'Admission BP',
+                'Admission Pulse',
+                'Admission SpO2',
+                '2.1 Clinical History',
+                '2.2 Clinical & Systemic Examination',
+                'Has 2.2 Examination',
+                'Status',
+                'Updated At',
+            ]);
+
+            foreach ($admissions as $adm) {
+                $examText = trim((string) ($adm->examination ?? ''));
+
+                fputcsv($handle, [
+                    $adm->id,
+                    $adm->patient_name,
+                    $adm->age,
+                    $adm->sex,
+                    $adm->uhid,
+                    $adm->ip_no,
+                    $adm->resolved_mrd_no,
+                    $adm->admission_at ? Carbon::parse($adm->admission_at)->format('d.m.Y h:i A') : '',
+                    $adm->discharge_at ? Carbon::parse($adm->discharge_at)->format('d.m.Y h:i A') : '',
+                    $adm->format,
+                    $adm->surgery_type,
+                    $adm->department,
+                    $adm->consultant,
+                    $adm->diagnosis,
+                    $adm->icd_code,
+                    $adm->procedure_done ?: $adm->procedure_name,
+                    $adm->vital_bp,
+                    $adm->vital_pulse,
+                    $adm->vital_spo2,
+                    trim((string) ($adm->clinical_history ?? '')),
+                    $examText,
+                    $examText !== '' ? 'Yes' : 'No',
+                    $adm->status,
+                    $adm->updated_at ? Carbon::parse($adm->updated_at)->format('d.m.Y h:i A') : '',
+                ]);
+            }
+
+            fclose($handle);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Cache-Control' => 'private, no-cache, no-store, must-revalidate',
+        ]);
+    }
+
+    private function streamClinicalExamJson($admissions, Request $request, bool $onlyFilled, string $filename): HttpResponse
+    {
+        $lineStats = [];
+        $phraseStats = [];
+        $byWorkflow = [];
+        $byDepartment = [];
+        $withExamCount = 0;
+        $withHistoryCount = 0;
+
+        $records = $admissions->map(function (Admission $adm) use (
+            &$lineStats,
+            &$phraseStats,
+            &$byWorkflow,
+            &$byDepartment,
+            &$withExamCount,
+            &$withHistoryCount
+        ) {
+            $examText = trim((string) ($adm->examination ?? ''));
+            $historyText = trim((string) ($adm->clinical_history ?? ''));
+            $lines = $this->extractClinicalLines($examText);
+            $phrases = $this->extractClinicalPhrases($lines);
+
+            if ($examText !== '') {
+                $withExamCount++;
+            }
+            if ($historyText !== '') {
+                $withHistoryCount++;
+            }
+
+            $workflowKey = $adm->surgery_type ?: 'unspecified';
+            $byWorkflow[$workflowKey] = ($byWorkflow[$workflowKey] ?? 0) + 1;
+
+            $deptKey = trim((string) ($adm->department ?? '')) ?: 'Unspecified';
+            $byDepartment[$deptKey] = ($byDepartment[$deptKey] ?? 0) + 1;
+
+            foreach (array_unique($lines) as $line) {
+                if (!isset($lineStats[$line])) {
+                    $lineStats[$line] = [
+                        'line' => $line,
+                        'count' => 0,
+                        'workflows' => [],
+                        'departments' => [],
+                    ];
+                }
+                $lineStats[$line]['count']++;
+                if (!in_array($workflowKey, $lineStats[$line]['workflows'], true)) {
+                    $lineStats[$line]['workflows'][] = $workflowKey;
+                }
+                if (!in_array($deptKey, $lineStats[$line]['departments'], true)) {
+                    $lineStats[$line]['departments'][] = $deptKey;
+                }
+            }
+
+            foreach (array_unique($phrases) as $phrase) {
+                $phraseStats[$phrase] = ($phraseStats[$phrase] ?? 0) + 1;
+            }
+
+            return [
+                'id' => $adm->id,
+                'patient_name' => $adm->patient_name,
+                'age' => $adm->age,
+                'sex' => $adm->sex,
+                'uhid' => $adm->uhid,
+                'ip_no' => $adm->ip_no,
+                'mrd_no' => $adm->resolved_mrd_no,
+                'admission_at' => $adm->admission_at ? Carbon::parse($adm->admission_at)->format('Y-m-d H:i:s') : null,
+                'discharge_at' => $adm->discharge_at ? Carbon::parse($adm->discharge_at)->format('Y-m-d H:i:s') : null,
+                'format' => $adm->format,
+                'surgery_type' => $adm->surgery_type,
+                'department' => $adm->department,
+                'consultant' => $adm->consultant,
+                'diagnosis' => $adm->diagnosis,
+                'icd_code' => $adm->icd_code,
+                'procedure' => $adm->procedure_done ?: $adm->procedure_name,
+                'vitals' => [
+                    'bp' => $adm->vital_bp,
+                    'pulse' => $adm->vital_pulse,
+                    'spo2' => $adm->vital_spo2,
+                ],
+                'clinical_history' => $historyText !== '' ? $historyText : null,
+                'examination' => $examText !== '' ? $examText : null,
+                'examination_lines' => $lines,
+                'examination_phrases' => $phrases,
+                'status' => $adm->status,
+                'updated_at' => $adm->updated_at ? Carbon::parse($adm->updated_at)->format('Y-m-d H:i:s') : null,
+            ];
+        })->values();
+
+        usort($lineStats, fn ($a, $b) => $b['count'] <=> $a['count']);
+        arsort($phraseStats);
+        arsort($byWorkflow);
+        arsort($byDepartment);
+
+        $topPhrases = [];
+        foreach ($phraseStats as $phrase => $count) {
+            $topPhrases[] = ['phrase' => $phrase, 'count' => $count];
+        }
+
+        $payload = [
+            'exported_at' => now()->toIso8601String(),
+            'scope' => $onlyFilled ? 'filled_only' : 'all',
+            'filters' => array_filter(
+                $request->only(['search', 'status', 'format', 'surgery_type', 'consultant', 'date_from', 'date_to']),
+                fn ($v) => $v !== null && $v !== '' && $v !== 'all'
+            ),
+            'summary' => [
+                'total_records' => $admissions->count(),
+                'with_examination_count' => $withExamCount,
+                'without_examination_count' => $admissions->count() - $withExamCount,
+                'with_clinical_history_count' => $withHistoryCount,
+                'by_workflow' => $byWorkflow,
+                'by_department' => $byDepartment,
+                'top_examination_lines' => array_slice($lineStats, 0, 100),
+                'top_examination_phrases' => array_slice($topPhrases, 0, 150),
+            ],
+            'records' => $records,
+        ];
+
+        return response()->json(
+            $payload,
+            200,
+            [
+                'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+                'Cache-Control' => 'private, no-cache, no-store, must-revalidate',
+            ],
+            JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+        );
+    }
+
+    /**
+     * Split clinical examination notes into clean trimmed lines for pattern discovery.
+     *
+     * @return array<int, string>
+     */
+    private function extractClinicalLines(string $examText): array
+    {
+        if ($examText === '') {
+            return [];
+        }
+
+        $rawLines = preg_split('/\r?\n/', $examText) ?: [];
+        $lines = [];
+        foreach ($rawLines as $line) {
+            $clean = trim(preg_replace('/\s+/', ' ', $line) ?? '');
+            if ($clean !== '' && $clean !== '—' && $clean !== '-') {
+                $lines[] = $clean;
+            }
+        }
+
+        return $lines;
+    }
+
+    /**
+     * Extract atomic clinical phrases from delimited examination lines while stripping O/E prefixes.
+     *
+     * @param  array<int, string>  $lines
+     * @return array<int, string>
+     */
+    private function extractClinicalPhrases(array $lines): array
+    {
+        $phrases = [];
+        foreach ($lines as $line) {
+            $parts = preg_split('/\s*\|\s*|\s*;\s*|\s*,\s*/', $line) ?: [];
+            foreach ($parts as $part) {
+                $clean = trim((string) preg_replace('/^O\/E\s*[:–-]?\s*/i', '', trim($part)));
+                $clean = trim($clean, " \t\n\r\0\x0B.;");
+                if ($clean !== '' && $clean !== '—' && $clean !== '-') {
+                    $phrases[] = $clean;
+                }
+            }
+        }
+
+        return $phrases;
     }
 }
