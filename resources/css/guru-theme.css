@@ -2190,7 +2190,7 @@ input[style*="text-transform: uppercase"]::placeholder {
   padding: 5px 6px;
   text-align: center;
   background: #ffffff;
-  min-height: 54px;
+  min-height: 40px;
   height: 100%;
   width: 100%;
   min-width: 0;
@@ -2229,12 +2229,7 @@ input[style*="text-transform: uppercase"]::placeholder {
   overflow-wrap: anywhere;
 }
 .a4-preview-sheet .a4-inv-card-ref {
-  width: 100%;
-  font-size: 6.6pt;
-  font-weight: 500;
-  color: #64748B;
-  line-height: 1.1;
-  min-height: 7.5pt;
+  display: none !important;
 }
 .a4-preview-sheet .a4-table {
   width: 100%;
@@ -2577,7 +2572,7 @@ input[style*="text-transform: uppercase"]::placeholder {
 
   .a4-preview-sheet .a4-inv-card {
     grid-column-start: auto !important;
-    min-height: 50px;
+    min-height: 38px;
   }
 
   .a4-preview-sheet .a4-newborn-grid {

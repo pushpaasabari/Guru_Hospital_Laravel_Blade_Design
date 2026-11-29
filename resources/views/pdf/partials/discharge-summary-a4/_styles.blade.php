@@ -320,7 +320,7 @@
         padding: 4px 5px;
         text-align: center;
         background: #ffffff;
-        min-height: 48px;
+        min-height: 38px;
         height: 100%;
         width: 100%;
         min-width: 0;
@@ -368,14 +368,7 @@
         text-align: center;
     }
     .a4-inv-card-ref {
-        width: 100%;
-        font-size: 6.6pt;
-        font-weight: 500;
-        color: #64748B;
-        line-height: 1.1;
-        min-height: 7.5pt;
-        text-align: center;
-        overflow-wrap: break-word;
+        display: none !important;
     }
 
     .a4-inv-grid {
@@ -747,7 +740,7 @@
     .a4-density-spacing .a4-clinical-row,
     .a4-density-spacing .a4-clinical-block { margin-bottom: 2.5px; }
     .a4-density-spacing .a4-inv-grid-5 { gap: 3px; }
-    .a4-density-spacing .a4-inv-card { padding: 3px 4px; min-height: 42px; }
+    .a4-density-spacing .a4-inv-card { padding: 3px 4px; min-height: 34px; }
     .a4-density-spacing .a4-patient-cell,
     .a4-density-spacing .a4-grid-cell,
     .a4-density-spacing .a4-clinical-col,
@@ -762,7 +755,7 @@
     .a4-compact-1 .a4-doc-title { font-size: 14pt; }
     .a4-compact-1 .a4-section-hdr { margin-top: 2.5px; margin-bottom: 1.5px; font-size: 8.8pt; }
     .a4-compact-1 .a4-val, .a4-compact-1 .a4-table td { font-size: 8.2pt; line-height: 1.2; }
-    .a4-compact-1 .a4-inv-card { min-height: 38px; padding: 2.5px 3.5px; }
+    .a4-compact-1 .a4-inv-card { min-height: 30px; padding: 2px 3px; }
     .a4-compact-1 .a4-inv-card-hdr { font-size: 6.8pt; }
     .a4-compact-1 .a4-inv-card-val { font-size: 9pt; }
     .a4-compact-1 .a4-sig-space { height: 13mm; }
@@ -772,7 +765,7 @@
     .a4-compact-2 .a4-patient-name { font-size: 10pt; }
     .a4-compact-2 .a4-diagnosis-val { font-size: 9.8pt; }
     .a4-compact-2 .a4-val, .a4-compact-2 .a4-table td, .a4-compact-2 .a4-warning-text { font-size: 7.8pt; line-height: 1.16; }
-    .a4-compact-2 .a4-inv-card { min-height: 34px; padding: 2px 3px; }
+    .a4-compact-2 .a4-inv-card { min-height: 26px; padding: 1.5px 2.5px; }
     .a4-compact-2 .a4-inv-card-hdr { font-size: 6.4pt; }
     .a4-compact-2 .a4-inv-card-val { font-size: 8.4pt; }
     .a4-compact-2 .a4-sig-space { height: 10mm; }

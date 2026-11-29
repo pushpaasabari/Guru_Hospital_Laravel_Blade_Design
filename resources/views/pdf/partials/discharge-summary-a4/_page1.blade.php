@@ -203,13 +203,6 @@
                                 <div class="a4-inv-card-val">
                                     {{ $inv['value'] }}
                                 </div>
-                                <div class="a4-inv-card-ref">
-                                    @if(!empty($inv['normal_range']))
-                                        Ref: {{ $inv['normal_range'] }}
-                                    @else
-                                        &nbsp;
-                                    @endif
-                                </div>
                             </div>
                         @endforeach
                     @endforeach

@@ -992,7 +992,7 @@ export default function AdmissionsTestReports({ admission }: Props) {
                       key={`${rowIdx}-${cardIdx}`}
                       className="p-2 border rounded bg-white text-center d-flex flex-column justify-content-between align-items-center shadow-xs"
                       style={{
-                        minHeight: '66px',
+                        minHeight: '52px',
                         height: '100%',
                         ...(rowIdx > 0 && cardIdx === 0 ? { gridColumnStart: 1 } : {}),
                       }}
@@ -1011,9 +1011,6 @@ export default function AdmissionsTestReports({ admission }: Props) {
                       </div>
                       <div className="fw-bold text-dark my-1 w-100" style={{ fontSize: '0.85rem', overflowWrap: 'anywhere' }} title={inv.value}>
                         {inv.value || '—'}
-                      </div>
-                      <div className="text-muted w-100" style={{ fontSize: '0.62rem', fontWeight: 500, minHeight: '12px' }} title={inv.normal_range ? `Ref: ${inv.normal_range}` : ''}>
-                        {inv.normal_range ? `Ref: ${inv.normal_range}` : '\u00A0'}
                       </div>
                     </div>
                   ))

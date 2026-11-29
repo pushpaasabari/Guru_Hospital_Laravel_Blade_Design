@@ -144,8 +144,9 @@ class ClinicalWorkflowRefinementsTest extends TestCase
         $this->assertStringContainsString('a4-inv-card', $pdfHtml);
         $this->assertStringContainsString('O POSITIVE', $pdfHtml);
         $this->assertStringContainsString('13.0', $pdfHtml);
-        $this->assertStringContainsString('Ref: 12.0 - 16.0', $pdfHtml);
-        $this->assertStringContainsString('Ref: Compatible', $pdfHtml);
+        // Reference values are removed from discharge summary investigations
+        $this->assertStringNotContainsString('Ref: 12.0 - 16.0', $pdfHtml);
+        $this->assertStringNotContainsString('Ref: Compatible', $pdfHtml);
     }
 
     public function test_stent_removal_date_and_bilingual_notice_rendered(): void

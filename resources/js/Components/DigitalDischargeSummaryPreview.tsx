@@ -619,9 +619,6 @@ export default function DigitalDischargeSummaryPreview({
                       )}
                     </div>
                     <div className="a4-inv-card-val">{inv.value}</div>
-                    <div className="a4-inv-card-ref">
-                      {inv.normal_range ? `Ref: ${inv.normal_range}` : '\u00A0'}
-                    </div>
                   </div>
                 ))
               )}

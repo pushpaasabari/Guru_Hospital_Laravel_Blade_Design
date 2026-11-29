@@ -155,8 +155,8 @@ class DigitalDischargeSummaryRefinementsTest extends TestCase
         $this->assertStringContainsString('(g/dL)', $html);
         $this->assertStringContainsString('12.9', $html);
 
-        // Normal range below
-        $this->assertStringContainsString('Ref: 12.0 - 16.0', $html);
+        // Normal reference ranges removed from discharge summary investigations
+        $this->assertStringNotContainsString('Ref: 12.0 - 16.0', $html);
     }
 
     public function test_page2_pediatrician_findings_list_justified_note_postop_table_and_instructions(): void
