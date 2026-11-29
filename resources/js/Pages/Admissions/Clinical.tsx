@@ -8,8 +8,10 @@ import ActionDropdown, {
 } from '@/Components/ActionDropdown';
 import {
   CLINICAL_EXAM_PRESET_GROUPS,
-  applyNormalExamBundle,
+  ExamBundleType,
+  applyExamBundle,
   isExamPresetSelected,
+  setExamFhrBpm,
   toggleExamPreset,
 } from '@/utils/clinicalExamPresets';
 
@@ -23,6 +25,8 @@ interface AdmissionData {
   sex?: string | null;
   format?: string;
   surgery_type?: string;
+  department?: string | null;
+  diagnosis?: string | null;
   status: string;
   clinical_history?: string | null;
   examination?: string | null;
@@ -37,12 +41,51 @@ interface Props {
 
 export default function AdmissionsClinical({ admission }: Props) {
   const isDelivery = admission.surgery_type === 'delivery';
-  const [showObstetricPresets, setShowObstetricPresets] = useState<boolean>(isDelivery);
+  const isMedical = admission.surgery_type === 'medical';
+  const clinicalContextText = `${admission.department || ''} ${admission.diagnosis || ''} ${
+    admission.procedure_name || ''
+  } ${admission.clinical_history || ''} ${admission.examination || ''}`;
+  const isObgContext =
+    isDelivery ||
+    /\b(obst|gyn|o&g|obg|primi|gravida|antenatal|lscs|ftnd|aub|fibroid|cystocele|rectocele|tlh|hysterectomy|ovarian|p\/v|uterus)\b/i.test(
+      clinicalContextText
+    );
+  const isGynaecCase =
+    !isDelivery &&
+    /\b(gyn|aub|fibroid|cystocele|rectocele|tlh|hysterectomy|ovarian|prolapse|bulky\s+uterus)\b/i.test(
+      clinicalContextText
+    );
+
+  const defaultBundle: ExamBundleType = isDelivery
+    ? 'obstetric_normal'
+    : isGynaecCase
+      ? 'gynaec_baseline'
+      : isMedical
+        ? 'medical_baseline'
+        : 'urology_surgical';
+
+  const defaultBundleLabel =
+    defaultBundle === 'obstetric_normal'
+      ? 'Fill Normal Obstetric Exam'
+      : defaultBundle === 'gynaec_baseline'
+        ? 'Fill Normal Gynaec Exam'
+        : defaultBundle === 'medical_baseline'
+          ? 'Fill Medical Baseline Exam'
+          : 'Fill Urology / Surgical Normal';
+
+  const [showObstetricPresets, setShowObstetricPresets] = useState<boolean>(isObgContext);
+  const [fhrInput, setFhrInput] = useState<string>('');
   const { data, setData, put, processing, errors } = useForm({
     clinical_history: admission.clinical_history || '',
     examination: admission.examination || '',
     next_step: 'test-reports',
   });
+
+  const handleApplyFhr = () => {
+    if (!fhrInput.trim()) return;
+    setData('examination', setExamFhrBpm(data.examination, fhrInput));
+    setFhrInput('');
+  };
 
   const submitWithStep = (step: 'test-reports' | 'stay' | 'preview' | 'admission', e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -122,14 +165,62 @@ export default function AdmissionsClinical({ admission }: Props) {
               <span className="badge bg-primary me-2">2.2</span> Clinical &amp; Systemic Examination
             </div>
             <div className="d-flex flex-wrap align-items-center gap-2">
-              <button
-                type="button"
-                className="btn btn-sm btn-outline-primary fw-semibold"
-                onClick={() => setData('examination', applyNormalExamBundle(data.examination, isDelivery))}
-              >
-                <i className="bi bi-check2-all me-1"></i>
-                {isDelivery ? 'Fill Normal Obstetric Exam' : 'Fill Normal Baseline Exam'}
-              </button>
+              <ActionDropdown
+                toggleTitle="Choose specialty normal exam template"
+                toggleClassName="btn btn-outline-primary dropdown-toggle dropdown-toggle-split"
+                minMenuWidth={255}
+                fontSize="12.5px"
+                items={[
+                  { type: 'header', label: 'Department Baseline Bundles' },
+                  {
+                    type: 'button',
+                    label: 'Obstetric Normal (O/E + CVS/RS + P/A)',
+                    iconClass: 'bi bi-hospital text-primary',
+                    onClick: () => setData('examination', applyExamBundle(data.examination, 'obstetric_normal')),
+                  },
+                  {
+                    type: 'button',
+                    label: 'Obstetric + P/V Normal (Closed)',
+                    iconClass: 'bi bi-clipboard2-check text-primary',
+                    onClick: () => {
+                      setShowObstetricPresets(true);
+                      setData('examination', applyExamBundle(data.examination, 'obstetric_with_pv'));
+                    },
+                  },
+                  {
+                    type: 'button',
+                    label: 'Gynaecology Baseline (O/E + P/A + P/V)',
+                    iconClass: 'bi bi-bandaid text-success',
+                    onClick: () => {
+                      setShowObstetricPresets(true);
+                      setData('examination', applyExamBundle(data.examination, 'gynaec_baseline'));
+                    },
+                  },
+                  { type: 'divider' },
+                  {
+                    type: 'button',
+                    label: 'Urology / Surgical Normal (CVS, RS, Abdomen)',
+                    iconClass: 'bi bi-scissors text-info',
+                    onClick: () => setData('examination', applyExamBundle(data.examination, 'urology_surgical')),
+                  },
+                  {
+                    type: 'button',
+                    label: 'General Medical Baseline Exam',
+                    iconClass: 'bi bi-capsule text-secondary',
+                    onClick: () => setData('examination', applyExamBundle(data.examination, 'medical_baseline')),
+                  },
+                ]}
+                primaryAction={
+                  <button
+                    type="button"
+                    className="btn btn-outline-primary fw-semibold"
+                    onClick={() => setData('examination', applyExamBundle(data.examination, defaultBundle))}
+                  >
+                    <i className="bi bi-check2-all me-1"></i>
+                    {defaultBundleLabel}
+                  </button>
+                }
+              />
               {!isDelivery && (
                 <button
                   type="button"
@@ -137,7 +228,7 @@ export default function AdmissionsClinical({ admission }: Props) {
                   onClick={() => setShowObstetricPresets((prev) => !prev)}
                 >
                   <i className={`bi ${showObstetricPresets ? 'bi-chevron-up' : 'bi-plus-circle'} me-1`}></i>
-                  {showObstetricPresets ? 'Hide Obstetric Presets' : 'Obstetric Presets'}
+                  {showObstetricPresets ? 'Hide OBG & P/V Presets' : 'OBG & P/V Presets'}
                 </button>
               )}
               {data.examination.trim().length > 0 && (
@@ -181,13 +272,50 @@ export default function AdmissionsClinical({ admission }: Props) {
               </div>
               <div className="row g-3">
                 {CLINICAL_EXAM_PRESET_GROUPS.filter(
-                  (grp) => grp.id !== 'obstetric' || showObstetricPresets
-                ).map((group) => (
-                  <div key={group.id} className="col-12 col-md-6">
+                  (grp) => (grp.id !== 'obstetric' && grp.id !== 'pelvic') || showObstetricPresets
+                ).map((group) => {
+                  const isObgGroup = group.id === 'obstetric' || group.id === 'pelvic';
+                  const colClass = isObgGroup ? 'col-12 col-md-6' : 'col-12 col-md-6 col-xl-4';
+
+                  return (
+                  <div key={group.id} className={colClass}>
                     <div className="bg-white rounded-3 border p-2 h-100">
-                      <div className="small fw-bold text-secondary mb-2">
-                        <i className={`bi ${group.icon} text-primary me-1`}></i>
-                        {group.title}
+                      <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                        <div className="small fw-bold text-secondary">
+                          <i className={`bi ${group.icon} text-primary me-1`}></i>
+                          {group.title}
+                        </div>
+                        {group.id === 'obstetric' && (
+                          <div className="d-inline-flex align-items-center gap-1">
+                            <span className="text-muted" style={{ fontSize: '11px' }}>FHR:</span>
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              className="form-control form-control-sm py-0 px-2"
+                              style={{ width: '58px', height: '24px', fontSize: '11.5px' }}
+                              placeholder="140"
+                              value={fhrInput}
+                              onChange={(e) => setFhrInput(e.target.value.replace(/[^\d]/g, '').slice(0, 3))}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  handleApplyFhr();
+                                }
+                              }}
+                              aria-label="Fetal Heart Rate (bpm)"
+                            />
+                            <span className="text-muted" style={{ fontSize: '11px' }}>bpm</span>
+                            <button
+                              type="button"
+                              className="btn btn-outline-primary py-0 px-2"
+                              style={{ height: '24px', fontSize: '11px' }}
+                              onClick={handleApplyFhr}
+                              disabled={!fhrInput.trim()}
+                            >
+                              Set
+                            </button>
+                          </div>
+                        )}
                       </div>
                       <div className="d-flex flex-wrap gap-2">
                         {group.items.map((preset) => {
@@ -218,7 +346,8 @@ export default function AdmissionsClinical({ admission }: Props) {
                       </div>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
 
@@ -231,7 +360,11 @@ export default function AdmissionsClinical({ admission }: Props) {
                 rows={5}
                 value={data.examination}
                 onChange={(e) => setData('examination', e.target.value)}
-                placeholder="e.g. O/E – Conscious, afebrile, no pallor, no pedal edema. CVS: S1 S2 heard. RS: Clear. P/A: Uterus term size, relaxed, cephalic, FHS: 140 bpm regular."
+                placeholder={
+                  isObgContext
+                    ? 'e.g. O/E: No pallor, Mild B/L PE (+) | CVS & RS: NAD\nP/A: Uterus term | not acting | head mobile | FHR: 136 bpm\nP/V: Cervix uneffaced | OS admit 1 finger | no show / draining P/V'
+                    : 'e.g. CVS: NAD\nRS: Clear\nAbdomen: Soft, no mass, no free fluid, no organomegaly'
+                }
               />
               {errors.examination && (
                 <div className="invalid-feedback">{errors.examination}</div>
