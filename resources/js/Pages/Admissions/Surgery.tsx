@@ -13,6 +13,20 @@ import QuickAddDropdownModal, {
 } from '../../Components/QuickAddDropdownModal';
 import AdmissionStageNav from '../../Components/AdmissionStageNav';
 import { PROCEDURE_TEMPLATES } from '../../constants/procedureTemplates';
+import {
+  COMPLICATION_PRESETS,
+  DRAIN_PRESETS,
+  INCISION_PRESETS,
+  OPERATIVE_FINDING_GROUPS,
+  OperativeSpecialtyId,
+  ProcedureSide,
+  QUICK_PROCEDURE_PRESETS,
+  QuickProcedurePreset,
+  SPECIMEN_PRESETS,
+  applyProcedureLaterality,
+  isFindingPresetSelected,
+  toggleFindingPreset,
+} from '../../utils/operativeNotesPresets';
 import Icd10SelectorModal from '../../Components/Icd10SelectorModal';
 import { ICD10_CATALOG } from '../../constants/icd10Catalog';
 import { formatDate } from '../../utils/dateFormatter';
@@ -244,6 +258,15 @@ export default function AdmissionsSurgery({
   );
   const [hasStent, setHasStent] = useState<boolean>(hasStentInText);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
+  const [procedureSpecialtyTab, setProcedureSpecialtyTab] = useState<'all' | OperativeSpecialtyId>(() => {
+    if (isDelivery) return 'obstetrics';
+    const dept = (admission.department || '').toLowerCase();
+    if (dept.includes('uro')) return 'urology';
+    if (dept.includes('gyn') || dept.includes('obst')) return 'gynaecology';
+    if (dept.includes('surg')) return 'general';
+    return 'all';
+  });
+  const [showAllFindingGroups, setShowAllFindingGroups] = useState<boolean>(false);
   const [showIcdModal, setShowIcdModal] = useState<boolean>(false);
   const [staffOptions, setStaffOptions] = useState<ClinicalStaffMember[]>(clinicalStaff);
   const [anesthesiaOptions, setAnesthesiaOptions] = useState<AnesthesiaTypeItem[]>(anesthesiaTypes);
@@ -339,6 +362,9 @@ export default function AdmissionsSurgery({
       procedure_done: tpl.procedureDone || prev.procedure_done,
       incision: tpl.incision || prev.incision,
       findings: tpl.findings || prev.findings,
+      complications: tpl.complications || prev.complications,
+      specimen: tpl.specimen || prev.specimen,
+      drain: tpl.drain || prev.drain,
       blood_loss_ml: tpl.bloodLossMl !== undefined ? String(tpl.bloodLossMl) : prev.blood_loss_ml,
       icd_code: tpl.icdCode || prev.icd_code,
       anaesthesia_type: tpl.anesthesiaType || prev.anaesthesia_type,
@@ -359,6 +385,54 @@ export default function AdmissionsSurgery({
           : 'surgical'
       );
     }
+  };
+
+  const handleSelectQuickProcedure = (preset: QuickProcedurePreset) => {
+    setData((prev) => ({
+      ...prev,
+      procedure_name: preset.procedureName,
+      procedure_done: preset.procedureDone,
+      icd_code: prev.icd_code.trim() ? prev.icd_code : preset.icdCode || '',
+    }));
+
+    if (preset.templateId) {
+      setSelectedTemplateId(preset.templateId);
+    }
+    if (preset.hasStent) {
+      setHasStent(true);
+    }
+    if (isDelivery) {
+      setDeliveryMode(
+        isNaturalDeliveryCase({
+          surgery_type: admission.surgery_type,
+          procedure_name: preset.procedureName,
+          procedure_done: preset.procedureDone,
+        })
+          ? 'natural'
+          : 'surgical'
+      );
+    }
+  };
+
+  const handleApplyProcedureSide = (side: ProcedureSide) => {
+    setData((prev) => ({
+      ...prev,
+      procedure_name: prev.procedure_name.trim()
+        ? applyProcedureLaterality(prev.procedure_name, side)
+        : prev.procedure_name,
+      procedure_done: prev.procedure_done.trim()
+        ? applyProcedureLaterality(prev.procedure_done, side)
+        : prev.procedure_done,
+    }));
+  };
+
+  const handleFillStandardClosure = () => {
+    setData((prev) => ({
+      ...prev,
+      complications: prev.complications.trim() || 'Nil',
+      specimen: prev.specimen.trim() || 'Nil',
+      drain: prev.drain.trim() || 'Nil',
+    }));
   };
 
   const serializeOrders = (rows: string[]): string => {
@@ -631,6 +705,7 @@ export default function AdmissionsSurgery({
                 <label className="form-label">Procedure / Surgery Name</label>
                 <input
                   type="text"
+                  list="procedure-name-datalist"
                   className="form-control"
                   value={data.procedure_name}
                   onChange={(e) => {
@@ -638,11 +713,20 @@ export default function AdmissionsSurgery({
                     setData((prev) => ({
                       ...prev,
                       procedure_name: val,
-                      procedure_done: !prev.procedure_done || prev.procedure_done === prev.procedure_name ? val : prev.procedure_done,
+                      procedure_done:
+                        !prev.procedure_done || prev.procedure_done === prev.procedure_name ? val : prev.procedure_done,
                     }));
                   }}
-                  placeholder="e.g. Emergency Lower Segment Caesarean Section (LSCS)"
+                  onBlur={() =>
+                    setData('procedure_name', data.procedure_name.replace(/\s{2,}/g, ' ').trim())
+                  }
+                  placeholder="e.g. Lower Segment Caesarean Section (LSCS) / Left URSL with DJ Stenting"
                 />
+                <datalist id="procedure-name-datalist">
+                  {Array.from(new Set(QUICK_PROCEDURE_PRESETS.map((p) => p.procedureName))).map((opt) => (
+                    <option key={opt} value={opt} />
+                  ))}
+                </datalist>
               </div>
 
               <div className={isDelivery ? 'col-md-4' : 'col-md-3'}>
@@ -685,11 +769,108 @@ export default function AdmissionsSurgery({
                 <label className="form-label">Procedure Done / Operation Summary</label>
                 <input
                   type="text"
+                  list="procedure-done-datalist"
                   className="form-control"
                   value={data.procedure_done}
                   onChange={(e) => setData('procedure_done', e.target.value)}
+                  onBlur={() =>
+                    setData('procedure_done', data.procedure_done.replace(/\s{2,}/g, ' ').trim())
+                  }
                   placeholder="e.g. Emergency LSCS with Pfannenstiel Incision & Bilateral Tubal Ligation"
                 />
+                <datalist id="procedure-done-datalist">
+                  {Array.from(new Set(QUICK_PROCEDURE_PRESETS.map((p) => p.procedureDone))).map((opt) => (
+                    <option key={opt} value={opt} />
+                  ))}
+                </datalist>
+              </div>
+
+              {/* Quick Procedure Pick & Laterality Bar */}
+              <div className="col-12">
+                <div className="p-2 p-md-3 bg-light rounded-3 border">
+                  <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                    <div className="d-flex flex-wrap align-items-center gap-1">
+                      <span className="small fw-bold text-dark me-1">
+                        <i className="bi bi-lightning-charge text-primary me-1"></i>
+                        Quick Procedure Pick:
+                      </span>
+                      {(
+                        [
+                          { id: 'obstetrics', label: 'Obstetrics' },
+                          { id: 'urology', label: 'Urology' },
+                          { id: 'gynaecology', label: 'Gynaecology' },
+                          { id: 'general', label: 'General Surgery' },
+                          { id: 'all', label: 'All' },
+                        ] as const
+                      ).map((tab) => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setProcedureSpecialtyTab(tab.id)}
+                          className={`btn btn-sm py-0 px-2 ${
+                            procedureSpecialtyTab === tab.id ? 'btn-dark text-white' : 'btn-outline-secondary bg-white'
+                          }`}
+                          style={{ fontSize: '11px', borderRadius: '999px' }}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="d-flex flex-wrap align-items-center gap-1">
+                      <span className="text-muted small me-1" style={{ fontSize: '11px' }}>
+                        Side:
+                      </span>
+                      {(['Left', 'Right', 'Bilateral'] as const).map((side) => (
+                        <button
+                          key={side}
+                          type="button"
+                          onClick={() => handleApplyProcedureSide(side)}
+                          className="btn btn-sm btn-outline-secondary bg-white py-0 px-2"
+                          style={{ fontSize: '11px', borderRadius: '6px' }}
+                          title={`Set procedure side to ${side}`}
+                        >
+                          {side}
+                        </button>
+                      ))}
+                      {selectedTemplateId && (
+                        <button
+                          type="button"
+                          onClick={() => handleLoadProcedureTemplate(selectedTemplateId)}
+                          className="btn btn-sm btn-primary py-0 px-2 ms-1"
+                          style={{ fontSize: '11px', borderRadius: '8px' }}
+                          title="Fill Section 4.3 Operative Narrative & Findings using this procedure's standard template"
+                        >
+                          <i className="bi bi-magic me-1"></i>Load 4.3 Note
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="d-flex flex-wrap gap-1">
+                    {QUICK_PROCEDURE_PRESETS.filter(
+                      (p) => procedureSpecialtyTab === 'all' || p.specialty === procedureSpecialtyTab
+                    ).map((preset) => {
+                      const isActive =
+                        data.procedure_name.trim().toLowerCase() === preset.procedureName.toLowerCase() &&
+                        data.procedure_done.trim().toLowerCase() === preset.procedureDone.toLowerCase();
+
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => handleSelectQuickProcedure(preset)}
+                          className={`btn btn-sm py-1 px-2 ${
+                            isActive ? 'btn-primary text-white fw-semibold' : 'btn-outline-secondary bg-white text-dark'
+                          }`}
+                          style={{ fontSize: '11.5px', borderRadius: '8px' }}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -804,7 +985,16 @@ export default function AdmissionsSurgery({
             <div>
               <span className="badge bg-primary me-2">4.3</span> Operative Narrative &amp; Clinical Findings
             </div>
-            <div className="d-flex align-items-center gap-2">
+            <div className="d-flex flex-wrap align-items-center gap-2">
+              <button
+                type="button"
+                onClick={handleFillStandardClosure}
+                className="btn btn-sm btn-outline-success"
+                style={{ borderRadius: '8px', fontSize: '12px' }}
+                title="Fill empty Complications, Specimen Sent, and Drain Placed fields with Nil"
+              >
+                <i className="bi bi-check2-circle me-1"></i>Nil Comp / Specimen / Drain
+              </button>
               <label className="small text-muted mb-0 fw-semibold d-none d-md-inline" htmlFor="procedure-template-select">
                 <i className="bi bi-magic me-1 text-primary"></i> Quick Load Template:
               </label>
@@ -851,11 +1041,34 @@ export default function AdmissionsSurgery({
                 <label className="form-label">Incision</label>
                 <input
                   type="text"
+                  list="incision-quick-datalist"
                   className="form-control"
                   value={data.incision}
                   onChange={(e) => setData('incision', e.target.value)}
-                  placeholder="e.g. Pfannenstiel incision / Right lower paramedian"
+                  placeholder="e.g. Suprapubic Transverse (Pfannenstiel / SPT) incision / Transurethral"
                 />
+                <datalist id="incision-quick-datalist">
+                  {INCISION_PRESETS.map((inc) => (
+                    <option key={inc} value={inc} />
+                  ))}
+                </datalist>
+                <div className="d-flex flex-wrap gap-1 mt-1">
+                  {INCISION_PRESETS.slice(0, 4).map((inc) => (
+                    <button
+                      key={inc}
+                      type="button"
+                      onClick={() => setData('incision', inc)}
+                      className={`btn btn-sm py-0 px-2 ${
+                        data.incision.trim().toLowerCase() === inc.toLowerCase()
+                          ? 'btn-primary text-white'
+                          : 'btn-outline-secondary'
+                      }`}
+                      style={{ fontSize: '10.5px', borderRadius: '6px' }}
+                    >
+                      {inc.replace('Suprapubic Transverse (Pfannenstiel / SPT) incision', 'Pfannenstiel / SPT')}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               <div className="col-md-6">
@@ -865,8 +1078,75 @@ export default function AdmissionsSurgery({
                   className="form-control"
                   value={data.findings}
                   onChange={(e) => setData('findings', e.target.value)}
-                  placeholder="e.g. Single live male infant, clear liquor, intact placenta"
+                  placeholder="e.g. Alive baby delivered, clear liquor / DJ stent in situ / Bulky uterus"
                 />
+                <div className="form-text text-muted" style={{ fontSize: '11px' }}>
+                  Type custom findings or click quick predefined finding checkboxes below.
+                </div>
+              </div>
+
+              {/* Quick Predefined Operative Findings Checkboxes */}
+              <div className="col-12">
+                <div className="p-3 bg-light rounded-3 border">
+                  <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                    <span className="small fw-bold text-dark">
+                      <i className="bi bi-ui-checks-grid text-primary me-1"></i>
+                      Quick Predefined Operative Findings (Check boxes to add/remove)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowAllFindingGroups((prev) => !prev)}
+                      className="btn btn-sm btn-outline-secondary bg-white py-0 px-2"
+                      style={{ fontSize: '11px', borderRadius: '999px' }}
+                    >
+                      {showAllFindingGroups ? 'Show Relevant Group Only' : 'Show All Specialty Findings'}
+                    </button>
+                  </div>
+                  <div className="row g-2">
+                    {OPERATIVE_FINDING_GROUPS.filter((grp) => {
+                      if (showAllFindingGroups) return true;
+                      if (isDelivery) return grp.id === 'obstetric';
+                      return grp.id === 'urology' || grp.id === 'gynaec_general';
+                    }).map((group) => (
+                      <div
+                        key={group.id}
+                        className={showAllFindingGroups ? 'col-12 col-md-4' : isDelivery ? 'col-12' : 'col-12 col-md-6'}
+                      >
+                        <div className="bg-white rounded-3 border p-2 h-100">
+                          <div className="small fw-bold text-secondary mb-2">
+                            <i className={`bi ${group.icon} text-primary me-1`}></i>
+                            {group.title}
+                          </div>
+                          <div className="d-flex flex-wrap gap-1">
+                            {group.items.map((item) => {
+                              const checked = isFindingPresetSelected(data.findings, item);
+                              return (
+                                <label
+                                  key={item.id}
+                                  className={`d-inline-flex align-items-center gap-1 px-2 py-1 rounded-pill border ${
+                                    checked
+                                      ? 'bg-primary-subtle border-primary text-primary fw-semibold'
+                                      : 'bg-white border-secondary-subtle text-dark'
+                                  }`}
+                                  style={{ cursor: 'pointer', fontSize: '11.5px', userSelect: 'none' }}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    className="form-check-input m-0"
+                                    style={{ width: '13px', height: '13px' }}
+                                    checked={checked}
+                                    onChange={() => setData('findings', toggleFindingPreset(data.findings, item))}
+                                  />
+                                  <span>{item.label}</span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               </div>
 
               <div className="col-md-3">
@@ -879,39 +1159,123 @@ export default function AdmissionsSurgery({
                   onChange={(e) => setData('blood_loss_ml', e.target.value)}
                   placeholder="e.g. 350"
                 />
+                <div className="d-flex flex-wrap gap-1 mt-1">
+                  {['10', '25', '150', '350'].map((ml) => (
+                    <button
+                      key={ml}
+                      type="button"
+                      onClick={() => setData('blood_loss_ml', ml)}
+                      className={`btn btn-sm py-0 px-2 ${
+                        String(data.blood_loss_ml) === ml ? 'btn-primary text-white' : 'btn-outline-secondary'
+                      }`}
+                      style={{ fontSize: '10.5px', borderRadius: '6px' }}
+                    >
+                      {ml} ml
+                    </button>
+                  ))}
+                </div>
               </div>
 
               <div className="col-md-3">
                 <label className="form-label">Complications</label>
                 <input
                   type="text"
+                  list="complications-quick-datalist"
                   className="form-control"
                   value={data.complications}
                   onChange={(e) => setData('complications', e.target.value)}
                   placeholder="e.g. Nil / None"
                 />
+                <datalist id="complications-quick-datalist">
+                  {COMPLICATION_PRESETS.map((opt) => (
+                    <option key={opt} value={opt} />
+                  ))}
+                </datalist>
+                <div className="d-flex flex-wrap gap-1 mt-1">
+                  {['Nil', 'No intraoperative complications'].map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setData('complications', opt)}
+                      className={`btn btn-sm py-0 px-2 ${
+                        data.complications.trim().toLowerCase() === opt.toLowerCase()
+                          ? 'btn-primary text-white'
+                          : 'btn-outline-secondary'
+                      }`}
+                      style={{ fontSize: '10.5px', borderRadius: '6px' }}
+                    >
+                      {opt === 'Nil' ? 'Nil' : 'None / Uneventful'}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               <div className="col-md-3">
                 <label className="form-label">Specimen Sent</label>
                 <input
                   type="text"
+                  list="specimen-quick-datalist"
                   className="form-control"
                   value={data.specimen}
                   onChange={(e) => setData('specimen', e.target.value)}
-                  placeholder="e.g. Placenta / Appendix in formalin / Nil"
+                  placeholder="e.g. Placenta / Appendix / Nil"
                 />
+                <datalist id="specimen-quick-datalist">
+                  {SPECIMEN_PRESETS.map((opt) => (
+                    <option key={opt} value={opt} />
+                  ))}
+                </datalist>
+                <div className="d-flex flex-wrap gap-1 mt-1">
+                  {['Nil', 'Placenta sent for HPE', 'Appendix sent for HPE'].map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setData('specimen', opt)}
+                      className={`btn btn-sm py-0 px-2 ${
+                        data.specimen.trim().toLowerCase() === opt.toLowerCase()
+                          ? 'btn-primary text-white'
+                          : 'btn-outline-secondary'
+                      }`}
+                      style={{ fontSize: '10.5px', borderRadius: '6px' }}
+                    >
+                      {opt === 'Nil' ? 'Nil' : opt.replace(' sent for HPE', ' HPE')}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               <div className="col-md-3">
                 <label className="form-label">Drain Placed</label>
                 <input
                   type="text"
+                  list="drain-quick-datalist"
                   className="form-control"
                   value={data.drain}
                   onChange={(e) => setData('drain', e.target.value)}
-                  placeholder="e.g. Nil / Romovac drain in pelvic cavity"
+                  placeholder="e.g. Nil / 16F Foley / Abdominal DT"
                 />
+                <datalist id="drain-quick-datalist">
+                  {DRAIN_PRESETS.map((opt) => (
+                    <option key={opt} value={opt} />
+                  ))}
+                </datalist>
+                <div className="d-flex flex-wrap gap-1 mt-1">
+                  {['Nil', '16F Foley catheter (clear urine drained)', 'Abdominal drain tube (DT) placed'].map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setData('drain', opt)}
+                      className={`btn btn-sm py-0 px-2 ${
+                        data.drain.trim().toLowerCase() === opt.toLowerCase()
+                          ? 'btn-primary text-white'
+                          : 'btn-outline-secondary'
+                      }`}
+                      style={{ fontSize: '10.5px', borderRadius: '6px' }}
+                    >
+                      {opt === 'Nil' ? 'Nil' : opt.startsWith('16F') ? '16F Foley' : 'Abdominal DT'}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {/* Stent Placement Detection / Toggle */}
@@ -929,7 +1293,9 @@ export default function AdmissionsSurgery({
                           const val = e.target.checked;
                           setHasStent(val);
                           if (val && !data.findings.toLowerCase().includes('stent')) {
-                            const newFindings = data.findings ? `${data.findings}. DJ stent in situ.` : 'DJ stent in situ.';
+                            const newFindings = data.findings.trim()
+                              ? `${data.findings.replace(/[.;\s]+$/, '')}; DJ stent in situ`
+                              : 'DJ stent in situ';
                             setData('findings', newFindings);
                           }
                         }}
