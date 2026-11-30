@@ -164,6 +164,11 @@ class ClinicalExamExportTest extends TestCase
             'ip_no' => 'IP/301',
             'clinical_history' => 'G2P1L1 at term',
             'examination' => 'CVS: NAD, RS: CLEAR',
+            'procedure_name' => 'Emergency LSCS',
+            'procedure_done' => 'Emergency LSCS with SPT incision',
+            'procedure_note' => 'Under SA abdomen opened in layers.',
+            'incision' => 'Pfannenstiel',
+            'findings' => 'Alive male baby, clear liquor',
             'status' => 'generated',
         ]);
 
@@ -174,6 +179,10 @@ class ClinicalExamExportTest extends TestCase
             'sex' => 'Male',
             'examination' => null,
             'clinical_history' => null,
+            'procedure_name' => null,
+            'procedure_done' => null,
+            'procedure_note' => null,
+            'findings' => null,
             'status' => 'draft',
         ]);
 
@@ -197,8 +206,145 @@ class ClinicalExamExportTest extends TestCase
                 ->where('stats.total_admissions', 2)
                 ->where('stats.filled_2_2_exams', 1)
                 ->where('stats.filled_2_1_history', 1)
+                ->where('stats.filled_4_3_operative', 1)
+                ->where('stats.filled_procedures', 1)
                 ->where('stats.generated_count', 1)
                 ->has('consultants', 1)
             );
+    }
+
+    public function test_guest_cannot_access_operative_notes_export(): void
+    {
+        $this->get('/admissions/export/operative-notes?export=csv')->assertRedirect('/login');
+        $this->get('/admissions/export/operative-notes?export=json')->assertRedirect('/login');
+    }
+
+    public function test_authenticated_user_can_export_operative_notes_csv_with_procedure_fields(): void
+    {
+        $this->createAdmission([
+            'patient_name' => 'MRS. LAKSHMI',
+            'uhid' => 'GH/401',
+            'ip_no' => 'IP/401',
+            'surgery_type' => 'delivery',
+            'procedure_name' => 'Emergency Lower Segment Caesarean Section',
+            'procedure_done' => 'Emergency LSCS with Bilateral Tubal Ligation',
+            'procedure_note' => "Under SA, abdomen opened in layers.\nAlive baby delivered safely.",
+            'incision' => 'Pfannenstiel incision',
+            'findings' => 'Clear liquor, intact placenta',
+            'blood_loss_ml' => 350,
+            'complications' => 'Nil',
+            'specimen' => 'Placenta for HPE',
+            'drain' => 'Nil',
+        ]);
+
+        $this->createAdmission([
+            'patient_name' => 'MR. SURESH',
+            'uhid' => 'GH/402',
+            'ip_no' => 'IP/402',
+            'sex' => 'Male',
+            'surgery_type' => 'medical',
+            'department' => 'General Medicine',
+            'procedure_name' => null,
+            'procedure_done' => null,
+            'procedure_note' => null,
+            'incision' => null,
+            'findings' => null,
+        ]);
+
+        $response = $this->actingAs($this->user)->get('/admissions/export/operative-notes?export=csv');
+
+        $response->assertStatus(200);
+        $this->assertStringContainsString('text/csv', (string) $response->headers->get('Content-Type'));
+        $this->assertStringContainsString('operative_narrative_4_3_all_', (string) $response->headers->get('Content-Disposition'));
+
+        $csv = $response->streamedContent();
+        $this->assertStringStartsWith("\xEF\xBB\xBF", $csv);
+        $this->assertStringContainsString('Procedure / Surgery Name', $csv);
+        $this->assertStringContainsString('Procedure Done / Operation Summary', $csv);
+        $this->assertStringContainsString('4.3 Detailed Operative Procedure Note', $csv);
+        $this->assertStringContainsString('MRS. LAKSHMI', $csv);
+        $this->assertStringContainsString('Emergency Lower Segment Caesarean Section', $csv);
+        $this->assertStringContainsString('Emergency LSCS with Bilateral Tubal Ligation', $csv);
+        $this->assertStringContainsString('Pfannenstiel incision', $csv);
+        $this->assertStringContainsString('Clear liquor, intact placenta', $csv);
+        $this->assertStringContainsString('MR. SURESH', $csv);
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'admission.operative_notes_exported',
+            'auditable_type' => 'Admission',
+        ]);
+    }
+
+    public function test_authenticated_user_can_export_operative_notes_json_with_analytics_and_only_filled_filter(): void
+    {
+        $this->createAdmission([
+            'patient_name' => 'OP PATIENT ONE',
+            'uhid' => 'GH/501',
+            'ip_no' => 'IP/501',
+            'surgery_type' => 'other',
+            'department' => 'Urology',
+            'procedure_name' => 'Left URSL + DJ Stenting',
+            'procedure_done' => 'Left Ureteroscopic Lithotripsy',
+            'procedure_note' => "Under SA, left ureteric calculus fragmented with holmium laser.\n4.5Fr DJ stent placed.",
+            'incision' => 'Natural orifice (Transurethral)',
+            'findings' => 'Left VUJ calculus 8mm, mild mucosal edema',
+            'blood_loss_ml' => 20,
+            'complications' => 'Nil',
+        ]);
+
+        $this->createAdmission([
+            'patient_name' => 'OP PATIENT TWO',
+            'uhid' => 'GH/502',
+            'ip_no' => 'IP/502',
+            'surgery_type' => 'other',
+            'department' => 'Urology',
+            'procedure_name' => 'Right RIRS + DJ Stenting',
+            'procedure_done' => 'Right RIRS',
+            'procedure_note' => null,
+            'incision' => null,
+            'findings' => 'Right lower pole renal calculus',
+        ]);
+
+        $this->createAdmission([
+            'patient_name' => 'OP PATIENT EMPTY',
+            'uhid' => 'GH/503',
+            'ip_no' => 'IP/503',
+            'surgery_type' => 'medical',
+            'department' => 'General Medicine',
+            'procedure_name' => null,
+            'procedure_done' => null,
+            'procedure_note' => '   ',
+            'incision' => '',
+            'findings' => null,
+        ]);
+
+        // Unfiltered JSON export includes all 3 records + analytics
+        $fullResponse = $this->actingAs($this->user)->get('/admissions/export/operative-notes?export=json');
+        $fullResponse->assertStatus(200);
+        $this->assertStringContainsString('operative_narrative_4_3_all_', (string) $fullResponse->headers->get('Content-Disposition'));
+
+        $payload = json_decode((string) $fullResponse->getContent(), true);
+        $this->assertIsArray($payload);
+        $this->assertSame(3, $payload['summary']['total_records']);
+        $this->assertSame(1, $payload['summary']['with_operative_note_count']);
+        $this->assertSame(2, $payload['summary']['with_findings_count']);
+        $this->assertSame(2, $payload['summary']['with_4_3_section_count']);
+        $this->assertSame(1, $payload['summary']['without_4_3_section_count']);
+        $this->assertSame(2, $payload['summary']['with_procedure_name_count']);
+        $this->assertSame(2, $payload['summary']['with_procedure_done_count']);
+
+        // only_filled=1 + surgery_type=other + search excludes empty and non-matching records
+        $filteredResponse = $this->actingAs($this->user)->get('/admissions/export/operative-notes?export=json&only_filled=1&surgery_type=other&search=OP%20PATIENT%20ONE');
+        $filteredResponse->assertStatus(200);
+        $this->assertStringContainsString('operative_narrative_4_3_filled_only_', (string) $filteredResponse->headers->get('Content-Disposition'));
+
+        $filteredPayload = json_decode((string) $filteredResponse->getContent(), true);
+        $this->assertSame(1, $filteredPayload['summary']['total_records']);
+        $this->assertSame('OP PATIENT ONE', $filteredPayload['records'][0]['patient_name']);
+        $this->assertSame('Left URSL + DJ Stenting', $filteredPayload['records'][0]['procedure_name']);
+        $this->assertSame('Left Ureteroscopic Lithotripsy', $filteredPayload['records'][0]['procedure_done']);
+        $this->assertSame('Natural orifice (Transurethral)', $filteredPayload['records'][0]['incision']);
+        $this->assertSame('Left VUJ calculus 8mm, mild mucosal edema', $filteredPayload['records'][0]['findings']);
+        $this->assertTrue($filteredPayload['records'][0]['has_4_3_operative_narrative']);
     }
 }

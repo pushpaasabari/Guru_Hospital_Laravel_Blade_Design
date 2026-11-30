@@ -38,6 +38,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/admissions', [AdmissionController::class, 'index'])->name('admissions.index');
     Route::get('/admissions/create', [AdmissionController::class, 'create'])->name('admissions.create');
     Route::get('/admissions/export/clinical-exam', [AdmissionController::class, 'exportClinicalExam'])->name('admissions.export.clinical-exam');
+    Route::get('/admissions/export/operative-notes', [AdmissionController::class, 'exportOperativeNotes'])->name('admissions.export.operative-notes');
     Route::post('/admissions', [AdmissionController::class, 'store'])->name('admissions.store');
     Route::post('/admissions/quick-staff', [ClinicalStaffController::class, 'quickStore'])->name('admissions.quick-staff');
     Route::post('/admissions/quick-anesthesia', [AnesthesiaTypeController::class, 'quickStore'])->name('admissions.quick-anesthesia');

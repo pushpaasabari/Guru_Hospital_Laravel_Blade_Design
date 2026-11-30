@@ -362,7 +362,8 @@ export interface ClinicalExamExportFilters {
   date_to?: string;
 }
 
-export function buildClinicalExamExportUrl(
+function buildAdmissionDatasetExportUrl(
+  basePath: string,
   exportType: 'csv' | 'json',
   options?: { onlyFilled?: boolean; filters?: ClinicalExamExportFilters }
 ): string {
@@ -385,7 +386,21 @@ export function buildClinicalExamExportUrl(
     );
   }
 
-  return `/admissions/export/clinical-exam?${params.toString()}`;
+  return `${basePath}?${params.toString()}`;
+}
+
+export function buildClinicalExamExportUrl(
+  exportType: 'csv' | 'json',
+  options?: { onlyFilled?: boolean; filters?: ClinicalExamExportFilters }
+): string {
+  return buildAdmissionDatasetExportUrl('/admissions/export/clinical-exam', exportType, options);
+}
+
+export function buildOperativeNotesExportUrl(
+  exportType: 'csv' | 'json',
+  options?: { onlyFilled?: boolean; filters?: ClinicalExamExportFilters }
+): string {
+  return buildAdmissionDatasetExportUrl('/admissions/export/operative-notes', exportType, options);
 }
 
 export function buildClinicalExamExportMenuItems(

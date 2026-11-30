@@ -26,6 +26,19 @@ class DownloadsController extends Controller
         $filledHistoryCount = Admission::whereNotNull('clinical_history')
             ->whereRaw("TRIM(clinical_history) <> ''")
             ->count();
+        $filledOperativeCount = Admission::query()
+            ->where(function ($q) {
+                $q->whereRaw("TRIM(COALESCE(procedure_note, '')) <> ''")
+                    ->orWhereRaw("TRIM(COALESCE(findings, '')) <> ''")
+                    ->orWhereRaw("TRIM(COALESCE(incision, '')) <> ''");
+            })
+            ->count();
+        $filledProcedureCount = Admission::query()
+            ->where(function ($q) {
+                $q->whereRaw("TRIM(COALESCE(procedure_done, '')) <> ''")
+                    ->orWhereRaw("TRIM(COALESCE(procedure_name, '')) <> ''");
+            })
+            ->count();
         $generatedCount = Admission::where('status', 'generated')->count();
 
         $consultants = Admission::query()
@@ -41,6 +54,8 @@ class DownloadsController extends Controller
                 'total_admissions' => $totalAdmissions,
                 'filled_2_2_exams' => $filledExamsCount,
                 'filled_2_1_history' => $filledHistoryCount,
+                'filled_4_3_operative' => $filledOperativeCount,
+                'filled_procedures' => $filledProcedureCount,
                 'generated_count' => $generatedCount,
             ],
             'consultants' => $consultants,

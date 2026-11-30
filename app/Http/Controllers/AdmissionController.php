@@ -475,52 +475,24 @@ class AdmissionController extends Controller
     {
         $this->authorize('viewAny', Admission::class);
 
-        $exportFormat = strtolower((string) $request->input('export', 'csv'));
-        if (!in_array($exportFormat, ['csv', 'json'], true)) {
-            $exportFormat = 'csv';
-        }
-        $onlyFilled = $request->boolean('only_filled', false);
+        ['format' => $exportFormat, 'only_filled' => $onlyFilled, 'scope' => $scopeSuffix, 'filters' => $filters] =
+            $this->resolveExportRequest($request);
 
-        $query = Admission::query()
-            ->select([
-                'id',
-                'patient_name',
-                'uhid',
-                'ip_no',
-                'mrd_no',
-                'age',
-                'sex',
-                'format',
-                'surgery_type',
-                'department',
-                'consultant',
-                'diagnosis',
-                'icd_code',
-                'procedure_name',
-                'procedure_done',
-                'vital_bp',
-                'vital_pulse',
-                'vital_spo2',
-                'clinical_history',
-                'examination',
-                'status',
-                'admission_at',
-                'discharge_at',
-                'updated_at',
-            ])
-            ->applyDirectoryFilters($request);
+        $admissions = $this->queryFilteredAdmissionsForExport(
+            $request,
+            [
+                'id', 'patient_name', 'uhid', 'ip_no', 'mrd_no', 'age', 'sex',
+                'format', 'surgery_type', 'department', 'consultant', 'diagnosis',
+                'icd_code', 'procedure_name', 'procedure_done', 'vital_bp',
+                'vital_pulse', 'vital_spo2', 'clinical_history', 'examination',
+                'status', 'admission_at', 'discharge_at', 'updated_at',
+            ],
+            $onlyFilled ? function ($query) {
+                $query->whereNotNull('examination')
+                    ->whereRaw("TRIM(examination) <> ''");
+            } : null
+        );
 
-        if ($onlyFilled) {
-            $query->whereNotNull('examination')
-                ->whereRaw("TRIM(examination) <> ''");
-        }
-
-        $admissions = $query
-            ->latest('admission_at')
-            ->latest('id')
-            ->get();
-
-        $scopeSuffix = $onlyFilled ? 'filled_only' : 'all';
         $filename = "clinical_examination_2_2_{$scopeSuffix}_" . date('Y-m-d_His') . ".{$exportFormat}";
 
         AuditService::log(
@@ -532,50 +504,24 @@ class AdmissionController extends Controller
         );
 
         if ($exportFormat === 'json') {
-            return $this->streamClinicalExamJson($admissions, $request, $onlyFilled, $filename);
+            return $this->streamClinicalExamJson($admissions, $filters, $scopeSuffix, $filename);
         }
 
-        return $this->streamClinicalExamCsv($admissions, $filename);
-    }
-
-    private function streamClinicalExamCsv($admissions, string $filename): HttpResponse
-    {
-        return response()->streamDownload(function () use ($admissions) {
-            $handle = fopen('php://output', 'w');
-            // UTF-8 BOM preserves special clinical symbols in Excel
-            fwrite($handle, "\xEF\xBB\xBF");
-
-            fputcsv($handle, [
-                'Admission ID',
-                'Patient Name',
-                'Age',
-                'Sex',
-                'UHID',
-                'IP No',
-                'MRD No',
-                'Admission Date',
-                'Discharge Date',
-                'Format',
-                'Workflow',
-                'Department',
-                'Consultant',
-                'Diagnosis',
-                'ICD Code',
-                'Procedure',
-                'Admission BP',
-                'Admission Pulse',
-                'Admission SpO2',
-                '2.1 Clinical History',
-                '2.2 Clinical & Systemic Examination',
-                'Has 2.2 Examination',
-                'Status',
-                'Updated At',
-            ]);
-
-            foreach ($admissions as $adm) {
+        return $this->streamBomCsvDownload(
+            $filename,
+            [
+                'Admission ID', 'Patient Name', 'Age', 'Sex', 'UHID', 'IP No', 'MRD No',
+                'Admission Date', 'Discharge Date', 'Format', 'Workflow', 'Department',
+                'Consultant', 'Diagnosis', 'ICD Code', 'Procedure', 'Admission BP',
+                'Admission Pulse', 'Admission SpO2', '2.1 Clinical History',
+                '2.2 Clinical & Systemic Examination', 'Has 2.2 Examination',
+                'Status', 'Updated At',
+            ],
+            $admissions,
+            function (Admission $adm) {
                 $examText = trim((string) ($adm->examination ?? ''));
 
-                fputcsv($handle, [
+                return [
                     $adm->id,
                     $adm->patient_name,
                     $adm->age,
@@ -600,7 +546,161 @@ class AdmissionController extends Controller
                     $examText !== '' ? 'Yes' : 'No',
                     $adm->status,
                     $adm->updated_at ? Carbon::parse($adm->updated_at)->format('d.m.Y h:i A') : '',
-                ]);
+                ];
+            }
+        );
+    }
+
+    /**
+     * Export Section 4.3 Operative Narrative & Clinical Findings along with Procedure / Surgery Name and Procedure Done.
+     */
+    public function exportOperativeNotes(Request $request): HttpResponse
+    {
+        $this->authorize('viewAny', Admission::class);
+
+        ['format' => $exportFormat, 'only_filled' => $onlyFilled, 'scope' => $scopeSuffix, 'filters' => $filters] =
+            $this->resolveExportRequest($request);
+
+        $admissions = $this->queryFilteredAdmissionsForExport(
+            $request,
+            [
+                'id', 'patient_name', 'age', 'sex', 'uhid', 'ip_no', 'mrd_no',
+                'admission_at', 'procedure_at', 'discharge_at', 'format', 'surgery_type',
+                'department', 'consultant', 'diagnosis', 'icd_code', 'procedure_name',
+                'procedure_done', 'surgeon', 'assisted_surgeon', 'anaesthetist',
+                'anaesthesia_type', 'procedure_note', 'incision', 'findings',
+                'blood_loss_ml', 'complications', 'specimen', 'drain',
+                'stent_removal_date', 'status', 'updated_at',
+            ],
+            $onlyFilled ? function ($query) {
+                $query->where(function ($q) {
+                    $q->whereRaw("TRIM(COALESCE(procedure_note, '')) <> ''")
+                        ->orWhereRaw("TRIM(COALESCE(findings, '')) <> ''")
+                        ->orWhereRaw("TRIM(COALESCE(incision, '')) <> ''");
+                });
+            } : null
+        );
+
+        $filename = "operative_narrative_4_3_{$scopeSuffix}_" . date('Y-m-d_His') . ".{$exportFormat}";
+
+        AuditService::log(
+            'admission.operative_notes_exported',
+            'Admission',
+            null,
+            "Exported {$admissions->count()} record(s) of 4.3 Operative Narrative & Clinical Findings as " . strtoupper($exportFormat)
+            . ($onlyFilled ? ' (only filled)' : ' (all records)')
+        );
+
+        if ($exportFormat === 'json') {
+            return $this->streamOperativeNotesJson($admissions, $filters, $scopeSuffix, $filename);
+        }
+
+        return $this->streamBomCsvDownload(
+            $filename,
+            [
+                'Admission ID', 'Patient Name', 'Age', 'Sex', 'UHID', 'IP No', 'MRD No',
+                'Admission Date', 'Procedure / Surgery Date', 'Discharge Date',
+                'Format', 'Workflow', 'Department', 'Consultant', 'Diagnosis', 'ICD Code',
+                'Procedure / Surgery Name', 'Procedure Done / Operation Summary',
+                '4.3 Detailed Operative Procedure Note', 'Incision', 'Operative Findings',
+                'Blood Loss (ml)', 'Complications', 'Specimen Sent', 'Drain Placed',
+                'Surgeon', 'Assisted Surgeon', 'Anaesthetist', 'Anaesthesia Type',
+                'Stent Removal Date', 'Has 4.3 Operative Narrative', 'Status', 'Updated At',
+            ],
+            $admissions,
+            function (Admission $adm) {
+                $noteText = trim((string) ($adm->procedure_note ?? ''));
+                $findingsText = trim((string) ($adm->findings ?? ''));
+                $incisionText = trim((string) ($adm->incision ?? ''));
+                $hasOperativeSection = $noteText !== '' || $findingsText !== '' || $incisionText !== '';
+
+                return [
+                    $adm->id,
+                    $adm->patient_name,
+                    $adm->age,
+                    $adm->sex,
+                    $adm->uhid,
+                    $adm->ip_no,
+                    $adm->resolved_mrd_no,
+                    $adm->admission_at ? Carbon::parse($adm->admission_at)->format('d.m.Y h:i A') : '',
+                    $adm->procedure_at ? Carbon::parse($adm->procedure_at)->format('d.m.Y h:i A') : '',
+                    $adm->discharge_at ? Carbon::parse($adm->discharge_at)->format('d.m.Y h:i A') : '',
+                    $adm->format,
+                    $adm->surgery_type,
+                    $adm->department,
+                    $adm->consultant,
+                    $adm->diagnosis,
+                    $adm->icd_code,
+                    trim((string) ($adm->procedure_name ?? '')),
+                    trim((string) ($adm->procedure_done ?? '')),
+                    $noteText,
+                    $incisionText,
+                    $findingsText,
+                    $adm->blood_loss_ml !== null ? (string) $adm->blood_loss_ml : '',
+                    trim((string) ($adm->complications ?? '')),
+                    trim((string) ($adm->specimen ?? '')),
+                    trim((string) ($adm->drain ?? '')),
+                    trim((string) ($adm->surgeon ?? '')),
+                    trim((string) ($adm->assisted_surgeon ?? '')),
+                    trim((string) ($adm->anaesthetist ?? '')),
+                    trim((string) ($adm->anaesthesia_type ?? '')),
+                    $adm->stent_removal_date ? Carbon::parse($adm->stent_removal_date)->format('d.m.Y') : '',
+                    $hasOperativeSection ? 'Yes' : 'No',
+                    $adm->status,
+                    $adm->updated_at ? Carbon::parse($adm->updated_at)->format('d.m.Y h:i A') : '',
+                ];
+            }
+        );
+    }
+
+    /**
+     * @return array{format: string, only_filled: bool, scope: string, filters: array<string, mixed>}
+     */
+    private function resolveExportRequest(Request $request): array
+    {
+        $exportFormat = strtolower((string) $request->input('export', 'csv'));
+        if (!in_array($exportFormat, ['csv', 'json'], true)) {
+            $exportFormat = 'csv';
+        }
+        $onlyFilled = $request->boolean('only_filled', false);
+
+        return [
+            'format' => $exportFormat,
+            'only_filled' => $onlyFilled,
+            'scope' => $onlyFilled ? 'filled_only' : 'all',
+            'filters' => array_filter(
+                $request->only(['search', 'status', 'format', 'surgery_type', 'consultant', 'date_from', 'date_to']),
+                fn ($v) => $v !== null && $v !== '' && $v !== 'all'
+            ),
+        ];
+    }
+
+    private function queryFilteredAdmissionsForExport(Request $request, array $columns, ?callable $filledScope = null)
+    {
+        $query = Admission::query()
+            ->select($columns)
+            ->applyDirectoryFilters($request);
+
+        if ($filledScope !== null) {
+            $filledScope($query);
+        }
+
+        return $query
+            ->latest('admission_at')
+            ->latest('id')
+            ->get();
+    }
+
+    private function streamBomCsvDownload(string $filename, array $headers, iterable $rows, callable $mapRow): HttpResponse
+    {
+        return response()->streamDownload(function () use ($headers, $rows, $mapRow) {
+            $handle = fopen('php://output', 'w');
+            // UTF-8 BOM preserves special clinical symbols in Excel
+            fwrite($handle, "\xEF\xBB\xBF");
+            fputcsv($handle, $headers);
+
+            foreach ($rows as $row) {
+                fputcsv($handle, $mapRow($row));
             }
 
             fclose($handle);
@@ -610,7 +710,20 @@ class AdmissionController extends Controller
         ]);
     }
 
-    private function streamClinicalExamJson($admissions, Request $request, bool $onlyFilled, string $filename): HttpResponse
+    private function jsonExportResponse(string $filename, array $payload): HttpResponse
+    {
+        return response()->json(
+            $payload,
+            200,
+            [
+                'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+                'Cache-Control' => 'private, no-cache, no-store, must-revalidate',
+            ],
+            JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+        );
+    }
+
+    private function streamClinicalExamJson($admissions, array $filters, string $scope, string $filename): HttpResponse
     {
         $lineStats = [];
         $phraseStats = [];
@@ -639,29 +752,8 @@ class AdmissionController extends Controller
                 $withHistoryCount++;
             }
 
-            $workflowKey = $adm->surgery_type ?: 'unspecified';
-            $byWorkflow[$workflowKey] = ($byWorkflow[$workflowKey] ?? 0) + 1;
-
-            $deptKey = trim((string) ($adm->department ?? '')) ?: 'Unspecified';
-            $byDepartment[$deptKey] = ($byDepartment[$deptKey] ?? 0) + 1;
-
-            foreach (array_unique($lines) as $line) {
-                if (!isset($lineStats[$line])) {
-                    $lineStats[$line] = [
-                        'line' => $line,
-                        'count' => 0,
-                        'workflows' => [],
-                        'departments' => [],
-                    ];
-                }
-                $lineStats[$line]['count']++;
-                if (!in_array($workflowKey, $lineStats[$line]['workflows'], true)) {
-                    $lineStats[$line]['workflows'][] = $workflowKey;
-                }
-                if (!in_array($deptKey, $lineStats[$line]['departments'], true)) {
-                    $lineStats[$line]['departments'][] = $deptKey;
-                }
-            }
+            [$workflowKey, $deptKey] = $this->tallyWorkflowAndDepartment($adm, $byWorkflow, $byDepartment);
+            $this->accumulateLineStats($lineStats, $lines, $workflowKey, $deptKey);
 
             foreach (array_unique($phrases) as $phrase) {
                 $phraseStats[$phrase] = ($phraseStats[$phrase] ?? 0) + 1;
@@ -699,22 +791,13 @@ class AdmissionController extends Controller
         })->values();
 
         usort($lineStats, fn ($a, $b) => $b['count'] <=> $a['count']);
-        arsort($phraseStats);
         arsort($byWorkflow);
         arsort($byDepartment);
 
-        $topPhrases = [];
-        foreach ($phraseStats as $phrase => $count) {
-            $topPhrases[] = ['phrase' => $phrase, 'count' => $count];
-        }
-
         $payload = [
             'exported_at' => now()->toIso8601String(),
-            'scope' => $onlyFilled ? 'filled_only' : 'all',
-            'filters' => array_filter(
-                $request->only(['search', 'status', 'format', 'surgery_type', 'consultant', 'date_from', 'date_to']),
-                fn ($v) => $v !== null && $v !== '' && $v !== 'all'
-            ),
+            'scope' => $scope,
+            'filters' => $filters,
             'summary' => [
                 'total_records' => $admissions->count(),
                 'with_examination_count' => $withExamCount,
@@ -723,34 +806,216 @@ class AdmissionController extends Controller
                 'by_workflow' => $byWorkflow,
                 'by_department' => $byDepartment,
                 'top_examination_lines' => array_slice($lineStats, 0, 100),
-                'top_examination_phrases' => array_slice($topPhrases, 0, 150),
+                'top_examination_phrases' => $this->sortFrequencyMap($phraseStats, 'phrase', 150),
             ],
             'records' => $records,
         ];
 
-        return response()->json(
-            $payload,
-            200,
-            [
-                'Content-Disposition' => "attachment; filename=\"{$filename}\"",
-                'Cache-Control' => 'private, no-cache, no-store, must-revalidate',
+        return $this->jsonExportResponse($filename, $payload);
+    }
+
+    private function streamOperativeNotesJson($admissions, array $filters, string $scope, string $filename): HttpResponse
+    {
+        $noteLineStats = [];
+        $findingsPhraseStats = [];
+        $procedureNameStats = [];
+        $procedureDoneStats = [];
+        $incisionStats = [];
+        $byWorkflow = [];
+        $byDepartment = [];
+        $withOperativeNoteCount = 0;
+        $withFindingsCount = 0;
+        $withSection43Count = 0;
+        $withProcedureNameCount = 0;
+        $withProcedureDoneCount = 0;
+
+        $records = $admissions->map(function (Admission $adm) use (
+            &$noteLineStats,
+            &$findingsPhraseStats,
+            &$procedureNameStats,
+            &$procedureDoneStats,
+            &$incisionStats,
+            &$byWorkflow,
+            &$byDepartment,
+            &$withOperativeNoteCount,
+            &$withFindingsCount,
+            &$withSection43Count,
+            &$withProcedureNameCount,
+            &$withProcedureDoneCount
+        ) {
+            $procedureName = trim((string) ($adm->procedure_name ?? ''));
+            $procedureDone = trim((string) ($adm->procedure_done ?? ''));
+            $noteText = trim((string) ($adm->procedure_note ?? ''));
+            $incisionText = trim((string) ($adm->incision ?? ''));
+            $findingsText = trim((string) ($adm->findings ?? ''));
+            $noteLines = $this->extractClinicalLines($noteText);
+            $findingsPhrases = $this->extractClinicalPhrases($this->extractClinicalLines($findingsText));
+            $hasOperativeSection = $noteText !== '' || $findingsText !== '' || $incisionText !== '';
+
+            if ($noteText !== '') {
+                $withOperativeNoteCount++;
+            }
+            if ($findingsText !== '') {
+                $withFindingsCount++;
+            }
+            if ($hasOperativeSection) {
+                $withSection43Count++;
+            }
+            if ($procedureName !== '') {
+                $withProcedureNameCount++;
+                $procedureNameStats[$procedureName] = ($procedureNameStats[$procedureName] ?? 0) + 1;
+            }
+            if ($procedureDone !== '') {
+                $withProcedureDoneCount++;
+                $procedureDoneStats[$procedureDone] = ($procedureDoneStats[$procedureDone] ?? 0) + 1;
+            }
+            if ($incisionText !== '') {
+                $incisionStats[$incisionText] = ($incisionStats[$incisionText] ?? 0) + 1;
+            }
+
+            [$workflowKey, $deptKey] = $this->tallyWorkflowAndDepartment($adm, $byWorkflow, $byDepartment);
+            $this->accumulateLineStats($noteLineStats, $noteLines, $workflowKey, $deptKey);
+
+            foreach (array_unique($findingsPhrases) as $phrase) {
+                $findingsPhraseStats[$phrase] = ($findingsPhraseStats[$phrase] ?? 0) + 1;
+            }
+
+            return [
+                'id' => $adm->id,
+                'patient_name' => $adm->patient_name,
+                'age' => $adm->age,
+                'sex' => $adm->sex,
+                'uhid' => $adm->uhid,
+                'ip_no' => $adm->ip_no,
+                'mrd_no' => $adm->resolved_mrd_no,
+                'admission_at' => $adm->admission_at ? Carbon::parse($adm->admission_at)->format('Y-m-d H:i:s') : null,
+                'procedure_at' => $adm->procedure_at ? Carbon::parse($adm->procedure_at)->format('Y-m-d H:i:s') : null,
+                'discharge_at' => $adm->discharge_at ? Carbon::parse($adm->discharge_at)->format('Y-m-d H:i:s') : null,
+                'format' => $adm->format,
+                'surgery_type' => $adm->surgery_type,
+                'department' => $adm->department,
+                'consultant' => $adm->consultant,
+                'diagnosis' => $adm->diagnosis,
+                'icd_code' => $adm->icd_code,
+                'procedure_name' => $procedureName !== '' ? $procedureName : null,
+                'procedure_done' => $procedureDone !== '' ? $procedureDone : null,
+                'procedure_note' => $noteText !== '' ? $noteText : null,
+                'procedure_note_lines' => $noteLines,
+                'incision' => $incisionText !== '' ? $incisionText : null,
+                'findings' => $findingsText !== '' ? $findingsText : null,
+                'findings_phrases' => $findingsPhrases,
+                'blood_loss_ml' => $adm->blood_loss_ml !== null ? (float) $adm->blood_loss_ml : null,
+                'complications' => trim((string) ($adm->complications ?? '')) ?: null,
+                'specimen' => trim((string) ($adm->specimen ?? '')) ?: null,
+                'drain' => trim((string) ($adm->drain ?? '')) ?: null,
+                'stent_removal_date' => $adm->stent_removal_date ? Carbon::parse($adm->stent_removal_date)->format('Y-m-d') : null,
+                'surgical_team' => [
+                    'surgeon' => trim((string) ($adm->surgeon ?? '')) ?: null,
+                    'assisted_surgeon' => trim((string) ($adm->assisted_surgeon ?? '')) ?: null,
+                    'anaesthetist' => trim((string) ($adm->anaesthetist ?? '')) ?: null,
+                    'anaesthesia_type' => trim((string) ($adm->anaesthesia_type ?? '')) ?: null,
+                ],
+                'has_4_3_operative_narrative' => $hasOperativeSection,
+                'status' => $adm->status,
+                'updated_at' => $adm->updated_at ? Carbon::parse($adm->updated_at)->format('Y-m-d H:i:s') : null,
+            ];
+        })->values();
+
+        usort($noteLineStats, fn ($a, $b) => $b['count'] <=> $a['count']);
+        arsort($byWorkflow);
+        arsort($byDepartment);
+
+        $payload = [
+            'exported_at' => now()->toIso8601String(),
+            'scope' => $scope,
+            'filters' => $filters,
+            'summary' => [
+                'total_records' => $admissions->count(),
+                'with_operative_note_count' => $withOperativeNoteCount,
+                'with_findings_count' => $withFindingsCount,
+                'with_4_3_section_count' => $withSection43Count,
+                'without_4_3_section_count' => $admissions->count() - $withSection43Count,
+                'with_procedure_name_count' => $withProcedureNameCount,
+                'with_procedure_done_count' => $withProcedureDoneCount,
+                'by_workflow' => $byWorkflow,
+                'by_department' => $byDepartment,
+                'top_procedure_names' => $this->sortFrequencyMap($procedureNameStats, 'procedure_name', 100),
+                'top_procedures_done' => $this->sortFrequencyMap($procedureDoneStats, 'procedure_done', 100),
+                'top_incisions' => $this->sortFrequencyMap($incisionStats, 'incision', 50),
+                'top_operative_note_lines' => array_slice($noteLineStats, 0, 100),
+                'top_findings_phrases' => $this->sortFrequencyMap($findingsPhraseStats, 'phrase', 150),
             ],
-            JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
-        );
+            'records' => $records,
+        ];
+
+        return $this->jsonExportResponse($filename, $payload);
     }
 
     /**
-     * Split clinical examination notes into clean trimmed lines for pattern discovery.
+     * @return array{0: string, 1: string}
+     */
+    private function tallyWorkflowAndDepartment(Admission $adm, array &$byWorkflow, array &$byDepartment): array
+    {
+        $workflowKey = $adm->surgery_type ?: 'unspecified';
+        $byWorkflow[$workflowKey] = ($byWorkflow[$workflowKey] ?? 0) + 1;
+
+        $deptKey = trim((string) ($adm->department ?? '')) ?: 'Unspecified';
+        $byDepartment[$deptKey] = ($byDepartment[$deptKey] ?? 0) + 1;
+
+        return [$workflowKey, $deptKey];
+    }
+
+    /**
+     * @param  array<int, string>  $lines
+     */
+    private function accumulateLineStats(array &$lineStats, array $lines, string $workflowKey, string $deptKey): void
+    {
+        foreach (array_unique($lines) as $line) {
+            if (!isset($lineStats[$line])) {
+                $lineStats[$line] = [
+                    'line' => $line,
+                    'count' => 0,
+                    'workflows' => [],
+                    'departments' => [],
+                ];
+            }
+            $lineStats[$line]['count']++;
+            if (!in_array($workflowKey, $lineStats[$line]['workflows'], true)) {
+                $lineStats[$line]['workflows'][] = $workflowKey;
+            }
+            if (!in_array($deptKey, $lineStats[$line]['departments'], true)) {
+                $lineStats[$line]['departments'][] = $deptKey;
+            }
+        }
+    }
+
+    /**
+     * @param  array<string, int>  $counts
+     * @return array<int, array<string, mixed>>
+     */
+    private function sortFrequencyMap(array $counts, string $keyName, int $limit): array
+    {
+        arsort($counts);
+        $list = [];
+        foreach (array_slice($counts, 0, $limit, true) as $label => $count) {
+            $list[] = [$keyName => $label, 'count' => $count];
+        }
+
+        return $list;
+    }
+
+    /**
+     * Split clinical or operative notes into clean trimmed lines for pattern discovery.
      *
      * @return array<int, string>
      */
-    private function extractClinicalLines(string $examText): array
+    private function extractClinicalLines(string $text): array
     {
-        if ($examText === '') {
+        if ($text === '') {
             return [];
         }
 
-        $rawLines = preg_split('/\r?\n/', $examText) ?: [];
+        $rawLines = preg_split('/\r?\n/', $text) ?: [];
         $lines = [];
         foreach ($rawLines as $line) {
             $clean = trim(preg_replace('/\s+/', ' ', $line) ?? '');
@@ -763,7 +1028,7 @@ class AdmissionController extends Controller
     }
 
     /**
-     * Extract atomic clinical phrases from delimited examination lines while stripping O/E prefixes.
+     * Extract atomic clinical phrases from delimited text lines while stripping O/E prefixes.
      *
      * @param  array<int, string>  $lines
      * @return array<int, string>

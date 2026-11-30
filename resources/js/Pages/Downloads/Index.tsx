@@ -3,6 +3,7 @@ import { Head, Link } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import {
   buildClinicalExamExportUrl,
+  buildOperativeNotesExportUrl,
   ClinicalExamExportFilters,
 } from '../../Components/ActionDropdown';
 
@@ -11,9 +12,52 @@ interface Props {
     total_admissions: number;
     filled_2_2_exams: number;
     filled_2_1_history: number;
+    filled_4_3_operative: number;
+    filled_procedures: number;
     generated_count: number;
   };
   consultants: string[];
+}
+
+interface ExportTileConfig {
+  href: string;
+  iconClass: string;
+  iconWrapClass: string;
+  badgeText: string;
+  badgeClass: string;
+  title: string;
+  description: string;
+}
+
+function DatasetExportTiles({ tiles }: { tiles: ExportTileConfig[] }) {
+  return (
+    <div className="row g-3">
+      {tiles.map((tile) => (
+        <div key={tile.href} className="col-12 col-md-6 col-xl-3">
+          <a
+            href={tile.href}
+            className="card h-100 border text-decoration-none p-3 shadow-none fg-download-tile"
+            style={{ borderRadius: '14px' }}
+          >
+            <div className="d-flex align-items-center justify-content-between mb-2">
+              <span className={`p-2 rounded-3 ${tile.iconWrapClass}`}>
+                <i className={`bi ${tile.iconClass} fs-5`}></i>
+              </span>
+              <span className={`badge ${tile.badgeClass}`} style={{ fontSize: '10px' }}>
+                {tile.badgeText}
+              </span>
+            </div>
+            <div className="fw-bold text-dark mb-1" style={{ fontSize: '13.5px' }}>
+              {tile.title}
+            </div>
+            <div className="text-muted small" style={{ fontSize: '12px' }}>
+              {tile.description}
+            </div>
+          </a>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export default function DownloadsIndex({ stats, consultants }: Props) {
@@ -57,6 +101,84 @@ export default function DownloadsIndex({ stats, consultants }: Props) {
     setDateFrom('');
     setDateTo('');
   };
+
+  const clinicalExamTiles: ExportTileConfig[] = [
+    {
+      href: buildClinicalExamExportUrl('csv', { filters: activeFilters }),
+      iconClass: 'bi-file-earmark-spreadsheet',
+      iconWrapClass: 'bg-success-subtle text-success',
+      badgeText: 'CSV (EXCEL)',
+      badgeClass: 'bg-light text-secondary border',
+      title: 'All Records — CSV (Excel)',
+      description: 'Full spreadsheet export including demographics, 2.1 HPI & 2.2 Exam columns.',
+    },
+    {
+      href: buildClinicalExamExportUrl('json', { filters: activeFilters }),
+      iconClass: 'bi-filetype-json',
+      iconWrapClass: 'bg-primary-subtle text-primary',
+      badgeText: 'JSON + ANALYTICS',
+      badgeClass: 'bg-primary-subtle text-primary border border-primary-subtle',
+      title: 'All Records — JSON + Analytics',
+      description: 'Structured JSON payload with top exam lines & clinical phrase frequency stats.',
+    },
+    {
+      href: buildClinicalExamExportUrl('csv', { onlyFilled: true, filters: activeFilters }),
+      iconClass: 'bi-check2-square',
+      iconWrapClass: 'bg-info-subtle text-info-emphasis',
+      badgeText: 'FILLED ONLY CSV',
+      badgeClass: 'bg-light text-secondary border',
+      title: 'Only Filled 2.2 Exams — CSV',
+      description: 'CSV restricted to admissions with non-empty 2.2 examination findings.',
+    },
+    {
+      href: buildClinicalExamExportUrl('json', { onlyFilled: true, filters: activeFilters }),
+      iconClass: 'bi-braces',
+      iconWrapClass: 'bg-dark-subtle text-dark',
+      badgeText: 'FILLED JSON',
+      badgeClass: 'bg-light text-secondary border',
+      title: 'Only Filled 2.2 Exams — JSON',
+      description: 'Clean analytics dataset excluding admissions without recorded 2.2 notes.',
+    },
+  ];
+
+  const operativeNotesTiles: ExportTileConfig[] = [
+    {
+      href: buildOperativeNotesExportUrl('csv', { filters: activeFilters }),
+      iconClass: 'bi-file-earmark-spreadsheet',
+      iconWrapClass: 'bg-success-subtle text-success',
+      badgeText: 'CSV (EXCEL)',
+      badgeClass: 'bg-light text-secondary border',
+      title: 'All Records — CSV (Excel)',
+      description: 'Exports Procedure / Surgery Name, Procedure Done Summary & 4.3 Narrative/Findings.',
+    },
+    {
+      href: buildOperativeNotesExportUrl('json', { filters: activeFilters }),
+      iconClass: 'bi-filetype-json',
+      iconWrapClass: 'bg-primary-subtle text-primary',
+      badgeText: 'JSON + ANALYTICS',
+      badgeClass: 'bg-primary-subtle text-primary border border-primary-subtle',
+      title: 'All Records — JSON + Analytics',
+      description: 'JSON dataset with top procedures, incisions, note lines & operative findings phrases.',
+    },
+    {
+      href: buildOperativeNotesExportUrl('csv', { onlyFilled: true, filters: activeFilters }),
+      iconClass: 'bi-check2-square',
+      iconWrapClass: 'bg-info-subtle text-info-emphasis',
+      badgeText: 'FILLED ONLY CSV',
+      badgeClass: 'bg-light text-secondary border',
+      title: 'Only Filled 4.3 Notes — CSV',
+      description: 'CSV restricted to records with 4.3 Operative Note, Incision, or Findings entered.',
+    },
+    {
+      href: buildOperativeNotesExportUrl('json', { onlyFilled: true, filters: activeFilters }),
+      iconClass: 'bi-braces',
+      iconWrapClass: 'bg-dark-subtle text-dark',
+      badgeText: 'FILLED JSON',
+      badgeClass: 'bg-light text-secondary border',
+      title: 'Only Filled 4.3 Notes — JSON',
+      description: 'Clean Stage 4 analytics dataset of documented surgeries and operative findings.',
+    },
+  ];
 
   const registerExports = [
     {
@@ -119,7 +241,7 @@ export default function DownloadsIndex({ stats, consultants }: Props) {
             </h1>
           </div>
           <p className="text-muted mb-0" style={{ fontSize: '13.5px' }}>
-            Centralized clinical dataset exports for Section 2.2 Examinations and hospital registers.
+            Centralized clinical dataset exports for Section 2.2 Examinations, Section 4.3 Operative Narratives &amp; Procedures, and hospital registers.
           </p>
         </div>
         <span className="badge bg-light text-secondary border py-2 px-3">
@@ -146,9 +268,12 @@ export default function DownloadsIndex({ stats, consultants }: Props) {
             <div className="text-muted small text-uppercase fw-semibold" style={{ fontSize: '11px' }}>
               Filled 2.2 Exams
             </div>
-            <div className="h3 fw-bold text-primary mt-2 mb-0">{stats.filled_2_2_exams}</div>
+            <div className="h3 fw-bold text-primary mt-2 mb-0">
+              {stats.filled_2_2_exams}{' '}
+              <span className="fs-6 fw-normal text-muted">/ {stats.filled_2_1_history} 2.1</span>
+            </div>
             <div className="text-muted small mt-1" style={{ fontSize: '11.5px' }}>
-              With Clinical &amp; Systemic Exam notes
+              2.2 Exam &amp; 2.1 History notes
             </div>
           </div>
         </div>
@@ -156,13 +281,14 @@ export default function DownloadsIndex({ stats, consultants }: Props) {
         <div className="col-6 col-md-3">
           <div className="card h-100 border-0 shadow-sm p-3" style={{ borderRadius: '16px' }}>
             <div className="text-muted small text-uppercase fw-semibold" style={{ fontSize: '11px' }}>
-              Filled 2.1 Histories
+              Filled 4.3 Operative
             </div>
             <div className="h3 fw-bold mt-2 mb-0" style={{ color: '#0f5c63' }}>
-              {stats.filled_2_1_history}
+              {stats.filled_4_3_operative}{' '}
+              <span className="fs-6 fw-normal text-muted">/ {stats.filled_procedures} Proc</span>
             </div>
             <div className="text-muted small mt-1" style={{ fontSize: '11.5px' }}>
-              Presenting complaints recorded
+              4.3 Notes/Findings &amp; Procedures
             </div>
           </div>
         </div>
@@ -180,7 +306,149 @@ export default function DownloadsIndex({ stats, consultants }: Props) {
         </div>
       </div>
 
-      {/* Primary Card: 2.2 Clinical & Systemic Examination Dataset Export */}
+      {/* Shared Optional Dataset Export Filters */}
+      <div className="card border-0 shadow-sm mb-4" style={{ borderRadius: '20px' }}>
+        <div className="card-body p-3 p-md-4">
+          <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div className="small fw-bold text-dark">
+              <i className="bi bi-funnel me-1 text-primary"></i>
+              Optional Clinical Dataset Export Filters (Applies to 2.2 &amp; 4.3 Exports Below)
+            </div>
+            {hasFilters ? (
+              <div className="d-flex align-items-center gap-2">
+                <span className="badge bg-primary-subtle text-primary border border-primary-subtle">
+                  Filtered Scope Active
+                </span>
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="btn btn-sm btn-outline-secondary"
+                  style={{ borderRadius: '8px', fontSize: '12px' }}
+                >
+                  <i className="bi bi-x-circle me-1"></i> Reset Filters
+                </button>
+              </div>
+            ) : (
+              <span className="badge bg-light text-secondary border">All Live DB Records</span>
+            )}
+          </div>
+
+          <div className="row g-2">
+            <div className="col-12 col-md-4">
+              <label className="form-label small text-muted mb-1">Search Patient / UHID / IP / Diagnosis</label>
+              <input
+                type="text"
+                className="form-control form-control-sm"
+                placeholder="Patient, UHID, IP No, diagnosis, consultant..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+
+            <div className="col-6 col-md-2">
+              <label className="form-label small text-muted mb-1">Workflow</label>
+              <select
+                className="form-select form-select-sm"
+                value={surgeryType}
+                onChange={(e) => setSurgeryType(e.target.value)}
+              >
+                <option value="">All Workflows</option>
+                <option value="delivery">Delivery</option>
+                <option value="other">Surgical</option>
+                <option value="medical">Medical Case</option>
+              </select>
+            </div>
+
+            <div className="col-6 col-md-2">
+              <label className="form-label small text-muted mb-1">Format</label>
+              <select
+                className="form-select form-select-sm"
+                value={format}
+                onChange={(e) => setFormat(e.target.value)}
+              >
+                <option value="">All Formats</option>
+                <option value="general">General</option>
+                <option value="cmchistn">CMCHISTN</option>
+                <option value="private">Private</option>
+                <option value="employee">Employee</option>
+              </select>
+            </div>
+
+            <div className="col-6 col-md-2">
+              <label className="form-label small text-muted mb-1">Status</label>
+              <select
+                className="form-select form-select-sm"
+                value={status}
+                onChange={(e) => setStatus(e.target.value)}
+              >
+                <option value="">All Statuses</option>
+                <option value="generated">Generated</option>
+                <option value="approved">Approved</option>
+                <option value="draft">Draft</option>
+                <option value="in_admission">In Admission</option>
+              </select>
+            </div>
+
+            <div className="col-6 col-md-2">
+              <label className="form-label small text-muted mb-1">Consultant</label>
+              <select
+                className="form-select form-select-sm"
+                value={consultant}
+                onChange={(e) => setConsultant(e.target.value)}
+              >
+                <option value="">All Consultants</option>
+                {consultants.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="col-6 col-md-2">
+              <label className="form-label small text-muted mb-1">DOA From</label>
+              <input
+                type="date"
+                className="form-control form-control-sm"
+                value={dateFrom}
+                onChange={(e) => setDateFrom(e.target.value)}
+              />
+            </div>
+
+            <div className="col-6 col-md-2">
+              <label className="form-label small text-muted mb-1">DOA To</label>
+              <input
+                type="date"
+                className="form-control form-control-sm"
+                value={dateTo}
+                onChange={(e) => setDateTo(e.target.value)}
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Dataset Card 1: 4.3 Operative Narrative, Findings & Procedures Export */}
+      <div className="card border-0 shadow-sm mb-4" style={{ borderRadius: '20px' }}>
+        <div className="card-header bg-white py-3 px-4 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <div className="d-flex align-items-center gap-2">
+            <span className="badge bg-success">4.3</span>
+            <div>
+              <h5 className="mb-0 fw-bold text-dark" style={{ fontSize: '15.5px' }}>
+                Operative Narrative &amp; Clinical Findings + Procedures Export
+              </h5>
+              <div className="text-muted small" style={{ fontSize: '12px' }}>
+                Includes Procedure / Surgery Name, Procedure Done / Operation Summary, Detailed Operative Note, Incision, Findings, Blood Loss, Complications, Specimen &amp; Drain
+              </div>
+            </div>
+          </div>
+        </div>
+        <div className="card-body p-4">
+          <DatasetExportTiles tiles={operativeNotesTiles} />
+        </div>
+      </div>
+
+      {/* Dataset Card 2: 2.2 Clinical & Systemic Examination Dataset Export */}
       <div className="card border-0 shadow-sm mb-4" style={{ borderRadius: '20px' }}>
         <div className="card-header bg-white py-3 px-4 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
           <div className="d-flex align-items-center gap-2">
@@ -194,220 +462,9 @@ export default function DownloadsIndex({ stats, consultants }: Props) {
               </div>
             </div>
           </div>
-          {hasFilters ? (
-            <div className="d-flex align-items-center gap-2">
-              <span className="badge bg-primary-subtle text-primary border border-primary-subtle">
-                Filtered Scope Active
-              </span>
-              <button
-                type="button"
-                onClick={resetFilters}
-                className="btn btn-sm btn-outline-secondary"
-                style={{ borderRadius: '8px', fontSize: '12px' }}
-              >
-                <i className="bi bi-x-circle me-1"></i> Reset Filters
-              </button>
-            </div>
-          ) : (
-            <span className="badge bg-light text-secondary border">All Live DB Records</span>
-          )}
         </div>
-
         <div className="card-body p-4">
-          {/* Optional Slice Filters */}
-          <div className="p-3 rounded-3 bg-light border mb-4">
-            <div className="small fw-semibold text-secondary mb-2">
-              <i className="bi bi-funnel me-1 text-primary"></i>
-              Optional Export Filters (leave blank to export all admissions)
-            </div>
-            <div className="row g-2">
-              <div className="col-12 col-md-4">
-                <label className="form-label small text-muted mb-1">Search Patient / UHID / IP / Notes</label>
-                <input
-                  type="text"
-                  className="form-control form-control-sm"
-                  placeholder="Patient, UHID, diagnosis, exam term..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-              </div>
-
-              <div className="col-6 col-md-2">
-                <label className="form-label small text-muted mb-1">Workflow</label>
-                <select
-                  className="form-select form-select-sm"
-                  value={surgeryType}
-                  onChange={(e) => setSurgeryType(e.target.value)}
-                >
-                  <option value="">All Workflows</option>
-                  <option value="delivery">Delivery</option>
-                  <option value="other">Surgical</option>
-                  <option value="medical">Medical Case</option>
-                </select>
-              </div>
-
-              <div className="col-6 col-md-2">
-                <label className="form-label small text-muted mb-1">Format</label>
-                <select
-                  className="form-select form-select-sm"
-                  value={format}
-                  onChange={(e) => setFormat(e.target.value)}
-                >
-                  <option value="">All Formats</option>
-                  <option value="general">General</option>
-                  <option value="cmchistn">CMCHISTN</option>
-                  <option value="private">Private</option>
-                  <option value="employee">Employee</option>
-                </select>
-              </div>
-
-              <div className="col-6 col-md-2">
-                <label className="form-label small text-muted mb-1">Status</label>
-                <select
-                  className="form-select form-select-sm"
-                  value={status}
-                  onChange={(e) => setStatus(e.target.value)}
-                >
-                  <option value="">All Statuses</option>
-                  <option value="generated">Generated</option>
-                  <option value="approved">Approved</option>
-                  <option value="draft">Draft</option>
-                  <option value="in_admission">In Admission</option>
-                </select>
-              </div>
-
-              <div className="col-6 col-md-2">
-                <label className="form-label small text-muted mb-1">Consultant</label>
-                <select
-                  className="form-select form-select-sm"
-                  value={consultant}
-                  onChange={(e) => setConsultant(e.target.value)}
-                >
-                  <option value="">All Consultants</option>
-                  {consultants.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="col-6 col-md-2">
-                <label className="form-label small text-muted mb-1">DOA From</label>
-                <input
-                  type="date"
-                  className="form-control form-control-sm"
-                  value={dateFrom}
-                  onChange={(e) => setDateFrom(e.target.value)}
-                />
-              </div>
-
-              <div className="col-6 col-md-2">
-                <label className="form-label small text-muted mb-1">DOA To</label>
-                <input
-                  type="date"
-                  className="form-control form-control-sm"
-                  value={dateTo}
-                  onChange={(e) => setDateTo(e.target.value)}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* 4 Export Action Cards (matching the 4 dropdown options moved from 2.2) */}
-          <div className="row g-3">
-            <div className="col-12 col-md-6 col-xl-3">
-              <a
-                href={buildClinicalExamExportUrl('csv', { filters: activeFilters })}
-                className="card h-100 border text-decoration-none p-3 shadow-none fg-download-tile"
-                style={{ borderRadius: '14px' }}
-              >
-                <div className="d-flex align-items-center justify-content-between mb-2">
-                  <span className="p-2 rounded-3 bg-success-subtle text-success">
-                    <i className="bi bi-file-earmark-spreadsheet fs-5"></i>
-                  </span>
-                  <span className="badge bg-light text-secondary border" style={{ fontSize: '10px' }}>
-                    CSV (EXCEL)
-                  </span>
-                </div>
-                <div className="fw-bold text-dark mb-1" style={{ fontSize: '13.5px' }}>
-                  All Records — CSV (Excel)
-                </div>
-                <div className="text-muted small" style={{ fontSize: '12px' }}>
-                  Full spreadsheet export including demographics, 2.1 HPI &amp; 2.2 Exam columns.
-                </div>
-              </a>
-            </div>
-
-            <div className="col-12 col-md-6 col-xl-3">
-              <a
-                href={buildClinicalExamExportUrl('json', { filters: activeFilters })}
-                className="card h-100 border text-decoration-none p-3 shadow-none fg-download-tile"
-                style={{ borderRadius: '14px' }}
-              >
-                <div className="d-flex align-items-center justify-content-between mb-2">
-                  <span className="p-2 rounded-3 bg-primary-subtle text-primary">
-                    <i className="bi bi-filetype-json fs-5"></i>
-                  </span>
-                  <span className="badge bg-primary-subtle text-primary border border-primary-subtle" style={{ fontSize: '10px' }}>
-                    JSON + ANALYTICS
-                  </span>
-                </div>
-                <div className="fw-bold text-dark mb-1" style={{ fontSize: '13.5px' }}>
-                  All Records — JSON + Analytics
-                </div>
-                <div className="text-muted small" style={{ fontSize: '12px' }}>
-                  Structured JSON payload with top exam lines &amp; clinical phrase frequency stats.
-                </div>
-              </a>
-            </div>
-
-            <div className="col-12 col-md-6 col-xl-3">
-              <a
-                href={buildClinicalExamExportUrl('csv', { onlyFilled: true, filters: activeFilters })}
-                className="card h-100 border text-decoration-none p-3 shadow-none fg-download-tile"
-                style={{ borderRadius: '14px' }}
-              >
-                <div className="d-flex align-items-center justify-content-between mb-2">
-                  <span className="p-2 rounded-3 bg-info-subtle text-info-emphasis">
-                    <i className="bi bi-check2-square fs-5"></i>
-                  </span>
-                  <span className="badge bg-light text-secondary border" style={{ fontSize: '10px' }}>
-                    FILLED ONLY CSV
-                  </span>
-                </div>
-                <div className="fw-bold text-dark mb-1" style={{ fontSize: '13.5px' }}>
-                  Only Filled 2.2 Exams — CSV
-                </div>
-                <div className="text-muted small" style={{ fontSize: '12px' }}>
-                  CSV restricted to admissions with non-empty 2.2 examination findings.
-                </div>
-              </a>
-            </div>
-
-            <div className="col-12 col-md-6 col-xl-3">
-              <a
-                href={buildClinicalExamExportUrl('json', { onlyFilled: true, filters: activeFilters })}
-                className="card h-100 border text-decoration-none p-3 shadow-none fg-download-tile"
-                style={{ borderRadius: '14px' }}
-              >
-                <div className="d-flex align-items-center justify-content-between mb-2">
-                  <span className="p-2 rounded-3 bg-dark-subtle text-dark">
-                    <i className="bi bi-braces fs-5"></i>
-                  </span>
-                  <span className="badge bg-light text-secondary border" style={{ fontSize: '10px' }}>
-                    FILLED JSON
-                  </span>
-                </div>
-                <div className="fw-bold text-dark mb-1" style={{ fontSize: '13.5px' }}>
-                  Only Filled 2.2 Exams — JSON
-                </div>
-                <div className="text-muted small" style={{ fontSize: '12px' }}>
-                  Clean analytics dataset excluding admissions without recorded 2.2 notes.
-                </div>
-              </a>
-            </div>
-          </div>
+          <DatasetExportTiles tiles={clinicalExamTiles} />
         </div>
       </div>
 
