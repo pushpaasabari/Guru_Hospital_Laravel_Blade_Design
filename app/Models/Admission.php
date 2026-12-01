@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\AdmissionInputNormalizer;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -26,7 +27,7 @@ class Admission extends Model
         'policy_holder_relation', 'policy_validity',
         'handover_name', 'floor_incharge_name', 'mrd_incharge_name', 'status',
         'rejection_reason', 'reprint_reason',
-        'created_by', 'approved_by', 'approved_at'
+        'created_by', 'approved_by', 'approved_at', 'submitted_for_review_at'
     ];
 
     protected $casts = [
@@ -34,6 +35,7 @@ class Admission extends Model
         'procedure_at' => 'datetime:Y-m-d\TH:i:s',
         'discharge_at' => 'datetime:Y-m-d\TH:i:s',
         'approved_at' => 'datetime',
+        'submitted_for_review_at' => 'datetime',
         'policy_validity' => 'date:Y-m-d',
         'stent_removal_date' => 'date:Y-m-d',
         'suture_removal_date' => 'date:Y-m-d',
@@ -229,6 +231,135 @@ class Admission extends Model
         $filters['per_page'] = $perPage;
 
         return compact('counts', 'admissions', 'filters');
+    }
+
+    /**
+     * Compute Dashboard summary card counts strictly for a single calendar month
+     * (from 1st day 00:00:00 to last day 23:59:59) in the hospital server timezone.
+     *
+     * @return array<string, mixed>
+     */
+    public static function buildMonthlyDashboardSummary(?string $monthKey = null): array
+    {
+        $timezone = (string) (config('app.timezone') ?: 'Asia/Kolkata');
+        $now = Carbon::now($timezone);
+        $currentMonthKey = $now->format('Y-m');
+
+        $resolvedMonthKey = (is_string($monthKey) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', trim($monthKey)))
+            ? trim($monthKey)
+            : $currentMonthKey;
+
+        $startOfMonth = Carbon::createFromFormat('Y-m', $resolvedMonthKey, $timezone)->startOfMonth();
+        $endOfMonth = $startOfMonth->copy()->endOfMonth();
+        $startStr = $startOfMonth->format('Y-m-d H:i:s');
+        $endStr = $endOfMonth->format('Y-m-d H:i:s');
+
+        // 1. Total Patients: inpatient records admitted in the selected month
+        $totalPatients = (int) static::query()
+            ->whereBetween('admission_at', [$startStr, $endStr])
+            ->count();
+
+        // 2. Review Pending: currently awaiting approval AND submitted for review in the selected month
+        $reviewPending = (int) static::query()
+            ->where('status', 'ready_for_review')
+            ->where(function (Builder $q) use ($startStr, $endStr) {
+                $q->whereBetween('submitted_for_review_at', [$startStr, $endStr])
+                    ->orWhere(function (Builder $fallback) use ($startStr, $endStr) {
+                        $fallback->whereNull('submitted_for_review_at')
+                            ->whereBetween('updated_at', [$startStr, $endStr]);
+                    });
+            })
+            ->count();
+
+        // 3. Approved & Ready: clinically signed/generated packs approved in the selected month
+        $approvedReady = (int) static::query()
+            ->whereIn('status', ['approved', 'generated'])
+            ->where(function (Builder $q) use ($startStr, $endStr) {
+                $q->whereBetween('approved_at', [$startStr, $endStr])
+                    ->orWhere(function (Builder $fallback) use ($startStr, $endStr) {
+                        $fallback->whereNull('approved_at')
+                            ->whereBetween('updated_at', [$startStr, $endStr]);
+                    });
+            })
+            ->count();
+
+        // 4. Drafts Inactive: incomplete clinical intake drafts created in the selected month
+        $draftsInactive = (int) static::query()
+            ->where('status', 'draft')
+            ->where(function (Builder $q) use ($startStr, $endStr) {
+                $q->whereBetween('created_at', [$startStr, $endStr])
+                    ->orWhere(function (Builder $fallback) use ($startStr, $endStr) {
+                        $fallback->whereNull('created_at')
+                            ->whereBetween('updated_at', [$startStr, $endStr]);
+                    });
+            })
+            ->count();
+
+        return [
+            'totalPatients' => $totalPatients,
+            'reviewPending' => $reviewPending,
+            'approvedReady' => $approvedReady,
+            'draftsInactive' => $draftsInactive,
+            'month' => $startOfMonth->format('F Y'),
+            'shortMonth' => $startOfMonth->format('M Y'),
+            'monthKey' => $resolvedMonthKey,
+            'currentMonthKey' => $currentMonthKey,
+            'isCurrentMonth' => $resolvedMonthKey === $currentMonthKey,
+            'startOfMonth' => $startStr,
+            'endOfMonth' => $endStr,
+            'timezone' => $timezone,
+            'availableMonths' => static::buildAvailableDashboardMonths($now, $resolvedMonthKey, $timezone),
+        ];
+    }
+
+    /**
+     * Build descending calendar month selector options back to the earliest admission/activity date.
+     *
+     * @return array<int, array{key: string, label: string, shortLabel: string}>
+     */
+    private static function buildAvailableDashboardMonths(
+        Carbon $now,
+        string $resolvedMonthKey,
+        string $timezone
+    ): array {
+        $candidates = array_filter([
+            static::query()->min('admission_at'),
+            static::query()->min('submitted_for_review_at'),
+            static::query()->min('approved_at'),
+            static::query()->min('created_at'),
+            $now->copy()->subMonths(5)->startOfMonth()->format('Y-m-d H:i:s'),
+            $resolvedMonthKey . '-01 00:00:00',
+        ]);
+
+        $earliest = $now->copy()->startOfMonth();
+        foreach ($candidates as $rawDate) {
+            try {
+                $parsed = Carbon::parse((string) $rawDate, $timezone)->startOfMonth();
+                if ($parsed->lt($earliest)) {
+                    $earliest = $parsed;
+                }
+            } catch (\Throwable) {
+                continue;
+            }
+        }
+
+        $floorCap = $now->copy()->startOfMonth()->subMonths(35);
+        if ($earliest->lt($floorCap)) {
+            $earliest = $floorCap;
+        }
+
+        $cursor = $now->copy()->startOfMonth();
+        $months = [];
+        while ($cursor->gte($earliest)) {
+            $months[] = [
+                'key' => $cursor->format('Y-m'),
+                'label' => $cursor->format('F Y'),
+                'shortLabel' => $cursor->format('M Y'),
+            ];
+            $cursor->subMonth();
+        }
+
+        return $months;
     }
 
     /**

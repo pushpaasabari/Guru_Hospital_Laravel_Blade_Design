@@ -112,7 +112,10 @@ class DocumentPackPdfService
         $userId = $user ? $user->id : ($admission->approved_by ?? $admission->created_by);
 
         if ($admission->status === 'approved') {
-            $admission->update(['status' => 'generated']);
+            $admission->update([
+                'status' => 'generated',
+                'approved_at' => $admission->approved_at ?? now(),
+            ]);
 
             // Record in Document Revisions
             $revisionCount = $admission->revisions()->count();

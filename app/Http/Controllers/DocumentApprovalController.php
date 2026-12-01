@@ -18,6 +18,7 @@ class DocumentApprovalController extends Controller
         DB::transaction(function () use ($admission, $request) {
             $admission->update([
                 'status' => 'ready_for_review',
+                'submitted_for_review_at' => now(),
             ]);
 
             DocumentApproval::create([

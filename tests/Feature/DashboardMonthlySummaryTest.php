@@ -1,0 +1,260 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Admission;
+use App\Models\User;
+use Carbon\Carbon;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\TestCase;
+
+class DashboardMonthlySummaryTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+
+        parent::tearDown();
+    }
+
+    public function test_guest_is_redirected_from_dashboard_summary_endpoint(): void
+    {
+        $this->get('/dashboard/summary')->assertRedirect('/login');
+    }
+
+    public function test_dashboard_cards_and_summary_api_scope_counts_to_selected_calendar_month(): void
+    {
+        $doctor = User::create([
+            'name' => 'Dr. Census Lead',
+            'email' => 'census@guruhospital.local',
+            'password' => bcrypt('Secret123!'),
+            'role' => 'doctor',
+            'is_active' => true,
+        ]);
+
+        // 1. November draft that stays incomplete
+        Carbon::setTestNow(Carbon::parse('2026-11-18 10:00:00', 'Asia/Kolkata'));
+        Admission::create($this->admissionAttributes($doctor->id, [
+            'patient_name' => 'NOV DRAFT PATIENT',
+            'uhid' => 'GH-9101',
+            'ip_no' => '2026/9101',
+            'admission_at' => '2026-11-18 10:00:00',
+            'status' => 'draft',
+        ]));
+
+        // 2. November admission submitted for doctor review later in December
+        Carbon::setTestNow(Carbon::parse('2026-11-25 11:00:00', 'Asia/Kolkata'));
+        $novSubmittedInDec = Admission::create($this->admissionAttributes($doctor->id, [
+            'patient_name' => 'NOV ADMITTED DEC REVIEW',
+            'uhid' => 'GH-9102',
+            'ip_no' => '2026/9102',
+            'admission_at' => '2026-11-25 11:00:00',
+            'status' => 'draft',
+        ]));
+
+        // 3. November admission already awaiting review, approved later in December
+        Carbon::setTestNow(Carbon::parse('2026-11-26 12:00:00', 'Asia/Kolkata'));
+        $novApprovedInDec = Admission::create($this->admissionAttributes($doctor->id, [
+            'patient_name' => 'NOV ADMITTED DEC APPROVED',
+            'uhid' => 'GH-9103',
+            'ip_no' => '2026/9103',
+            'admission_at' => '2026-11-26 12:00:00',
+            'status' => 'ready_for_review',
+            'submitted_for_review_at' => '2026-11-27 09:00:00',
+        ]));
+
+        // 4. November generated admission touched/updated in December (approved_at stays Nov)
+        Carbon::setTestNow(Carbon::parse('2026-11-28 09:00:00', 'Asia/Kolkata'));
+        $novGeneratedReprintedInDec = Admission::create($this->admissionAttributes($doctor->id, [
+            'patient_name' => 'NOV GENERATED REPRINTED',
+            'uhid' => 'GH-9104',
+            'ip_no' => '2026/9104',
+            'admission_at' => '2026-11-28 09:00:00',
+            'approved_at' => '2026-11-29 17:00:00',
+            'status' => 'generated',
+        ]));
+
+        // 5. IST month-boundary admission (Dec 1 01:00 IST = Nov 30 19:30 UTC)
+        Carbon::setTestNow(Carbon::parse('2026-12-01 01:00:00', 'Asia/Kolkata'));
+        Admission::create($this->admissionAttributes($doctor->id, [
+            'patient_name' => 'DEC IST BOUNDARY DRAFT',
+            'uhid' => 'GH-9201',
+            'ip_no' => '2026/9201',
+            'admission_at' => '2026-12-01 01:00:00',
+            'status' => 'draft',
+        ]));
+
+        // Status transitions occurring in December on November admissions + reprint metadata edit
+        Carbon::setTestNow(Carbon::parse('2026-12-05 15:00:00', 'Asia/Kolkata'));
+        $this->actingAs($doctor)
+            ->post(route('documents.submit-review', $novSubmittedInDec))
+            ->assertRedirect();
+
+        $this->actingAs($doctor)
+            ->post(route('documents.approve', $novApprovedInDec))
+            ->assertRedirect();
+
+        $novGeneratedReprintedInDec->update([
+            'discharge_at' => '2026-11-30 10:00:00',
+        ]);
+
+        // 6-8. December admissions across review_pending, approved, and generated states
+        Carbon::setTestNow(Carbon::parse('2026-12-10 14:00:00', 'Asia/Kolkata'));
+        Admission::create($this->admissionAttributes($doctor->id, [
+            'patient_name' => 'DEC REVIEW PENDING',
+            'uhid' => 'GH-9202',
+            'ip_no' => '2026/9202',
+            'admission_at' => '2026-12-04 10:00:00',
+            'submitted_for_review_at' => '2026-12-04 16:00:00',
+            'status' => 'ready_for_review',
+        ]));
+
+        Admission::create($this->admissionAttributes($doctor->id, [
+            'patient_name' => 'DEC APPROVED PACK',
+            'uhid' => 'GH-9203',
+            'ip_no' => '2026/9203',
+            'admission_at' => '2026-12-06 09:00:00',
+            'approved_at' => '2026-12-07 12:00:00',
+            'status' => 'approved',
+        ]));
+
+        Admission::create($this->admissionAttributes($doctor->id, [
+            'patient_name' => 'DEC GENERATED PACK',
+            'uhid' => 'GH-9204',
+            'ip_no' => '2026/9204',
+            'admission_at' => '2026-12-08 11:00:00',
+            'approved_at' => '2026-12-09 18:00:00',
+            'status' => 'generated',
+        ]));
+
+        $this->assertSame('2026-12-05 15:00:00', $novSubmittedInDec->fresh()->submitted_for_review_at?->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-12-05 15:00:00', $novApprovedInDec->fresh()->approved_at?->format('Y-m-d H:i:s'));
+
+        // Dashboard page keeps all-time datatable counts while scoping monthlySummary to Dec 2026
+        $this->actingAs($doctor)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Dashboard')
+                ->where('counts.total', 8)
+                ->where('monthlySummary.totalPatients', 4)
+                ->where('monthlySummary.reviewPending', 2)
+                ->where('monthlySummary.approvedReady', 3)
+                ->where('monthlySummary.draftsInactive', 1)
+                ->where('monthlySummary.month', 'December 2026')
+                ->where('monthlySummary.shortMonth', 'Dec 2026')
+                ->where('monthlySummary.monthKey', '2026-12')
+                ->where('monthlySummary.currentMonthKey', '2026-12')
+                ->where('monthlySummary.isCurrentMonth', true)
+                ->where('monthlySummary.timezone', 'Asia/Kolkata')
+            );
+
+        // API endpoint: default current month (December 2026)
+        $this->actingAs($doctor)
+            ->getJson(route('dashboard.summary'))
+            ->assertOk()
+            ->assertJson([
+                'totalPatients' => 4,
+                'reviewPending' => 2,
+                'approvedReady' => 3,
+                'draftsInactive' => 1,
+                'month' => 'December 2026',
+                'shortMonth' => 'Dec 2026',
+                'monthKey' => '2026-12',
+                'currentMonthKey' => '2026-12',
+                'isCurrentMonth' => true,
+                'startOfMonth' => '2026-12-01 00:00:00',
+                'endOfMonth' => '2026-12-31 23:59:59',
+                'timezone' => 'Asia/Kolkata',
+            ])
+            ->assertJsonPath('availableMonths.0.key', '2026-12')
+            ->assertJsonPath('availableMonths.1.key', '2026-11');
+
+        // API endpoint: previous month selector (?month=2026-11)
+        $this->actingAs($doctor)
+            ->getJson(route('dashboard.summary', ['month' => '2026-11']))
+            ->assertOk()
+            ->assertJson([
+                'totalPatients' => 4,
+                'reviewPending' => 0,
+                'approvedReady' => 1,
+                'draftsInactive' => 1,
+                'month' => 'November 2026',
+                'monthKey' => '2026-11',
+                'currentMonthKey' => '2026-12',
+                'isCurrentMonth' => false,
+                'startOfMonth' => '2026-11-01 00:00:00',
+                'endOfMonth' => '2026-11-30 23:59:59',
+            ]);
+
+        // API endpoint: empty month returns zeros cleanly
+        $this->actingAs($doctor)
+            ->getJson(route('dashboard.summary', ['month' => '2026-10']))
+            ->assertOk()
+            ->assertJson([
+                'totalPatients' => 0,
+                'reviewPending' => 0,
+                'approvedReady' => 0,
+                'draftsInactive' => 0,
+                'month' => 'October 2026',
+                'monthKey' => '2026-10',
+                'isCurrentMonth' => false,
+            ]);
+
+        // API endpoint: invalid month format falls back safely to current month
+        $this->actingAs($doctor)
+            ->getJson(route('dashboard.summary', ['month' => 'invalid-month']))
+            ->assertOk()
+            ->assertJson([
+                'month' => 'December 2026',
+                'monthKey' => '2026-12',
+                'isCurrentMonth' => true,
+            ]);
+
+        // Month rollover at midnight on the 1st automatically shifts to January 2027
+        Carbon::setTestNow(Carbon::parse('2027-01-01 00:05:00', 'Asia/Kolkata'));
+        $this->actingAs($doctor)
+            ->getJson(route('dashboard.summary'))
+            ->assertOk()
+            ->assertJson([
+                'totalPatients' => 0,
+                'reviewPending' => 0,
+                'approvedReady' => 0,
+                'draftsInactive' => 0,
+                'month' => 'January 2027',
+                'shortMonth' => 'Jan 2027',
+                'monthKey' => '2027-01',
+                'currentMonthKey' => '2027-01',
+                'isCurrentMonth' => true,
+                'startOfMonth' => '2027-01-01 00:00:00',
+                'endOfMonth' => '2027-01-31 23:59:59',
+            ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $overrides
+     * @return array<string, mixed>
+     */
+    private function admissionAttributes(int $userId, array $overrides = []): array
+    {
+        return array_merge([
+            'patient_name' => 'TEST PATIENT',
+            'uhid' => 'GH-9000',
+            'ip_no' => '2026/9000',
+            'age' => '32',
+            'sex' => 'Female',
+            'admission_at' => '2026-12-01 10:00:00',
+            'consultant' => 'DR. AMBIKA',
+            'department' => 'OBG',
+            'diagnosis' => 'DIAGNOSIS',
+            'procedure_done' => 'PROCEDURE',
+            'format' => 'general',
+            'surgery_type' => 'general',
+            'status' => 'draft',
+            'created_by' => $userId,
+        ], $overrides);
+    }
+}

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Admission;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -11,6 +12,27 @@ class DashboardController extends Controller
 {
     public function index(Request $request): Response
     {
-        return Inertia::render('Dashboard', Admission::buildDirectoryListing($request, 50));
+        $listing = Admission::buildDirectoryListing($request, 50);
+        $listing['monthlySummary'] = Admission::buildMonthlyDashboardSummary(
+            $request->input('month')
+        );
+
+        return Inertia::render('Dashboard', $listing);
+    }
+
+    /**
+     * JSON API endpoint returning calendar-month summary card counts for Dashboard.
+     */
+    public function summary(Request $request): JsonResponse
+    {
+        $this->authorize('viewAny', Admission::class);
+
+        $requestedMonth = $request->query('month');
+
+        return response()->json(
+            Admission::buildMonthlyDashboardSummary(
+                is_string($requestedMonth) ? $requestedMonth : null
+            )
+        );
     }
 }

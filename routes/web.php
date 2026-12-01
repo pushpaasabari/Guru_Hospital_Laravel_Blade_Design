@@ -33,6 +33,7 @@ Route::middleware('auth')->group(function () {
     // Dashboard & Search
     Route::get('/', [DashboardController::class, 'index']);
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/dashboard/summary', [DashboardController::class, 'summary'])->name('dashboard.summary');
 
     // Admissions & Clinical Entry (5-Stage Workflow)
     Route::get('/admissions', [AdmissionController::class, 'index'])->name('admissions.index');
