@@ -1469,21 +1469,65 @@ body {
   color: var(--fg-brand-blue, #2563eb) !important;
 }
 
-.fg-sidebar-link .icon-dashboard { color: #2563eb; }
-.fg-sidebar-link .icon-admissions { color: #7c3aed; }
-.fg-sidebar-link .icon-create { color: #16a34a; }
-.fg-sidebar-link .icon-schedule { color: #0ea5e9; }
-.fg-sidebar-link .icon-admin { color: #475569; }
-.fg-sidebar-link .icon-reports { color: #0284c7; }
-.fg-sidebar-sublink .icon-report-birth { color: #ec4899; }
-.fg-sidebar-sublink .icon-report-surgery { color: #f59e0b; }
-.fg-sidebar-sublink .icon-report-medical { color: #10b981; }
-.fg-sidebar-sublink .icon-report-month { color: #6366f1; }
-.fg-sidebar-link .icon-templates { color: #d97706; }
-.fg-sidebar-link .icon-clinical-staff { color: #e11d48; }
-.fg-sidebar-link .icon-anesthesia { color: #8b5cf6; }
-.fg-sidebar-link .icon-users { color: #db2777; }
-.fg-sidebar-link .icon-audit { color: #0891b2; }
+.fg-sidebar-link .icon-dashboard {
+  color: #2563eb;
+}
+
+.fg-sidebar-link .icon-admissions {
+  color: #7c3aed;
+}
+
+.fg-sidebar-link .icon-create {
+  color: #16a34a;
+}
+
+.fg-sidebar-link .icon-schedule {
+  color: #0ea5e9;
+}
+
+.fg-sidebar-link .icon-admin {
+  color: #475569;
+}
+
+.fg-sidebar-link .icon-reports {
+  color: #0284c7;
+}
+
+.fg-sidebar-sublink .icon-report-birth {
+  color: #ec4899;
+}
+
+.fg-sidebar-sublink .icon-report-surgery {
+  color: #f59e0b;
+}
+
+.fg-sidebar-sublink .icon-report-medical {
+  color: #10b981;
+}
+
+.fg-sidebar-sublink .icon-report-month {
+  color: #6366f1;
+}
+
+.fg-sidebar-link .icon-templates {
+  color: #d97706;
+}
+
+.fg-sidebar-link .icon-clinical-staff {
+  color: #e11d48;
+}
+
+.fg-sidebar-link .icon-anesthesia {
+  color: #8b5cf6;
+}
+
+.fg-sidebar-link .icon-users {
+  color: #db2777;
+}
+
+.fg-sidebar-link .icon-audit {
+  color: #0891b2;
+}
 
 .fg-sidebar-link .icon-admissions {
   color: #7c3aed;
@@ -2908,5 +2952,133 @@ input[style*="text-transform: uppercase"]::placeholder {
   .a4-preview-sheet .a4-grid-3>.a4-grid-cell {
     border-right: none !important;
     grid-column: span 1 !important;
+  }
+}
+
+/* ─── Follow-Up & Removal Schedule Calendar (Desktop + Mobile) ────────────── */
+.fg-cal-mobile-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.fg-cal-mobile-weekday {
+  text-align: center;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #64748b;
+  padding: 4px 0;
+}
+
+.fg-cal-mobile-day {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 50px;
+  padding: 5px 2px 6px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+  touch-action: manipulation;
+}
+
+.fg-cal-mobile-day.is-outside {
+  background: #f8fafc;
+  color: #94a3b8;
+  border-color: #f1f5f9;
+}
+
+.fg-cal-mobile-day.is-today {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: #1d4ed8;
+}
+
+.fg-cal-mobile-day.is-selected {
+  border: 2px solid #2563eb;
+  background: #eff6ff;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.16);
+}
+
+.fg-cal-dot-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 8px;
+}
+
+.fg-cal-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  display: inline-block;
+}
+
+.fg-cal-dot-stent { background-color: #d97706; }
+.fg-cal-dot-review { background-color: #0284c7; }
+.fg-cal-dot-suture { background-color: #059669; }
+
+.fg-cal-event-card {
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #ffffff;
+  padding: 12px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+.fg-cal-event-card.is-overdue {
+  border-left: 4px solid #dc2626;
+}
+
+.fg-cal-event-card.is-today {
+  border-left: 4px solid #2563eb;
+}
+
+.fg-cal-week-chips {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  gap: 6px;
+  padding: 10px 12px;
+  scrollbar-width: thin;
+}
+
+.fg-cal-week-chip {
+  flex: 0 0 auto;
+  min-width: 78px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  text-align: center;
+}
+
+.fg-cal-week-chip.is-today {
+  background: #eff6ff;
+  border-color: #93c5fd;
+}
+
+.fg-cal-week-chip.is-active {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 1px #2563eb;
+}
+
+.fg-cal-view-switch {
+  width: 100%;
+}
+
+@media (min-width: 992px) {
+  .fg-cal-view-switch {
+    width: auto;
   }
 }
