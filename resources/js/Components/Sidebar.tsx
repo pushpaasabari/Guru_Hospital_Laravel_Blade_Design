@@ -282,6 +282,17 @@ export default function Sidebar({ collapsed = false, onToggleCollapse }: Sidebar
                 </Link>
               )}
 
+              <Link
+                href="/schedule-calendar"
+                prefetch
+                className={`fg-sidebar-link ${isLinkActive('/schedule-calendar') ? 'active' : ''}`}
+                onClick={closeMobile}
+                title="Follow-Up Calendar"
+              >
+                <i className="bi bi-calendar2-week icon-schedule"></i>
+                <span>Follow-Up Calendar</span>
+              </Link>
+
               {/* Report Menu with Sub-Items */}
               <div className="fg-sidebar-menu-item-wrapper" ref={reportMenuRef}>
                 <button

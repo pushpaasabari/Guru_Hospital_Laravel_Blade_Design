@@ -11,6 +11,7 @@ use App\Http\Controllers\DatabaseBackupController;
 use App\Http\Controllers\DocumentApprovalController;
 use App\Http\Controllers\DocumentPackController;
 use App\Http\Controllers\DownloadsController;
+use App\Http\Controllers\FollowUpScheduleController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\TemplateController;
 use App\Http\Controllers\UserController;
@@ -76,6 +77,10 @@ Route::middleware('auth')->group(function () {
     Route::match(['get', 'post'], '/documents/{admission}/pdf/{type?}', [DocumentPackController::class, 'pdf']);
     Route::get('/admissions/{admission}/history', [DocumentPackController::class, 'history'])->name('documents.history');
     Route::get('/documents/{admission}/history', [DocumentPackController::class, 'history']);
+
+    // Follow-Up Schedule Calendar & Doctor-Wise Weekly Exports
+    Route::get('/schedule-calendar', [FollowUpScheduleController::class, 'index'])->name('schedules.calendar');
+    Route::get('/schedule-calendar/weekly-export', [FollowUpScheduleController::class, 'weeklyExport'])->name('schedules.weekly-export');
 
     // Clinical Reports
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
