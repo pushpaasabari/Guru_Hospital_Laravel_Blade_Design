@@ -523,6 +523,9 @@ body {
     max-width: 100%;
     text-align: center;
     line-height: 1.25;
+    font-size: 10px !important;
+    padding: 3px 8px !important;
+    letter-spacing: 0.03em !important;
   }
 
   .fg-fit-table.fg-table-compact .badge {
@@ -531,7 +534,8 @@ body {
     letter-spacing: 0.02em !important;
   }
 
-  .fg-fit-table.fg-table-compact .btn-sm {
+  .fg-fit-table.fg-table-compact .btn-sm,
+  .fg-fit-table td[data-label="Actions"] .btn-sm {
     padding: 4px 10px !important;
     font-size: 11.5px !important;
     gap: 4px !important;
@@ -561,7 +565,8 @@ body {
     font-size: 11.5px !important;
   }
 
-  .fg-fit-table.fg-table-compact .btn-sm {
+  .fg-fit-table.fg-table-compact .btn-sm,
+  .fg-fit-table td[data-label="Actions"] .btn-sm {
     padding: 3px 7px !important;
     font-size: 11px !important;
   }

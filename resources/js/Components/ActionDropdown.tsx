@@ -279,19 +279,25 @@ export function buildEditStageMenuItems(admissionId: number): ActionDropdownItem
     },
     {
       type: 'inertia',
-      label: '2. Labour / Surgery',
-      href: `/admissions/${admissionId}/surgery`,
-      iconClass: 'bi bi-heart-pulse text-danger',
+      label: '2. Clinical Assessment',
+      href: `/admissions/${admissionId}/clinical`,
+      iconClass: 'bi bi-clipboard2-pulse text-info',
     },
     {
       type: 'inertia',
       label: '3. Test Reports',
       href: `/admissions/${admissionId}/test-reports`,
-      iconClass: 'bi bi-file-earmark-medical text-info',
+      iconClass: 'bi bi-file-earmark-medical text-secondary',
     },
     {
       type: 'inertia',
-      label: '4. Discharge Summary',
+      label: '4. Labour / Surgery',
+      href: `/admissions/${admissionId}/surgery`,
+      iconClass: 'bi bi-heart-pulse text-danger',
+    },
+    {
+      type: 'inertia',
+      label: '5. Discharge Summary',
       href: `/admissions/${admissionId}/discharge`,
       iconClass: 'bi bi-clipboard2-check text-success',
     },
@@ -345,6 +351,66 @@ export function buildPdfDownloadMenuItems(
         onClick: onCopyIntimation,
         iconClass: 'bi bi-clipboard-check text-dark',
         className: 'fw-semibold',
+      }
+    );
+  }
+
+  return items;
+}
+
+export interface AdmissionRowActionOptions {
+  isArchive: boolean;
+  canEdit: boolean;
+  canDownloadPdf: boolean;
+  isEditableStatus: boolean;
+  onCopyIntimation?: () => void;
+}
+
+/**
+ * Build a unified per-row action menu combining Preview/Review, PDF downloads,
+ * stage editing shortcuts, and document history into one dropdown.
+ */
+export function buildAdmissionRowActionMenuItems(
+  admissionId: number,
+  options: AdmissionRowActionOptions
+): ActionDropdownItem[] {
+  const previewItems = buildDocumentPreviewMenuItems(admissionId);
+  const items: ActionDropdownItem[] = [
+    { type: 'header', label: 'Review & Separate Previews' },
+    {
+      type: 'inertia',
+      label: options.isArchive ? 'Preview Document Pack' : 'Review Document Pack',
+      href: `/admissions/${admissionId}/documents/preview`,
+      iconClass: 'bi bi-eye text-primary',
+      className: 'fw-semibold',
+    },
+    ...previewItems.slice(1, 4),
+    previewItems[previewItems.length - 1],
+  ];
+
+  if (options.canDownloadPdf) {
+    items.push(
+      { type: 'divider' },
+      ...buildPdfDownloadMenuItems(admissionId, 'Download PDFs & Message', options.onCopyIntimation)
+    );
+  }
+
+  if (options.canEdit && (options.isArchive || options.isEditableStatus)) {
+    items.push(
+      { type: 'divider' },
+      { type: 'header', label: 'Edit Clinical Workflow' },
+      ...buildEditStageMenuItems(admissionId)
+    );
+  }
+
+  if (options.isArchive) {
+    items.push(
+      { type: 'divider' },
+      {
+        type: 'inertia',
+        label: 'Audit Trail & History',
+        href: `/documents/${admissionId}/history`,
+        iconClass: 'bi bi-clock-history text-dark',
       }
     );
   }

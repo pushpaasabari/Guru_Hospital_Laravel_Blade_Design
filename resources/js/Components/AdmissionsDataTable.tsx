@@ -1,11 +1,9 @@
 import React, { useState, useMemo } from 'react';
 import { Link } from '@inertiajs/react';
 import ActionDropdown, {
+  buildAdmissionRowActionMenuItems,
   buildClinicalExamExportMenuItems,
   buildClinicalExamExportUrl,
-  buildDocumentPreviewMenuItems,
-  buildEditStageMenuItems,
-  buildPdfDownloadMenuItems,
 } from './ActionDropdown';
 import DischargeIntimationModal from './DischargeIntimationModal';
 import Pagination from './Pagination';
@@ -808,7 +806,7 @@ export default function AdmissionsDataTable({
                     </div>
                   </div>
 
-                  <div className="d-flex flex-wrap gap-2 pt-2 border-top border-light-subtle">
+                  <div className="d-flex flex-wrap align-items-center gap-2 pt-2 border-top border-light-subtle">
                     <Link
                       href={`/admissions/${item.id}/documents/preview`}
                       prefetch
@@ -816,34 +814,21 @@ export default function AdmissionsDataTable({
                     >
                       <i className="bi bi-eye me-1"></i> {isArchive ? 'Preview' : 'Review'}
                     </Link>
-                    {auth.user?.can_edit && (isArchive || item.status === 'draft' || item.status === 'returned_for_correction') && (
-                      <Link
-                        href={`/admissions/${item.id}/edit`}
-                        prefetch
-                        className="btn btn-sm btn-outline-dark fw-semibold"
-                      >
-                        <i className="bi bi-pencil me-1"></i> Edit
-                      </Link>
-                    )}
-                    {isArchive && (
-                      <Link
-                        href={`/documents/${item.id}/history`}
-                        prefetch
-                        className="btn btn-sm btn-outline-secondary fw-semibold"
-                      >
-                        <i className="bi bi-clock-history me-1"></i> History
-                      </Link>
-                    )}
-                    {(item.status === 'approved' || item.status === 'generated') && (
-                      <a
-                        href={`/admissions/${item.id}/documents/pdf/discharge-summary`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="btn btn-sm btn-outline-primary fw-semibold"
-                      >
-                        <i className="bi bi-file-earmark-pdf me-1"></i> PDF
-                      </a>
-                    )}
+                    <ActionDropdown
+                      toggleTitle="Admission & dossier actions"
+                      toggleClassName="btn btn-sm btn-outline-secondary dropdown-toggle d-inline-flex align-items-center gap-1"
+                      groupClassName="d-inline-block"
+                      triggerLabel={<span>Actions</span>}
+                      fontSize="12px"
+                      minMenuWidth={240}
+                      items={buildAdmissionRowActionMenuItems(item.id, {
+                        isArchive,
+                        canEdit: Boolean(auth.user?.can_edit),
+                        canDownloadPdf: item.status === 'approved' || item.status === 'generated',
+                        isEditableStatus: item.status === 'draft' || item.status === 'returned_for_correction',
+                        onCopyIntimation: () => setIntimationAdmission(item),
+                      })}
+                    />
                   </div>
                 </div>
               </div>
@@ -859,7 +844,7 @@ export default function AdmissionsDataTable({
             <tr>
               <th
                 onClick={() => handleSort('patient_name')}
-                style={{ cursor: 'pointer', userSelect: 'none', width: isArchive ? '24%' : '26%' }}
+                style={{ cursor: 'pointer', userSelect: 'none', width: '27%' }}
                 className={sortField === 'patient_name' ? 'bg-primary-subtle text-primary' : ''}
               >
                 <div className="d-flex align-items-center justify-content-between gap-1">
@@ -870,7 +855,7 @@ export default function AdmissionsDataTable({
 
               <th
                 onClick={() => handleSort('admission_at')}
-                style={{ cursor: 'pointer', userSelect: 'none', width: isArchive ? '15%' : '18%' }}
+                style={{ cursor: 'pointer', userSelect: 'none', width: '17%' }}
                 className={sortField === 'admission_at' ? 'bg-primary-subtle text-primary' : ''}
               >
                 <div className="d-flex align-items-center justify-content-between gap-1">
@@ -881,7 +866,7 @@ export default function AdmissionsDataTable({
 
               <th
                 onClick={() => handleSort('consultant')}
-                style={{ cursor: 'pointer', userSelect: 'none', width: isArchive ? '17%' : '19%' }}
+                style={{ cursor: 'pointer', userSelect: 'none', width: '20%' }}
                 className={sortField === 'consultant' ? 'bg-primary-subtle text-primary' : ''}
               >
                 <div className="d-flex align-items-center justify-content-between gap-1">
@@ -892,7 +877,7 @@ export default function AdmissionsDataTable({
 
               <th
                 onClick={() => handleSort('format')}
-                style={{ cursor: 'pointer', userSelect: 'none', width: isArchive ? '13%' : '15%' }}
+                style={{ cursor: 'pointer', userSelect: 'none', width: '15%' }}
                 className={sortField === 'format' ? 'bg-primary-subtle text-primary' : ''}
               >
                 <div className="d-flex align-items-center justify-content-between gap-1">
@@ -912,7 +897,7 @@ export default function AdmissionsDataTable({
                 </div>
               </th>
 
-              <th className="text-end pe-3" style={{ width: isArchive ? '21%' : '12%', userSelect: 'none' }}>
+              <th className="text-end pe-3" style={{ width: '11%', userSelect: 'none' }}>
                 Actions
               </th>
             </tr>
@@ -1067,61 +1052,26 @@ export default function AdmissionsDataTable({
                     </td>
 
                     {/* Actions */}
-                    <td className="text-end pe-3">
-                      <div className="d-inline-flex flex-wrap justify-content-end align-items-center gap-1">
-                        <ActionDropdown
-                          toggleTitle="Preview separate documents"
-                          fontSize="12px"
-                          items={buildDocumentPreviewMenuItems(item.id)}
-                          primaryAction={
-                            <Link href={`/admissions/${item.id}/documents/preview`} prefetch className="btn btn-outline-secondary">
-                              <i className="bi bi-eye me-1"></i> {isArchive ? 'Preview' : 'Review'}
-                            </Link>
-                          }
-                        />
-                        {auth.user?.can_edit && isArchive ? (
-                          <ActionDropdown
-                            toggleTitle="Jump to clinical stage"
-                            fontSize="12px"
-                            items={buildEditStageMenuItems(item.id)}
-                            primaryAction={
-                              <Link href={`/admissions/${item.id}/edit`} prefetch className="btn btn-outline-secondary" title="Edit Admission Stages">
-                                <i className="bi bi-pencil"></i>
-                              </Link>
-                            }
-                          />
-                        ) : (
-                          auth.user?.can_edit && (item.status === 'draft' || item.status === 'returned_for_correction') && (
-                            <Link href={`/admissions/${item.id}/edit`} prefetch className="btn btn-sm btn-outline-secondary" title="Edit Clinical Workflow">
-                              <i className="bi bi-pencil"></i>
-                            </Link>
-                          )
-                        )}
-                        {isArchive && (
-                          <Link href={`/documents/${item.id}/history`} prefetch className="btn btn-sm btn-outline-secondary" title="Document Audit Trail & History">
-                            <i className="bi bi-clock-history"></i>
-                          </Link>
-                        )}
-                        {(item.status === 'approved' || item.status === 'generated') && (
-                          <ActionDropdown
-                            toggleClassName="btn btn-outline-primary dropdown-toggle dropdown-toggle-split"
-                            toggleTitle="Download Separate PDFs"
-                            fontSize="12px"
-                            items={buildPdfDownloadMenuItems(item.id, undefined, () => setIntimationAdmission(item))}
-                            primaryAction={
-                              <a
-                                href={`/admissions/${item.id}/documents/pdf/discharge-summary`}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="btn btn-outline-primary"
-                                title="Download Digital Discharge Summary PDF"
-                              >
-                                <i className="bi bi-file-earmark-pdf"></i>
-                              </a>
-                            }
-                          />
-                        )}
-                      </div>
+                    <td className="text-end pe-3" data-label="Actions">
+                      <ActionDropdown
+                        toggleTitle="Admission & dossier actions"
+                        toggleClassName="btn btn-sm btn-outline-secondary dropdown-toggle d-inline-flex align-items-center gap-1"
+                        toggleStyle={{
+                          borderRadius: '8px',
+                          whiteSpace: 'nowrap',
+                        }}
+                        groupClassName="d-inline-block"
+                        triggerLabel={<span>Actions</span>}
+                        fontSize="12px"
+                        minMenuWidth={240}
+                        items={buildAdmissionRowActionMenuItems(item.id, {
+                          isArchive,
+                          canEdit: Boolean(auth.user?.can_edit),
+                          canDownloadPdf: item.status === 'approved' || item.status === 'generated',
+                          isEditableStatus: item.status === 'draft' || item.status === 'returned_for_correction',
+                          onCopyIntimation: () => setIntimationAdmission(item),
+                        })}
+                      />
                     </td>
                   </tr>
                 );
