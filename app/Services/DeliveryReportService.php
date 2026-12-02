@@ -74,6 +74,11 @@ class DeliveryReportService
 
         $dateFrom = trim((string) ($filters['date_from'] ?? ''));
         $dateTo = trim((string) ($filters['date_to'] ?? ''));
+        $rawYear = trim((string) ($filters['year'] ?? 'all'));
+        $yearFilter = (is_numeric($rawYear) && (int) $rawYear >= 2020 && (int) $rawYear <= 2040)
+            ? (int) $rawYear
+            : 'all';
+        $rawMonth = trim((string) ($filters['month'] ?? 'all'));
         $doctor = trim((string) ($filters['doctor'] ?? ''));
         $format = trim((string) ($filters['format'] ?? ''));
         $search = trim((string) ($filters['search'] ?? ''));
@@ -86,6 +91,10 @@ class DeliveryReportService
             'discharge' => 'discharge_at',
             default => 'admission_at',
         };
+
+        if ($yearFilter !== 'all' && $dateFrom === '' && $dateTo === '') {
+            $query->whereYear($dateColumn, $yearFilter);
+        }
 
         if ($dateFrom !== '') {
             $query->whereDate($dateColumn, '>=', $dateFrom);
@@ -133,35 +142,46 @@ class DeliveryReportService
             ->orderByDesc('id')
             ->get();
 
-        // Annotate every matched obstetric/MTP case before category/mode filtering so breakdown stays coherent
-        $baseClassified = $admissions->map(fn (Admission $adm) => $this->transformAdmissionRow($adm));
+        // Annotate every matched obstetric/MTP case before category/mode/month filtering
+        $baseClassified = $admissions->map(fn (Admission $adm) => $this->transformAdmissionRow($adm, $dateBasis));
 
-        // Optional delivery mode filter applies cleanly to both summary and rows
+        // Optional delivery mode filter applies cleanly to monthly breakdown, category summary, and rows
         $modeFiltered = $deliveryMode !== ''
             ? $baseClassified->filter(fn (array $row) => $row['delivery_mode'] === $deliveryMode)->values()
             : $baseClassified;
 
-        $categorySummary = $this->buildCategoryBreakdown($modeFiltered);
-        $twinsSummary = $this->buildTwinsSummary($modeFiltered);
-        $overallMetrics = $this->buildOverallMetrics($modeFiltered, $categorySummary);
+        $resolvedMonthKey = $this->resolveMonthKeyFilter($rawMonth, $yearFilter);
+        $monthlyBreakdown = $this->buildMonthlyBreakdown($modeFiltered, $yearFilter);
+
+        $scopedForCards = $resolvedMonthKey !== null
+            ? $modeFiltered->filter(fn (array $row) => $row['basis_month_key'] === $resolvedMonthKey)->values()
+            : $modeFiltered;
+
+        $categorySummary = $this->buildCategoryBreakdown($scopedForCards);
+        $twinsSummary = $this->buildTwinsSummary($scopedForCards);
+        $overallMetrics = $this->buildOverallMetrics($scopedForCards, $categorySummary);
 
         $filteredRows = match ($categoryFilter) {
-            'all' => $modeFiltered,
-            self::CATEGORY_TWINS => $modeFiltered->filter(fn (array $row) => !empty($row['is_twins']))->values(),
-            default => $modeFiltered->filter(fn (array $row) => $row['category'] === $categoryFilter)->values(),
+            'all' => $scopedForCards,
+            self::CATEGORY_TWINS => $scopedForCards->filter(fn (array $row) => !empty($row['is_twins']))->values(),
+            default => $scopedForCards->filter(fn (array $row) => $row['category'] === $categoryFilter)->values(),
         };
 
         return [
             'rows' => $filteredRows->values()->all(),
-            'allRows' => $modeFiltered->values()->all(),
+            'allRows' => $scopedForCards->values()->all(),
             'categoryBreakdown' => $categorySummary,
+            'monthlyBreakdown' => $monthlyBreakdown,
             'twinsSummary' => $twinsSummary,
             'metrics' => $overallMetrics,
             'doctors' => $this->getObstetricDoctors(),
+            'availableYears' => $this->getAvailableYears($yearFilter),
             'filters' => [
                 'category' => $categoryFilter,
                 'delivery_mode' => $deliveryMode,
                 'date_basis' => $dateBasis,
+                'year' => (string) $yearFilter,
+                'month' => $resolvedMonthKey ?: 'all',
                 'date_from' => $dateFrom,
                 'date_to' => $dateTo,
                 'doctor' => $doctor,
@@ -407,7 +427,7 @@ class DeliveryReportService
     /**
      * @return array<string, mixed>
      */
-    protected function transformAdmissionRow(Admission $adm): array
+    protected function transformAdmissionRow(Admission $adm, string $dateBasis = 'admission'): array
     {
         $classification = $this->classifyAdmission($adm);
         $newborns = $adm->newborns ?? collect();
@@ -418,9 +438,16 @@ class DeliveryReportService
 
         $firstBabyAt = $newborns->first()?->birth_at;
         $eventDate = $adm->procedure_at ?: ($firstBabyAt ?: $adm->admission_at);
+        $basisRaw = match ($dateBasis) {
+            'procedure' => $eventDate,
+            'discharge' => $adm->discharge_at ?: $adm->admission_at,
+            default => $adm->admission_at,
+        };
+        $basisMonthKey = $basisRaw ? Carbon::parse($basisRaw)->format('Y-m') : null;
 
         return [
             'id' => $adm->id,
+            'basis_month_key' => $basisMonthKey,
             'patient_name' => (string) $adm->patient_name,
             'uhid' => (string) ($adm->uhid ?? ''),
             'ip_no' => (string) ($adm->ip_no ?? ''),
@@ -562,6 +589,100 @@ class DeliveryReportService
             'male_babies' => (int) $rows->sum('male_babies'),
             'female_babies' => (int) $rows->sum('female_babies'),
         ];
+    }
+
+    /**
+     * Build month-by-month breakdown across Primi, G2, G3, G4, G5, MTP, Twins, mode, and newborns.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    protected function buildMonthlyBreakdown(Collection $rows, int|string $yearFilter): array
+    {
+        $grouped = $rows
+            ->filter(fn (array $r) => !empty($r['basis_month_key']))
+            ->groupBy('basis_month_key');
+
+        $monthKeys = [];
+        if (is_int($yearFilter)) {
+            for ($m = 1; $m <= 12; $m++) {
+                $monthKeys[] = sprintf('%04d-%02d', $yearFilter, $m);
+            }
+        } else {
+            $monthKeys = $grouped->keys()->map(fn ($k) => (string) $k)->sort()->values()->all();
+        }
+
+        $result = [];
+        foreach ($monthKeys as $key) {
+            $subset = $grouped->get($key, collect());
+            try {
+                $dt = Carbon::createFromFormat('Y-m', $key)->startOfMonth();
+            } catch (\Throwable) {
+                continue;
+            }
+
+            $result[] = [
+                'month_key' => $key,
+                'month_label' => $dt->format('F Y'),
+                'month_short' => $dt->format('M Y'),
+                'year' => (int) $dt->format('Y'),
+                'month_num' => (int) $dt->format('n'),
+                'total_cases' => $subset->count(),
+                'primi_count' => $subset->where('category', self::CATEGORY_PRIMI)->count(),
+                'g2_count' => $subset->where('category', self::CATEGORY_G2)->count(),
+                'g3_count' => $subset->where('category', self::CATEGORY_G3)->count(),
+                'g4_count' => $subset->where('category', self::CATEGORY_G4)->count(),
+                'g5_count' => $subset->where('category', self::CATEGORY_G5)->count(),
+                'mtp_count' => $subset->where('category', self::CATEGORY_MTP)->count(),
+                'other_count' => $subset->where('category', self::CATEGORY_OTHER)->count(),
+                'twins_count' => $subset->where('is_twins', true)->count(),
+                'lscs_count' => $subset->where('delivery_mode', 'lscs')->count(),
+                'normal_count' => $subset->where('delivery_mode', 'normal')->count(),
+                'sterilisation_count' => $subset->where('has_sterilisation', true)->count(),
+                'babies_count' => (int) $subset->sum('babies_count'),
+                'male_babies' => (int) $subset->sum('male_babies'),
+                'female_babies' => (int) $subset->sum('female_babies'),
+            ];
+        }
+
+        return $result;
+    }
+
+    protected function resolveMonthKeyFilter(string $rawMonth, int|string $yearFilter): ?string
+    {
+        if ($rawMonth === '' || strtolower($rawMonth) === 'all') {
+            return null;
+        }
+
+        if (preg_match('/^\d{4}-\d{2}$/', $rawMonth)) {
+            return $rawMonth;
+        }
+
+        if (is_int($yearFilter) && is_numeric($rawMonth)) {
+            $m = (int) $rawMonth;
+            if ($m >= 1 && $m <= 12) {
+                return sprintf('%04d-%02d', $yearFilter, $m);
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    protected function getAvailableYears(int|string $selectedYear): array
+    {
+        $minDate = $this->baseObstetricQuery()->min('admission_at');
+        $maxDate = $this->baseObstetricQuery()->max('admission_at');
+        $nowYear = (int) now(config('app.timezone', 'Asia/Kolkata'))->format('Y');
+
+        $minY = $minDate ? (int) Carbon::parse($minDate)->format('Y') : $nowYear;
+        $maxY = $maxDate ? (int) Carbon::parse($maxDate)->format('Y') : $nowYear;
+
+        $start = min($minY, $nowYear - 1, is_int($selectedYear) ? $selectedYear : $nowYear);
+        $end = max($maxY, $nowYear, is_int($selectedYear) ? $selectedYear : $nowYear);
+
+        return range($start, $end);
     }
 
     /**

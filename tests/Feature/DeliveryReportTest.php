@@ -260,6 +260,99 @@ class DeliveryReportTest extends TestCase
         $this->assertStringStartsWith("\x89PNG\r\n\x1a\n", (string) $imgResp->getContent());
     }
 
+    public function test_delivery_report_month_wise_breakdown_filtering_and_month_csv(): void
+    {
+        $doctor = User::create([
+            'name' => 'Dr. Monthly Delivery',
+            'email' => 'delivery-monthly@guruhospital.local',
+            'password' => bcrypt('Secret123!'),
+            'role' => 'doctor',
+            'is_active' => true,
+        ]);
+
+        // November 2026: 1 Primi + 1 MTP
+        $novPrimi = $this->createCase($doctor->id, [
+            'patient_name' => 'NOV PRIMI CASE',
+            'uhid' => 'GH-DM-01',
+            'ip_no' => '2026/5301',
+            'admission_at' => '2026-11-14 09:00:00',
+            'diagnosis' => 'PRIMI | AT TERM',
+            'procedure_done' => 'Emergency LSCS',
+        ]);
+        Newborn::create(['admission_id' => $novPrimi->id, 'sex' => 'Male', 'birth_weight_kg' => '3.15']);
+
+        $this->createCase($doctor->id, [
+            'patient_name' => 'NOV MTP CASE',
+            'uhid' => 'GH-DM-02',
+            'ip_no' => '2026/5302',
+            'admission_at' => '2026-11-22 10:00:00',
+            'diagnosis' => 'G2P1L1 | FOR MTP',
+            'procedure_done' => 'MVA for MTP',
+            'icd_code' => 'O04.9',
+            'surgery_type' => 'other',
+        ]);
+
+        // December 2026: 1 G3 Twins
+        $decTwins = $this->createCase($doctor->id, [
+            'patient_name' => 'DEC G3 TWINS',
+            'uhid' => 'GH-DM-03',
+            'ip_no' => '2026/5303',
+            'admission_at' => '2026-12-02 07:30:00',
+            'diagnosis' => 'G3P2L2 | DCDA TWINS',
+            'procedure_done' => 'Elective Repeat LSCS for Twin Delivery',
+            'icd_code' => 'O84.2',
+        ]);
+        Newborn::create(['admission_id' => $decTwins->id, 'sex' => 'Male', 'birth_weight_kg' => '2.45']);
+        Newborn::create(['admission_id' => $decTwins->id, 'sex' => 'Female', 'birth_weight_kg' => '2.30']);
+
+        // Default all-years view aggregates active months cleanly
+        $this->actingAs($doctor)
+            ->get(route('reports.delivery'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('monthlyBreakdown', 2)
+                ->where('monthlyBreakdown.0.month_key', '2026-11')
+                ->where('monthlyBreakdown.0.total_cases', 2)
+                ->where('monthlyBreakdown.0.primi_count', 1)
+                ->where('monthlyBreakdown.0.mtp_count', 1)
+                ->where('monthlyBreakdown.1.month_key', '2026-12')
+                ->where('monthlyBreakdown.1.total_cases', 1)
+                ->where('monthlyBreakdown.1.g3_count', 1)
+                ->where('monthlyBreakdown.1.twins_count', 1)
+                ->where('monthlyBreakdown.1.babies_count', 2)
+            );
+
+        // Year 2026 + Month 12 filters cards/rows to December while preserving all 12 calendar months in table
+        $this->actingAs($doctor)
+            ->get(route('reports.delivery', ['year' => '2026', 'month' => '12']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.year', '2026')
+                ->where('filters.month', '2026-12')
+                ->where('metrics.total_cases', 1)
+                ->where('metrics.g3_count', 1)
+                ->where('metrics.twins_count', 1)
+                ->has('rows', 1)
+                ->where('rows.0.patient_name', 'DEC G3 TWINS')
+                ->has('monthlyBreakdown', 12)
+                ->where('monthlyBreakdown.10.month_key', '2026-11')
+                ->where('monthlyBreakdown.10.total_cases', 2)
+                ->where('monthlyBreakdown.11.month_key', '2026-12')
+                ->where('monthlyBreakdown.11.total_cases', 1)
+            );
+
+        // Month-Wise CSV export
+        $monthCsvResp = $this->actingAs($doctor)->get(route('reports.delivery', [
+            'year' => '2026',
+            'export' => 'month_csv',
+        ]));
+        $monthCsvResp->assertOk();
+        $monthCsv = $monthCsvResp->streamedContent();
+        $this->assertStringContainsString('Month,"Total Cases",Primi,G2,G3,G4,G5,MTP,Twins', $monthCsv);
+        $this->assertStringContainsString('"November 2026",2,1,0,0,0,0,1,0', $monthCsv);
+        $this->assertStringContainsString('"December 2026",1,0,0,1,0,0,0,1', $monthCsv);
+    }
+
     /**
      * @param  array<string, mixed>  $overrides
      */

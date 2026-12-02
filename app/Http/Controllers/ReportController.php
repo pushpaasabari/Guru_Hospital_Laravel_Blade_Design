@@ -547,6 +547,8 @@ class ReportController extends Controller
             'category',
             'delivery_mode',
             'date_basis',
+            'year',
+            'month',
             'date_from',
             'date_to',
             'doctor',
@@ -562,12 +564,29 @@ class ReportController extends Controller
             return $this->exportDeliveryCsv($report['rows']);
         }
 
+        if ($export === 'month_csv') {
+            return $this->exportDeliveryMonthWiseCsv(
+                $report['monthlyBreakdown'],
+                (string) ($report['filters']['year'] ?? 'all')
+            );
+        }
+
         if (in_array($export, ['pdf', 'image'], true)) {
             $dateFrom = $report['filters']['date_from'];
             $dateTo = $report['filters']['date_to'];
-            $periodLabel = ($dateFrom || $dateTo)
-                ? trim(($dateFrom ? Carbon::parse($dateFrom)->format('d.m.Y') : 'Start') . ' to ' . ($dateTo ? Carbon::parse($dateTo)->format('d.m.Y') : 'End'))
-                : 'All Dates';
+            $selectedMonth = $report['filters']['month'] ?? 'all';
+            $selectedYear = $report['filters']['year'] ?? 'all';
+
+            if ($selectedMonth !== 'all' && preg_match('/^\d{4}-\d{2}$/', (string) $selectedMonth)) {
+                $periodLabel = Carbon::createFromFormat('Y-m', (string) $selectedMonth)->format('F Y');
+            } elseif ($dateFrom || $dateTo) {
+                $periodLabel = trim(($dateFrom ? Carbon::parse($dateFrom)->format('d.m.Y') : 'Start') . ' to ' . ($dateTo ? Carbon::parse($dateTo)->format('d.m.Y') : 'End'));
+            } elseif ($selectedYear !== 'all') {
+                $periodLabel = "Year {$selectedYear}";
+            } else {
+                $periodLabel = 'All Dates';
+            }
+
             $catKey = $report['filters']['category'] ?? 'all';
             $categoryLabel = $catKey === 'all'
                 ? 'All Categories (Primi • G2 • G3 • G4 • G5 • MTP • Twins)'
@@ -578,6 +597,7 @@ class ReportController extends Controller
                 [
                     'rows' => $report['rows'],
                     'categoryBreakdown' => $report['categoryBreakdown'],
+                    'monthlyBreakdown' => $report['monthlyBreakdown'],
                     'twinsSummary' => $report['twinsSummary'],
                     'metrics' => $report['metrics'],
                     'filters' => $report['filters'],
@@ -592,6 +612,66 @@ class ReportController extends Controller
         }
 
         return Inertia::render('Reports/DeliveryReport', $report);
+    }
+
+    /**
+     * CSV Exporter for Month-Wise Delivery Breakdown (Primi, G2, G3, G4, G5, MTP & Twins).
+     *
+     * @param  array<int, array<string, mixed>>  $monthlyBreakdown
+     */
+    protected function exportDeliveryMonthWiseCsv(array $monthlyBreakdown, string $yearLabel = 'all'): StreamedResponse
+    {
+        $suffix = $yearLabel !== 'all' ? $yearLabel : 'all_years';
+        $filename = "delivery_month_wise_{$suffix}_" . date('Y-m-d_His') . '.csv';
+
+        return response()->streamDownload(function () use ($monthlyBreakdown) {
+            $handle = fopen('php://output', 'w');
+            fwrite($handle, "\xEF\xBB\xBF");
+
+            fputcsv($handle, [
+                'Month',
+                'Total Cases',
+                'Primi',
+                'G2',
+                'G3',
+                'G4',
+                'G5',
+                'MTP',
+                'Twins',
+                'Unspecified',
+                'LSCS',
+                'Normal / FTND',
+                'Sterilisation',
+                'Total Babies',
+                'Male Babies',
+                'Female Babies',
+            ]);
+
+            foreach ($monthlyBreakdown as $m) {
+                fputcsv($handle, [
+                    $m['month_label'],
+                    $m['total_cases'],
+                    $m['primi_count'],
+                    $m['g2_count'],
+                    $m['g3_count'],
+                    $m['g4_count'],
+                    $m['g5_count'],
+                    $m['mtp_count'],
+                    $m['twins_count'],
+                    $m['other_count'],
+                    $m['lscs_count'],
+                    $m['normal_count'],
+                    $m['sterilisation_count'],
+                    $m['babies_count'],
+                    $m['male_babies'],
+                    $m['female_babies'],
+                ]);
+            }
+
+            fclose($handle);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
     }
 
     /**

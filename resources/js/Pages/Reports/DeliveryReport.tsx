@@ -70,10 +70,35 @@ interface CategoryBreakdownRow {
   female_babies: number;
 }
 
+interface MonthlyBreakdownRow {
+  month_key: string;
+  month_label: string;
+  month_short: string;
+  year: number;
+  month_num: number;
+  total_cases: number;
+  primi_count: number;
+  g2_count: number;
+  g3_count: number;
+  g4_count: number;
+  g5_count: number;
+  mtp_count: number;
+  other_count: number;
+  twins_count: number;
+  lscs_count: number;
+  normal_count: number;
+  sterilisation_count: number;
+  babies_count: number;
+  male_babies: number;
+  female_babies: number;
+}
+
 interface Props {
   rows: DeliveryRow[];
   categoryBreakdown: CategoryBreakdownRow[];
+  monthlyBreakdown: MonthlyBreakdownRow[];
   twinsSummary: CategoryBreakdownRow;
+  availableYears: number[];
   metrics: {
     total_cases: number;
     primi_count: number;
@@ -96,6 +121,8 @@ interface Props {
     category: string;
     delivery_mode: string;
     date_basis: string;
+    year: string;
+    month: string;
     date_from: string;
     date_to: string;
     doctor: string;
@@ -187,7 +214,9 @@ function CategoryBadge({ category, label }: { category: Exclude<DeliveryCategory
 export default function DeliveryReport({
   rows,
   categoryBreakdown,
+  monthlyBreakdown,
   twinsSummary,
+  availableYears,
   metrics,
   doctors,
   filters,
@@ -195,6 +224,8 @@ export default function DeliveryReport({
   const [category, setCategory] = useState<string>(filters.category || 'all');
   const [deliveryMode, setDeliveryMode] = useState<string>(filters.delivery_mode || '');
   const [dateBasis, setDateBasis] = useState<string>(filters.date_basis || 'admission');
+  const [yearFilter, setYearFilter] = useState<string>(filters.year || 'all');
+  const [monthFilter, setMonthFilter] = useState<string>(filters.month || 'all');
   const [dateFrom, setDateFrom] = useState<string>(filters.date_from || '');
   const [dateTo, setDateTo] = useState<string>(filters.date_to || '');
   const [doctor, setDoctor] = useState<string>(filters.doctor || '');
@@ -208,6 +239,8 @@ export default function DeliveryReport({
     setCategory(filters.category || 'all');
     setDeliveryMode(filters.delivery_mode || '');
     setDateBasis(filters.date_basis || 'admission');
+    setYearFilter(filters.year || 'all');
+    setMonthFilter(filters.month || 'all');
     setDateFrom(filters.date_from || '');
     setDateTo(filters.date_to || '');
     setDoctor(filters.doctor || '');
@@ -221,6 +254,8 @@ export default function DeliveryReport({
       category: overrides.category ?? category,
       delivery_mode: overrides.delivery_mode ?? deliveryMode,
       date_basis: overrides.date_basis ?? dateBasis,
+      year: overrides.year ?? yearFilter,
+      month: overrides.month ?? monthFilter,
       date_from: overrides.date_from ?? dateFrom,
       date_to: overrides.date_to ?? dateTo,
       doctor: overrides.doctor ?? doctor,
@@ -231,7 +266,13 @@ export default function DeliveryReport({
 
     const clean: Record<string, string> = {};
     Object.entries(next).forEach(([k, v]) => {
-      if (v !== '' && !(k === 'category' && v === 'all') && !(k === 'date_basis' && v === 'admission')) {
+      if (
+        v !== '' &&
+        !(k === 'category' && v === 'all') &&
+        !(k === 'year' && v === 'all') &&
+        !(k === 'month' && v === 'all') &&
+        !(k === 'date_basis' && v === 'admission')
+      ) {
         clean[k] = v;
       }
     });
@@ -246,6 +287,26 @@ export default function DeliveryReport({
     });
   };
 
+  const applyYear = (nextYear: string) => {
+    setYearFilter(nextYear);
+    setMonthFilter('all');
+    setDateFrom('');
+    setDateTo('');
+    router.get(
+      '/reports/delivery',
+      buildQueryParams({ year: nextYear, month: 'all', date_from: '', date_to: '' }),
+      { preserveState: true, preserveScroll: true }
+    );
+  };
+
+  const applyMonth = (nextMonth: string) => {
+    setMonthFilter(nextMonth);
+    router.get('/reports/delivery', buildQueryParams({ month: nextMonth }), {
+      preserveState: true,
+      preserveScroll: true,
+    });
+  };
+
   const handleFilterSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     router.get('/reports/delivery', buildQueryParams(), { preserveState: true });
@@ -255,6 +316,8 @@ export default function DeliveryReport({
     setCategory('all');
     setDeliveryMode('');
     setDateBasis('admission');
+    setYearFilter('all');
+    setMonthFilter('all');
     setDateFrom('');
     setDateTo('');
     setDoctor('');
@@ -264,7 +327,7 @@ export default function DeliveryReport({
     router.get('/reports/delivery');
   };
 
-  const buildExportUrl = (exportType: 'pdf' | 'image' | 'csv') => {
+  const buildExportUrl = (exportType: 'pdf' | 'image' | 'csv' | 'month_csv') => {
     const params = new URLSearchParams(buildQueryParams());
     params.set('export', exportType);
     return `/reports/delivery?${params.toString()}`;
@@ -557,6 +620,150 @@ export default function DeliveryReport({
                 </td>
               </tr>
             </tfoot>
+          </table>
+        </div>
+      </div>
+
+      {/* Month-Wise Obstetric Breakdown Table */}
+      <div className="card border-0 shadow-sm mb-4" style={{ borderRadius: '16px', overflow: 'hidden' }}>
+        <div className="card-header bg-white py-3 px-4 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <div>
+            <h5 className="card-title mb-0 fw-bold text-dark d-flex align-items-center gap-2" style={{ fontSize: '15px' }}>
+              <i className="bi bi-calendar3-range text-primary"></i>
+              <span>
+                Month-Wise Delivery Breakdown ({yearFilter === 'all' ? 'All Years' : yearFilter})
+              </span>
+            </h5>
+            <div className="text-muted small">
+              Click any month row to inspect Primi, G2, G3, G4, G5, MTP &amp; Twins cases for that month
+            </div>
+          </div>
+
+          <div className="d-flex flex-wrap align-items-center gap-2 no-print">
+            <select
+              className="form-select form-select-sm fw-semibold"
+              style={{ width: '130px' }}
+              value={yearFilter}
+              onChange={(e) => applyYear(e.target.value)}
+              aria-label="Filter by Year"
+            >
+              <option value="all">All Years</option>
+              {availableYears.map((yr) => (
+                <option key={yr} value={String(yr)}>
+                  Year {yr}
+                </option>
+              ))}
+            </select>
+
+            {monthFilter !== 'all' && (
+              <button
+                type="button"
+                onClick={() => applyMonth('all')}
+                className="btn btn-sm btn-primary"
+              >
+                Show All Months
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                window.location.href = buildExportUrl('month_csv');
+              }}
+              className="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1"
+            >
+              <i className="bi bi-download"></i> Month CSV
+            </button>
+          </div>
+        </div>
+
+        <div className="table-responsive">
+          <table className="table table-hover align-middle mb-0 fg-mobile-stack-table" style={{ fontSize: '12.5px' }}>
+            <thead className="table-light text-muted small text-uppercase">
+              <tr>
+                <th className="ps-4">Month</th>
+                <th className="text-end">Total</th>
+                <th className="text-end">Primi</th>
+                <th className="text-end">G2</th>
+                <th className="text-end">G3</th>
+                <th className="text-end">G4</th>
+                <th className="text-end">G5</th>
+                <th className="text-end">MTP</th>
+                <th className="text-end">Twins</th>
+                <th className="text-end">LSCS</th>
+                <th className="text-end">Normal</th>
+                <th className="text-end pe-4">Babies (M / F)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {monthlyBreakdown.length === 0 ? (
+                <tr className="fg-empty-row">
+                  <td colSpan={12} className="text-center py-4 text-muted small">
+                    No monthly obstetric data available for the selected filters.
+                  </td>
+                </tr>
+              ) : (
+                monthlyBreakdown.map((mb) => {
+                  const isActiveMonth = monthFilter === mb.month_key;
+                  return (
+                    <tr
+                      key={mb.month_key}
+                      onClick={() => applyMonth(isActiveMonth ? 'all' : mb.month_key)}
+                      style={{ cursor: 'pointer' }}
+                      className={
+                        isActiveMonth
+                          ? 'table-primary fw-semibold'
+                          : mb.total_cases === 0
+                          ? 'text-muted'
+                          : ''
+                      }
+                    >
+                      <td className="ps-4 fw-bold text-dark" data-label="Month">
+                        {mb.month_label}
+                        {isActiveMonth && (
+                          <span className="badge bg-primary ms-2" style={{ fontSize: '10px' }}>
+                            Active
+                          </span>
+                        )}
+                      </td>
+                      <td className="text-end fw-bold" data-label="Total">
+                        {mb.total_cases}
+                      </td>
+                      <td className="text-end" style={{ color: '#9d174d' }} data-label="Primi">
+                        {mb.primi_count}
+                      </td>
+                      <td className="text-end" style={{ color: '#0369a1' }} data-label="G2">
+                        {mb.g2_count}
+                      </td>
+                      <td className="text-end" style={{ color: '#6d28d9' }} data-label="G3">
+                        {mb.g3_count}
+                      </td>
+                      <td className="text-end" style={{ color: '#92400e' }} data-label="G4">
+                        {mb.g4_count}
+                      </td>
+                      <td className="text-end" style={{ color: '#9a3412' }} data-label="G5">
+                        {mb.g5_count}
+                      </td>
+                      <td className="text-end text-danger fw-semibold" data-label="MTP">
+                        {mb.mtp_count}
+                      </td>
+                      <td className="text-end fw-semibold" style={{ color: '#6b21a8' }} data-label="Twins">
+                        {mb.twins_count}
+                      </td>
+                      <td className="text-end" data-label="LSCS">
+                        {mb.lscs_count}
+                      </td>
+                      <td className="text-end text-success" data-label="Normal">
+                        {mb.normal_count}
+                      </td>
+                      <td className="text-end pe-4" data-label="Babies">
+                        {mb.babies_count} ({mb.male_babies}M / {mb.female_babies}F)
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
           </table>
         </div>
       </div>

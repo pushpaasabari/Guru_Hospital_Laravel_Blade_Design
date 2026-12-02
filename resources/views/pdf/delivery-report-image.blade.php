@@ -1,6 +1,7 @@
 @php
     $rows = $rows ?? [];
     $categoryBreakdown = $categoryBreakdown ?? [];
+    $monthlyBreakdown = $monthlyBreakdown ?? [];
     $metrics = $metrics ?? [
         'total_cases' => 0,
         'primi_count' => 0,
@@ -312,7 +313,47 @@
         </tfoot>
     </table>
 
-    <div class="section-title">2. Patient-Wise Obstetric &amp; MTP Case Register ({{ count($rows) }} Records)</div>
+    @if(!empty($monthlyBreakdown))
+        <div class="section-title">2. Month-Wise Obstetric Breakdown (Primi, G2, G3, G4, G5, MTP &amp; Twins)</div>
+        <table class="summary-table">
+            <thead>
+                <tr>
+                    <th style="width: 17%;">Month</th>
+                    <th class="num" style="width: 7%;">Total</th>
+                    <th class="num" style="width: 7%;">Primi</th>
+                    <th class="num" style="width: 6%;">G2</th>
+                    <th class="num" style="width: 6%;">G3</th>
+                    <th class="num" style="width: 6%;">G4</th>
+                    <th class="num" style="width: 6%;">G5</th>
+                    <th class="num" style="width: 7%;">MTP</th>
+                    <th class="num" style="width: 7%;">Twins</th>
+                    <th class="num" style="width: 8%;">LSCS</th>
+                    <th class="num" style="width: 9%;">Normal</th>
+                    <th class="num" style="width: 14%;">Babies (M / F)</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach($monthlyBreakdown as $mb)
+                    <tr style="{{ ($filters['month'] ?? 'all') === $mb['month_key'] ? 'background: #fdf2f8; font-weight: 700;' : '' }}">
+                        <td><strong>{{ $mb['month_label'] }}</strong></td>
+                        <td class="num"><strong>{{ $mb['total_cases'] }}</strong></td>
+                        <td class="num">{{ $mb['primi_count'] }}</td>
+                        <td class="num">{{ $mb['g2_count'] }}</td>
+                        <td class="num">{{ $mb['g3_count'] }}</td>
+                        <td class="num">{{ $mb['g4_count'] }}</td>
+                        <td class="num">{{ $mb['g5_count'] }}</td>
+                        <td class="num" style="color: #991b1b;">{{ $mb['mtp_count'] }}</td>
+                        <td class="num" style="color: #6b21a8; font-weight: 700;">{{ $mb['twins_count'] }}</td>
+                        <td class="num">{{ $mb['lscs_count'] }}</td>
+                        <td class="num">{{ $mb['normal_count'] }}</td>
+                        <td class="num">{{ $mb['babies_count'] }} ({{ $mb['male_babies'] }}M / {{ $mb['female_babies'] }}F)</td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    @endif
+
+    <div class="section-title">{{ !empty($monthlyBreakdown) ? '3.' : '2.' }} Patient-Wise Obstetric &amp; MTP Case Register ({{ count($rows) }} Records)</div>
     <table class="detail-table">
         <thead>
             <tr>
