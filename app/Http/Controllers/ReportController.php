@@ -6,6 +6,7 @@ use App\Models\Admission;
 use App\Models\AnesthesiaType;
 use App\Models\ClinicalStaff;
 use App\Models\Newborn;
+use App\Services\DeliveryReportService;
 use App\Services\DocumentPackPdfService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -532,6 +533,135 @@ class ReportController extends Controller
         $clinicalStaff = ClinicalStaff::cachedActive();
 
         return Inertia::render('Reports/BirthReport', compact('deliveries', 'metrics', 'filters', 'clinicalStaff'));
+    }
+
+    /**
+     * Delivery Report categorized by Primi, G2, G3, G4, G5 & MTP.
+     */
+    public function delivery(
+        Request $request,
+        DeliveryReportService $deliveryService,
+        DocumentPackPdfService $pdfService
+    ) {
+        $filters = $request->only([
+            'category',
+            'delivery_mode',
+            'date_basis',
+            'date_from',
+            'date_to',
+            'doctor',
+            'format',
+            'search',
+            'baby_sex',
+        ]);
+
+        $report = $deliveryService->buildReportData($filters);
+        $export = strtolower(trim((string) $request->input('export', '')));
+
+        if ($export === 'csv') {
+            return $this->exportDeliveryCsv($report['rows']);
+        }
+
+        if (in_array($export, ['pdf', 'image'], true)) {
+            $dateFrom = $report['filters']['date_from'];
+            $dateTo = $report['filters']['date_to'];
+            $periodLabel = ($dateFrom || $dateTo)
+                ? trim(($dateFrom ? Carbon::parse($dateFrom)->format('d.m.Y') : 'Start') . ' to ' . ($dateTo ? Carbon::parse($dateTo)->format('d.m.Y') : 'End'))
+                : 'All Dates';
+            $catKey = $report['filters']['category'] ?? 'all';
+            $categoryLabel = $catKey === 'all'
+                ? 'All Categories (Primi • G2 • G3 • G4 • G5 • MTP)'
+                : (DeliveryReportService::CATEGORY_LABELS[$catKey] ?? strtoupper((string) $catKey));
+
+            return $this->streamPlaywrightReport(
+                'pdf.delivery-report-image',
+                [
+                    'rows' => $report['rows'],
+                    'categoryBreakdown' => $report['categoryBreakdown'],
+                    'metrics' => $report['metrics'],
+                    'filters' => $report['filters'],
+                    'periodLabel' => $periodLabel,
+                    'categoryLabel' => $categoryLabel,
+                ],
+                "delivery_report_{$catKey}",
+                "GURU HOSPITAL — Delivery Report ({$categoryLabel})",
+                $export,
+                $pdfService
+            );
+        }
+
+        return Inertia::render('Reports/DeliveryReport', $report);
+    }
+
+    /**
+     * CSV Exporter for Delivery Report (Primi, G2, G3, G4, G5 & MTP).
+     *
+     * @param  array<int, array<string, mixed>>  $rows
+     */
+    protected function exportDeliveryCsv(array $rows): StreamedResponse
+    {
+        $filename = 'delivery_report_primi_g2_g5_mtp_' . date('Y-m-d_His') . '.csv';
+
+        return response()->streamDownload(function () use ($rows) {
+            $handle = fopen('php://output', 'w');
+            fwrite($handle, "\xEF\xBB\xBF");
+
+            fputcsv($handle, [
+                'S.No',
+                'Category (Primi/G2-G5/MTP)',
+                'Gravida Group',
+                'Is MTP',
+                'Delivery Mode',
+                'Sterilisation',
+                'Mother Name',
+                'Age',
+                'UHID',
+                'IP No',
+                'MRD No',
+                'Admission Date',
+                'Delivery / Procedure Date',
+                'Discharge Date',
+                'Diagnosis',
+                'ICD Code',
+                'Procedure Done',
+                'Obstetrician / Surgeon',
+                'Pediatrician',
+                'Total Babies',
+                'Male / Female Babies',
+                'Status',
+            ]);
+
+            foreach ($rows as $idx => $row) {
+                fputcsv($handle, [
+                    $idx + 1,
+                    $row['category_label'],
+                    $row['gravida_label'] ?? '',
+                    !empty($row['is_mtp']) ? 'Yes' : 'No',
+                    $row['delivery_mode_label'],
+                    !empty($row['has_sterilisation']) ? 'Yes' : 'No',
+                    $row['patient_name'],
+                    $row['age'] ?? '',
+                    $row['uhid'],
+                    $row['ip_no'],
+                    $row['mrd_no'],
+                    $row['admission_date_display'],
+                    $row['delivery_date_display'],
+                    $row['discharge_date_display'],
+                    $row['diagnosis'],
+                    $row['icd_code'],
+                    $row['procedure_done'],
+                    $row['surgeon'],
+                    $row['pediatrician_name'],
+                    $row['babies_count'],
+                    "{$row['male_babies']} M / {$row['female_babies']} F",
+                    strtoupper(str_replace('_', ' ', (string) $row['status'])),
+                ]);
+            }
+
+            fclose($handle);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
     }
 
     /**

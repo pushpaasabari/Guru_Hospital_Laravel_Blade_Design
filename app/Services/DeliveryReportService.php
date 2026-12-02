@@ -1,0 +1,516 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Admission;
+use App\Models\ClinicalStaff;
+use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
+
+class DeliveryReportService
+{
+    public const CATEGORY_PRIMI = 'primi';
+    public const CATEGORY_G2 = 'g2';
+    public const CATEGORY_G3 = 'g3';
+    public const CATEGORY_G4 = 'g4';
+    public const CATEGORY_G5 = 'g5';
+    public const CATEGORY_MTP = 'mtp';
+    public const CATEGORY_OTHER = 'other';
+
+    public const CATEGORY_LABELS = [
+        self::CATEGORY_PRIMI => 'Primi',
+        self::CATEGORY_G2 => 'G2',
+        self::CATEGORY_G3 => 'G3',
+        self::CATEGORY_G4 => 'G4',
+        self::CATEGORY_G5 => 'G5',
+        self::CATEGORY_MTP => 'MTP',
+        self::CATEGORY_OTHER => 'Other / Unspecified',
+    ];
+
+    public const CATEGORY_DESCRIPTIONS = [
+        self::CATEGORY_PRIMI => 'Primigravida / G1',
+        self::CATEGORY_G2 => 'Gravida 2 (G2)',
+        self::CATEGORY_G3 => 'Gravida 3 (G3)',
+        self::CATEGORY_G4 => 'Gravida 4 (G4)',
+        self::CATEGORY_G5 => 'Gravida 5 / G5+',
+        self::CATEGORY_MTP => 'Medical Termination of Pregnancy',
+        self::CATEGORY_OTHER => 'Gravida not recorded',
+    ];
+
+    public const PRIMARY_CATEGORIES = [
+        self::CATEGORY_PRIMI,
+        self::CATEGORY_G2,
+        self::CATEGORY_G3,
+        self::CATEGORY_G4,
+        self::CATEGORY_G5,
+        self::CATEGORY_MTP,
+    ];
+
+    /**
+     * Build complete Delivery & MTP Report payload with category breakdown, metrics, and rows.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array<string, mixed>
+     */
+    public function buildReportData(array $filters = []): array
+    {
+        $categoryFilter = strtolower(trim((string) ($filters['category'] ?? 'all')));
+        if (!in_array($categoryFilter, array_merge(['all'], array_keys(self::CATEGORY_LABELS)), true)) {
+            $categoryFilter = 'all';
+        }
+
+        $deliveryMode = strtolower(trim((string) ($filters['delivery_mode'] ?? '')));
+        if (!in_array($deliveryMode, ['', 'lscs', 'normal', 'mtp', 'other'], true)) {
+            $deliveryMode = '';
+        }
+
+        $dateBasis = (string) ($filters['date_basis'] ?? 'admission');
+        if (!in_array($dateBasis, ['admission', 'procedure', 'discharge'], true)) {
+            $dateBasis = 'admission';
+        }
+
+        $dateFrom = trim((string) ($filters['date_from'] ?? ''));
+        $dateTo = trim((string) ($filters['date_to'] ?? ''));
+        $doctor = trim((string) ($filters['doctor'] ?? ''));
+        $format = trim((string) ($filters['format'] ?? ''));
+        $search = trim((string) ($filters['search'] ?? ''));
+        $babySex = strtolower(trim((string) ($filters['baby_sex'] ?? '')));
+
+        $query = $this->baseObstetricQuery();
+
+        $dateColumn = match ($dateBasis) {
+            'procedure' => 'procedure_at',
+            'discharge' => 'discharge_at',
+            default => 'admission_at',
+        };
+
+        if ($dateFrom !== '') {
+            $query->whereDate($dateColumn, '>=', $dateFrom);
+        }
+        if ($dateTo !== '') {
+            $query->whereDate($dateColumn, '<=', $dateTo);
+        }
+
+        if ($format !== '') {
+            $query->where('format', $format);
+        }
+
+        if ($doctor !== '') {
+            $query->where(function (Builder $q) use ($doctor) {
+                $q->where('surgeon', 'like', "%{$doctor}%")
+                    ->orWhere('assisted_surgeon', 'like', "%{$doctor}%")
+                    ->orWhere('consultant', 'like', "%{$doctor}%")
+                    ->orWhere('pediatrician_name', 'like', "%{$doctor}%");
+            });
+        }
+
+        if ($babySex !== '') {
+            $query->whereHas('newborns', function (Builder $q) use ($babySex) {
+                $q->whereRaw('LOWER(sex) = ?', [$babySex]);
+            });
+        }
+
+        if ($search !== '') {
+            $query->where(function (Builder $q) use ($search) {
+                $q->where('patient_name', 'like', "%{$search}%")
+                    ->orWhere('uhid', 'like', "%{$search}%")
+                    ->orWhere('ip_no', 'like', "%{$search}%")
+                    ->orWhere('mrd_no', 'like', "%{$search}%")
+                    ->orWhere('diagnosis', 'like', "%{$search}%")
+                    ->orWhere('clinical_history', 'like', "%{$search}%")
+                    ->orWhere('procedure_name', 'like', "%{$search}%")
+                    ->orWhere('procedure_done', 'like', "%{$search}%")
+                    ->orWhere('icd_code', 'like', "%{$search}%");
+            });
+        }
+
+        $admissions = $query
+            ->orderByDesc($dateColumn)
+            ->orderByDesc('admission_at')
+            ->orderByDesc('id')
+            ->get();
+
+        // Annotate every matched obstetric/MTP case before category/mode filtering so breakdown stays coherent
+        $baseClassified = $admissions->map(fn (Admission $adm) => $this->transformAdmissionRow($adm));
+
+        // Optional delivery mode filter applies cleanly to both summary and rows
+        $modeFiltered = $deliveryMode !== ''
+            ? $baseClassified->filter(fn (array $row) => $row['delivery_mode'] === $deliveryMode)->values()
+            : $baseClassified;
+
+        $categorySummary = $this->buildCategoryBreakdown($modeFiltered);
+        $overallMetrics = $this->buildOverallMetrics($modeFiltered, $categorySummary);
+
+        $filteredRows = $categoryFilter === 'all'
+            ? $modeFiltered
+            : $modeFiltered->filter(fn (array $row) => $row['category'] === $categoryFilter)->values();
+
+        return [
+            'rows' => $filteredRows->values()->all(),
+            'allRows' => $modeFiltered->values()->all(),
+            'categoryBreakdown' => $categorySummary,
+            'metrics' => $overallMetrics,
+            'doctors' => $this->getObstetricDoctors(),
+            'filters' => [
+                'category' => $categoryFilter,
+                'delivery_mode' => $deliveryMode,
+                'date_basis' => $dateBasis,
+                'date_from' => $dateFrom,
+                'date_to' => $dateTo,
+                'doctor' => $doctor,
+                'format' => $format,
+                'search' => $search,
+                'baby_sex' => $babySex,
+            ],
+        ];
+    }
+
+    /**
+     * Classify an obstetric admission into Primi, G2, G3, G4, G5, MTP, or Other/Unspecified.
+     *
+     * @return array{category: string, category_label: string, gravida_group: string|null, is_mtp: bool, delivery_mode: string, delivery_mode_label: string}
+     */
+    public function classifyAdmission(Admission $admission): array
+    {
+        $isMtp = $this->detectMtp($admission);
+        $gravidaGroup = $this->detectGravidaGroup($admission);
+        $deliveryMode = $this->detectDeliveryMode($admission, $isMtp);
+
+        // MTP takes primary register bucket when clinically coded/recorded as termination
+        $category = $isMtp
+            ? self::CATEGORY_MTP
+            : ($gravidaGroup ?? self::CATEGORY_OTHER);
+
+        $modeLabels = [
+            'lscs' => 'LSCS',
+            'normal' => 'Normal / Vaginal',
+            'mtp' => 'MTP / Evacuation',
+            'other' => 'Other OBG Procedure',
+        ];
+
+        return [
+            'category' => $category,
+            'category_label' => self::CATEGORY_LABELS[$category] ?? 'Other',
+            'gravida_group' => $gravidaGroup,
+            'is_mtp' => $isMtp,
+            'delivery_mode' => $deliveryMode,
+            'delivery_mode_label' => $modeLabels[$deliveryMode] ?? 'Other',
+        ];
+    }
+
+    /**
+     * Detect whether the admission is an MTP (Medical Termination of Pregnancy).
+     */
+    protected function detectMtp(Admission $admission): bool
+    {
+        // Exclude confirmed live-birth delivery records unless no newborns & explicit MTP clinical indication
+        $haystack = implode("\n", array_filter([
+            $admission->diagnosis,
+            $admission->procedure_done,
+            $admission->procedure_name,
+            $admission->icd_code,
+            $admission->clinical_history,
+        ]));
+
+        if ($haystack === '') {
+            return false;
+        }
+
+        if ($admission->newborns && $admission->newborns->count() > 0) {
+            return false;
+        }
+
+        return (bool) preg_match(
+            '/\b(?:M\.?T\.?P\.?|MEDICAL\s+TERMINATION(?:\s+OF\s+PREGNANCY)?|TERMINATION\s+OF\s+PREGNANCY|ELECTIVE\s+ABORTION|MEDICAL\s+ABORTION|O04(?:\.\d+)?)\b/i',
+            $haystack
+        );
+    }
+
+    /**
+     * Detect Gravida rank (primi/G1, G2, G3, G4, G5/G5+) from clinical fields in priority order.
+     */
+    protected function detectGravidaGroup(Admission $admission): ?string
+    {
+        $orderedSources = [
+            (string) ($admission->diagnosis ?? ''),
+            (string) ($admission->clinical_history ?? ''),
+            (string) ($admission->examination ?? ''),
+            trim((string) ($admission->procedure_done ?? '') . ' ' . (string) ($admission->procedure_name ?? '')),
+        ];
+
+        foreach ($orderedSources as $text) {
+            if (trim($text) === '') {
+                continue;
+            }
+
+            if (preg_match('/\b(?:PRIMI(?:GRAVIDA)?|FIRST\s+GRAVIDA)\b/i', $text)) {
+                return self::CATEGORY_PRIMI;
+            }
+
+            if (preg_match('/(?<![A-Z0-9])G\s*[-]?\s*(\d{1,2})(?![0-9])/i', $text, $m)) {
+                return $this->mapGravidaNumber((int) $m[1]);
+            }
+
+            if (preg_match('/\bGRAVIDA\s*[-]?\s*(\d{1,2})\b/i', $text, $m)) {
+                return $this->mapGravidaNumber((int) $m[1]);
+            }
+
+            if (preg_match('/\bGRAND\s+MULTI(?:PARA|GRAVIDA)?\b/i', $text)) {
+                return self::CATEGORY_G5;
+            }
+        }
+
+        return null;
+    }
+
+    protected function mapGravidaNumber(int $num): ?string
+    {
+        if ($num === 1) {
+            return self::CATEGORY_PRIMI;
+        }
+        if ($num === 2) {
+            return self::CATEGORY_G2;
+        }
+        if ($num === 3) {
+            return self::CATEGORY_G3;
+        }
+        if ($num === 4) {
+            return self::CATEGORY_G4;
+        }
+        if ($num >= 5) {
+            return self::CATEGORY_G5;
+        }
+
+        return null;
+    }
+
+    protected function detectDeliveryMode(Admission $admission, bool $isMtp): string
+    {
+        $proc = strtolower(trim(implode(' ', array_filter([
+            $admission->procedure_done,
+            $admission->procedure_name,
+            $admission->icd_code,
+        ]))));
+
+        if ($isMtp) {
+            return 'mtp';
+        }
+
+        if (
+            str_contains($proc, 'lscs')
+            || str_contains($proc, 'caesarean')
+            || str_contains($proc, 'cesarean')
+            || str_contains($proc, 'o82')
+        ) {
+            return 'lscs';
+        }
+
+        if (
+            str_contains($proc, 'normal')
+            || str_contains($proc, 'vaginal')
+            || str_contains($proc, 'ftnd')
+            || str_contains($proc, 'labour natural')
+            || str_contains($proc, 'nvd')
+            || str_contains($proc, 'breech')
+            || str_contains($proc, 'vacuum')
+            || str_contains($proc, 'forceps')
+            || str_contains($proc, 'episiotomy')
+            || str_contains($proc, 'o80')
+            || str_contains($proc, 'o81')
+        ) {
+            return 'normal';
+        }
+
+        if ($admission->newborns && $admission->newborns->count() > 0) {
+            return 'other';
+        }
+
+        return 'other';
+    }
+
+    protected function baseObstetricQuery(): Builder
+    {
+        return Admission::query()
+            ->select([
+                'id', 'patient_name', 'uhid', 'ip_no', 'mrd_no', 'age', 'sex',
+                'admission_at', 'procedure_at', 'discharge_at',
+                'consultant', 'surgeon', 'assisted_surgeon', 'pediatrician_name', 'department',
+                'diagnosis', 'clinical_history', 'examination',
+                'procedure_name', 'procedure_done', 'icd_code',
+                'format', 'surgery_type', 'status',
+            ])
+            ->with('newborns')
+            ->where('status', '!=', 'superseded')
+            ->where(function (Builder $q) {
+                $q->where('surgery_type', 'delivery')
+                    ->orWhereHas('newborns')
+                    ->orWhere('diagnosis', 'like', '%MTP%')
+                    ->orWhere('diagnosis', 'like', '%M.T.P%')
+                    ->orWhere('diagnosis', 'like', '%TERMINATION OF PREGNANCY%')
+                    ->orWhere('diagnosis', 'like', '%MEDICAL TERMINATION%')
+                    ->orWhere('procedure_done', 'like', '%MTP%')
+                    ->orWhere('procedure_done', 'like', '%M.T.P%')
+                    ->orWhere('procedure_done', 'like', '%TERMINATION%')
+                    ->orWhere('procedure_name', 'like', '%MTP%')
+                    ->orWhere('procedure_name', 'like', '%M.T.P%')
+                    ->orWhere('procedure_name', 'like', '%TERMINATION%')
+                    ->orWhere('clinical_history', 'like', '%MTP%')
+                    ->orWhere('icd_code', 'like', '%O04%');
+            });
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function transformAdmissionRow(Admission $adm): array
+    {
+        $classification = $this->classifyAdmission($adm);
+        $newborns = $adm->newborns ?? collect();
+        $maleCount = $newborns->filter(fn ($b) => in_array(strtolower(trim((string) $b->sex)), ['male', 'boy'], true))->count();
+        $femaleCount = $newborns->filter(fn ($b) => in_array(strtolower(trim((string) $b->sex)), ['female', 'girl'], true))->count();
+        $procText = trim((string) ($adm->procedure_done ?: $adm->procedure_name));
+        $hasSterilisation = (bool) preg_match('/\b(sterili[sz]ation|tubal|tat|pps|tubectomy|b\/l\s*tubal)\b/i', $procText . ' ' . ($adm->diagnosis ?? '') . ' ' . ($adm->icd_code ?? ''));
+
+        $firstBabyAt = $newborns->first()?->birth_at;
+        $eventDate = $adm->procedure_at ?: ($firstBabyAt ?: $adm->admission_at);
+
+        return [
+            'id' => $adm->id,
+            'patient_name' => (string) $adm->patient_name,
+            'uhid' => (string) ($adm->uhid ?? ''),
+            'ip_no' => (string) ($adm->ip_no ?? ''),
+            'mrd_no' => (string) $adm->resolved_mrd_no,
+            'age' => $adm->age ? (string) $adm->age : null,
+            'admission_at' => $adm->admission_at ? Carbon::parse($adm->admission_at)->format('Y-m-d H:i:s') : null,
+            'admission_date_display' => $adm->admission_at ? Carbon::parse($adm->admission_at)->format('d.m.Y') : '',
+            'procedure_at' => $adm->procedure_at ? Carbon::parse($adm->procedure_at)->format('Y-m-d H:i:s') : null,
+            'delivery_date_display' => $eventDate ? Carbon::parse($eventDate)->format('d.m.Y h:i A') : '',
+            'discharge_at' => $adm->discharge_at ? Carbon::parse($adm->discharge_at)->format('Y-m-d H:i:s') : null,
+            'discharge_date_display' => $adm->discharge_at ? Carbon::parse($adm->discharge_at)->format('d.m.Y') : '',
+            'diagnosis' => trim((string) ($adm->diagnosis ?? '')),
+            'icd_code' => trim((string) ($adm->icd_code ?? '')),
+            'procedure_done' => $procText ?: 'Delivery',
+            'surgeon' => trim((string) ($adm->surgeon ?: $adm->consultant)),
+            'consultant' => trim((string) ($adm->consultant ?? '')),
+            'pediatrician_name' => trim((string) ($adm->pediatrician_name ?? '')),
+            'format' => (string) ($adm->format ?? ''),
+            'surgery_type' => (string) ($adm->surgery_type ?? ''),
+            'status' => (string) ($adm->status ?? ''),
+            'category' => $classification['category'],
+            'category_label' => $classification['category_label'],
+            'gravida_group' => $classification['gravida_group'],
+            'gravida_label' => $classification['gravida_group']
+                ? (self::CATEGORY_LABELS[$classification['gravida_group']] ?? null)
+                : null,
+            'is_mtp' => $classification['is_mtp'],
+            'delivery_mode' => $classification['delivery_mode'],
+            'delivery_mode_label' => $classification['delivery_mode_label'],
+            'has_sterilisation' => $hasSterilisation,
+            'babies_count' => $newborns->count(),
+            'male_babies' => $maleCount,
+            'female_babies' => $femaleCount,
+            'newborns' => $newborns->map(fn ($b) => [
+                'id' => $b->id,
+                'sex' => (string) ($b->sex ?? ''),
+                'birth_weight_kg' => $b->birth_weight_kg,
+                'apgar_1_min' => $b->apgar_1_min,
+                'apgar_5_min' => $b->apgar_5_min,
+            ])->values()->all(),
+        ];
+    }
+
+    /**
+     * Build summary rows for Primi, G2, G3, G4, G5, MTP, and Other/Unspecified.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    protected function buildCategoryBreakdown(Collection $rows): array
+    {
+        $totalAll = $rows->count();
+        $categories = array_merge(self::PRIMARY_CATEGORIES, [self::CATEGORY_OTHER]);
+        $result = [];
+
+        foreach ($categories as $key) {
+            $subset = $rows->filter(fn (array $r) => $r['category'] === $key);
+            $count = $subset->count();
+
+            // Always show the 6 requested buckets (Primi..G5, MTP); include 'other' only if any exist
+            if ($key === self::CATEGORY_OTHER && $count === 0) {
+                continue;
+            }
+
+            $result[] = [
+                'key' => $key,
+                'label' => self::CATEGORY_LABELS[$key],
+                'description' => self::CATEGORY_DESCRIPTIONS[$key],
+                'total' => $count,
+                'share_pct' => $totalAll > 0 ? round(($count / $totalAll) * 100, 1) : 0,
+                'lscs_count' => $subset->where('delivery_mode', 'lscs')->count(),
+                'normal_count' => $subset->where('delivery_mode', 'normal')->count(),
+                'mtp_mode_count' => $subset->where('delivery_mode', 'mtp')->count(),
+                'other_mode_count' => $subset->where('delivery_mode', 'other')->count(),
+                'sterilisation_count' => $subset->where('has_sterilisation', true)->count(),
+                'babies_count' => (int) $subset->sum('babies_count'),
+                'male_babies' => (int) $subset->sum('male_babies'),
+                'female_babies' => (int) $subset->sum('female_babies'),
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $categorySummary
+     * @return array<string, mixed>
+     */
+    protected function buildOverallMetrics(Collection $rows, array $categorySummary): array
+    {
+        $byKey = [];
+        foreach ($categorySummary as $item) {
+            $byKey[$item['key']] = $item['total'];
+        }
+
+        return [
+            'total_cases' => $rows->count(),
+            'primi_count' => $byKey[self::CATEGORY_PRIMI] ?? 0,
+            'g2_count' => $byKey[self::CATEGORY_G2] ?? 0,
+            'g3_count' => $byKey[self::CATEGORY_G3] ?? 0,
+            'g4_count' => $byKey[self::CATEGORY_G4] ?? 0,
+            'g5_count' => $byKey[self::CATEGORY_G5] ?? 0,
+            'mtp_count' => $byKey[self::CATEGORY_MTP] ?? 0,
+            'other_count' => $byKey[self::CATEGORY_OTHER] ?? 0,
+            'lscs_count' => $rows->where('delivery_mode', 'lscs')->count(),
+            'normal_count' => $rows->where('delivery_mode', 'normal')->count(),
+            'sterilisation_count' => $rows->where('has_sterilisation', true)->count(),
+            'total_babies' => (int) $rows->sum('babies_count'),
+            'male_babies' => (int) $rows->sum('male_babies'),
+            'female_babies' => (int) $rows->sum('female_babies'),
+        ];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    protected function getObstetricDoctors(): array
+    {
+        $names = [];
+        foreach (ClinicalStaff::cachedActive() as $staff) {
+            if (
+                $staff->matchesRole('consultant_doctor')
+                || $staff->matchesRole('surgeon')
+                || $staff->matchesRole('consultant_pediatrician')
+            ) {
+                $clean = trim((string) $staff->name);
+                if ($clean !== '') {
+                    $names[mb_strtolower($clean)] = $clean;
+                }
+            }
+        }
+
+        $list = array_values($names);
+        natcasesort($list);
+
+        return array_values($list);
+    }
+}

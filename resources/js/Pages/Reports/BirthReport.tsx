@@ -121,7 +121,14 @@ export default function BirthReport({ deliveries, metrics, filters, clinicalStaf
           </p>
         </div>
 
-        <div className="d-flex align-items-center gap-2">
+        <div className="d-flex flex-wrap align-items-center gap-2">
+          <Link
+            href="/reports/delivery"
+            className="btn btn-outline-primary d-flex align-items-center gap-1 shadow-sm"
+            style={{ borderRadius: '10px', fontSize: '13px' }}
+          >
+            <i className="bi bi-clipboard2-heart"></i> Primi / G2–G5 / MTP Breakdown
+          </Link>
           <button
             type="button"
             onClick={handleExportCsv}

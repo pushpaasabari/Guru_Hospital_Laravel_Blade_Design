@@ -45,7 +45,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapse }: Sidebar
   const adminPaths = ['/templates', '/clinical-staff', '/anesthesia-types', '/users', '/backups', '/audit-logs', '/downloads'];
   const isAnyAdminActive = adminPaths.some((p) => isLinkActive(p));
 
-  const reportPaths = ['/reports/day', '/reports/mrd', '/reports/birth', '/reports/surgery', '/reports/medical', '/reports/month-wise', '/reports'];
+  const reportPaths = ['/reports/day', '/reports/mrd', '/reports/birth', '/reports/delivery', '/reports/surgery', '/reports/medical', '/reports/month-wise', '/reports'];
   const isAnyReportActive = reportPaths.some((p) => isLinkActive(p));
 
   const [adminMenuOpen, setAdminMenuOpen] = useState<boolean>(() => {
@@ -348,6 +348,17 @@ export default function Sidebar({ collapsed = false, onToggleCollapse }: Sidebar
                     >
                       <i className="bi bi-gender-ambiguous icon-report-birth"></i>
                       <span>Birth report</span>
+                    </Link>
+
+                    <Link
+                      href="/reports/delivery"
+                      prefetch
+                      className={`fg-sidebar-sublink ${isLinkActive('/reports/delivery') ? 'active' : ''}`}
+                      onClick={closeMobile}
+                      title="Delivery Report (Primi, G2-G5, MTP)"
+                    >
+                      <i className="bi bi-clipboard2-heart icon-report-delivery"></i>
+                      <span>Delivery report</span>
                     </Link>
 
                     <Link

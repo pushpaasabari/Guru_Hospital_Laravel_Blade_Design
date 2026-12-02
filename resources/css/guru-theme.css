@@ -1497,6 +1497,10 @@ body {
   color: #ec4899;
 }
 
+.fg-sidebar-sublink .icon-report-delivery {
+  color: #db2777;
+}
+
 .fg-sidebar-sublink .icon-report-surgery {
   color: #f59e0b;
 }
@@ -1547,6 +1551,10 @@ body {
 
 .fg-sidebar-sublink .icon-report-birth {
   color: #ec4899;
+}
+
+.fg-sidebar-sublink .icon-report-delivery {
+  color: #db2777;
 }
 
 .fg-sidebar-sublink .icon-report-surgery {
@@ -3023,9 +3031,17 @@ input[style*="text-transform: uppercase"]::placeholder {
   display: inline-block;
 }
 
-.fg-cal-dot-stent { background-color: #d97706; }
-.fg-cal-dot-review { background-color: #0284c7; }
-.fg-cal-dot-suture { background-color: #059669; }
+.fg-cal-dot-stent {
+  background-color: #d97706;
+}
+
+.fg-cal-dot-review {
+  background-color: #0284c7;
+}
+
+.fg-cal-dot-suture {
+  background-color: #059669;
+}
 
 .fg-cal-event-card {
   border: 1px solid #e2e8f0;
