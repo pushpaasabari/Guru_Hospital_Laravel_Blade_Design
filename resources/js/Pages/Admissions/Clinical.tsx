@@ -3,7 +3,7 @@ import { Head, Link, useForm } from '@inertiajs/react';
 import AppLayout from '@/Layouts/AppLayout';
 import AdmissionStageNav from '@/Components/AdmissionStageNav';
 import ActionDropdown from '@/Components/ActionDropdown';
-import { handleClinicalDelimitedInputChange } from '@/utils/inputNormalizers';
+import { handleClinicalDelimitedInputChange, toUpperCaseValue } from '@/utils/inputNormalizers';
 import {
   CLINICAL_EXAM_PRESET_GROUPS,
   ExamBundleType,
