@@ -9,6 +9,7 @@
         'g4_count' => 0,
         'g5_count' => 0,
         'mtp_count' => 0,
+        'twins_count' => 0,
         'lscs_count' => 0,
         'normal_count' => 0,
         'sterilisation_count' => 0,
@@ -92,7 +93,7 @@
 
         .kpi-strip {
             display: grid;
-            grid-template-columns: repeat(7, minmax(0, 1fr));
+            grid-template-columns: repeat(8, minmax(0, 1fr));
             gap: 8px;
             margin-bottom: 14px;
         }
@@ -172,6 +173,7 @@
         .cat-g4 { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
         .cat-g5 { background: #ffedd5; color: #9a3412; border: 1px solid #fdba74; }
         .cat-mtp { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+        .cat-twins { background: #f3e8ff; color: #6b21a8; border: 1px solid #d8b4fe; }
         .cat-other { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
 
         .footer-bar {
@@ -194,7 +196,7 @@
             @endif
             <div>
                 <h1 class="hospital-title">GURU HOSPITAL — DELIVERY &amp; OBSTETRIC CLASSIFICATION REPORT</h1>
-                <p class="report-subtitle">Obstetric Census Register by Primi, G2, G3, G4, G5 &amp; MTP with Delivery Mode Breakdown</p>
+                <p class="report-subtitle">Obstetric Census Register by Primi, G2, G3, G4, G5, MTP &amp; Twins with Delivery Mode Breakdown</p>
             </div>
         </div>
         <div class="header-right">
@@ -239,20 +241,26 @@
             <div class="kpi-val" style="color: #991b1b;">{{ $metrics['mtp_count'] }}</div>
             <div class="kpi-sub">Med. Termination</div>
         </div>
+        <div class="kpi-card">
+            <div class="kpi-lbl">Twins Cases</div>
+            <div class="kpi-val" style="color: #6b21a8;">{{ $metrics['twins_count'] ?? 0 }}</div>
+            <div class="kpi-sub">Twin Deliveries</div>
+        </div>
     </div>
 
-    <div class="section-title">1. Category-Wise Delivery &amp; MTP Summary Matrix</div>
+    <div class="section-title">1. Category-Wise Delivery, MTP &amp; Twins Summary Matrix</div>
     <table class="summary-table">
         <thead>
             <tr>
-                <th style="width: 24%;">Obstetric Classification</th>
-                <th class="num" style="width: 10%;">Total Cases</th>
-                <th class="num" style="width: 9%;">Share %</th>
-                <th class="num" style="width: 11%;">LSCS</th>
-                <th class="num" style="width: 12%;">Normal / FTND</th>
-                <th class="num" style="width: 11%;">MTP / Evac.</th>
-                <th class="num" style="width: 11%;">Sterilisation</th>
-                <th class="num" style="width: 12%;">Live Babies (M / F)</th>
+                <th style="width: 23%;">Obstetric Classification</th>
+                <th class="num" style="width: 9%;">Total</th>
+                <th class="num" style="width: 8%;">Share %</th>
+                <th class="num" style="width: 10%;">LSCS</th>
+                <th class="num" style="width: 11%;">Normal / FTND</th>
+                <th class="num" style="width: 10%;">MTP / Evac.</th>
+                <th class="num" style="width: 9%;">Twins</th>
+                <th class="num" style="width: 9%;">Steril.</th>
+                <th class="num" style="width: 11%;">Babies (M/F)</th>
             </tr>
         </thead>
         <tbody>
@@ -267,6 +275,7 @@
                     <td class="num">{{ $item['lscs_count'] }}</td>
                     <td class="num">{{ $item['normal_count'] }}</td>
                     <td class="num">{{ $item['mtp_mode_count'] }}</td>
+                    <td class="num" style="color: #6b21a8; font-weight: 700;">{{ $item['twins_count'] ?? 0 }}</td>
                     <td class="num">{{ $item['sterilisation_count'] }}</td>
                     <td class="num">{{ $item['babies_count'] }} ({{ $item['male_babies'] }}M / {{ $item['female_babies'] }}F)</td>
                 </tr>
@@ -280,9 +289,26 @@
                 <td class="num">{{ $metrics['lscs_count'] }}</td>
                 <td class="num">{{ $metrics['normal_count'] }}</td>
                 <td class="num">{{ $metrics['mtp_count'] }}</td>
+                <td class="num" style="color: #6b21a8;">{{ $metrics['twins_count'] ?? 0 }}</td>
                 <td class="num">{{ $metrics['sterilisation_count'] }}</td>
                 <td class="num">{{ $metrics['total_babies'] }} ({{ $metrics['male_babies'] }}M / {{ $metrics['female_babies'] }}F)</td>
             </tr>
+            @if(!empty($twinsSummary))
+                <tr style="background: #faf5ff;">
+                    <td>
+                        <span class="cat-badge cat-twins">Twins Subset</span>
+                        <span class="meta-line" style="margin-left: 6px;">Multiple birth cases across Primi / G2–G5</span>
+                    </td>
+                    <td class="num">{{ $twinsSummary['total'] ?? 0 }}</td>
+                    <td class="num">{{ number_format($twinsSummary['share_pct'] ?? 0, 1) }}%</td>
+                    <td class="num">{{ $twinsSummary['lscs_count'] ?? 0 }}</td>
+                    <td class="num">{{ $twinsSummary['normal_count'] ?? 0 }}</td>
+                    <td class="num">{{ $twinsSummary['mtp_mode_count'] ?? 0 }}</td>
+                    <td class="num">{{ $twinsSummary['twins_count'] ?? 0 }}</td>
+                    <td class="num">{{ $twinsSummary['sterilisation_count'] ?? 0 }}</td>
+                    <td class="num">{{ $twinsSummary['babies_count'] ?? 0 }} ({{ $twinsSummary['male_babies'] ?? 0 }}M / {{ $twinsSummary['female_babies'] ?? 0 }}F)</td>
+                </tr>
+            @endif
         </tfoot>
     </table>
 
@@ -306,6 +332,9 @@
                     <td style="text-align: center;">{{ $idx + 1 }}</td>
                     <td>
                         <span class="cat-badge cat-{{ $row['category'] }}">{{ $row['category_label'] }}</span>
+                        @if(!empty($row['is_twins']))
+                            <span class="cat-badge cat-twins" style="margin-top: 2px;">Twins</span>
+                        @endif
                         @if(!empty($row['is_mtp']) && !empty($row['gravida_label']))
                             <div class="meta-line">Gravida: {{ $row['gravida_label'] }}</div>
                         @endif
@@ -373,7 +402,7 @@
     </table>
 
     <div class="footer-bar">
-        <div>Guru Hospital &mdash; Delivery &amp; MTP Report (Primi, G2, G3, G4, G5, MTP)</div>
+        <div>Guru Hospital &mdash; Delivery &amp; MTP Report (Primi, G2, G3, G4, G5, MTP, Twins)</div>
         <div>
             Total: {{ $metrics['total_cases'] }} &bull;
             Primi: {{ $metrics['primi_count'] }} &bull;
@@ -381,7 +410,8 @@
             G3: {{ $metrics['g3_count'] }} &bull;
             G4: {{ $metrics['g4_count'] }} &bull;
             G5: {{ $metrics['g5_count'] }} &bull;
-            MTP: {{ $metrics['mtp_count'] }}
+            MTP: {{ $metrics['mtp_count'] }} &bull;
+            Twins: {{ $metrics['twins_count'] ?? 0 }}
         </div>
     </div>
 </div>

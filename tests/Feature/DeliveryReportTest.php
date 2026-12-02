@@ -95,6 +95,29 @@ class DeliveryReportTest extends TestCase
             'surgery_type' => 'other',
         ]);
 
+        // 7. Twin delivery with 2 newborns (G2 + Twins + LSCS)
+        $twinsDelivery = $this->createCase($doctor->id, [
+            'patient_name' => 'MRS. G2 TWINS PATIENT',
+            'uhid' => 'GH-DL-07',
+            'ip_no' => '2026/5107',
+            'diagnosis' => 'G2P1L1 | DCDA TWINS | AT TERM',
+            'procedure_done' => 'Emergency LSCS for Twin Delivery',
+            'icd_code' => 'O84.2',
+            'surgery_type' => 'delivery',
+        ]);
+        Newborn::create(['admission_id' => $twinsDelivery->id, 'sex' => 'Male', 'birth_weight_kg' => '2.40']);
+        Newborn::create(['admission_id' => $twinsDelivery->id, 'sex' => 'Female', 'birth_weight_kg' => '2.35']);
+
+        // 8. Twin gestation identified by clinical diagnosis even before newborns added
+        $this->createCase($doctor->id, [
+            'patient_name' => 'MRS. PRIMI TWINS NOTE',
+            'uhid' => 'GH-DL-08',
+            'ip_no' => '2026/5108',
+            'diagnosis' => 'PRIMI | MCDA TWINS',
+            'procedure_done' => 'Emergency LSCS',
+            'surgery_type' => 'other',
+        ]);
+
         // Non-obstetric medical case containing "MG2" must NOT appear
         $this->createCase($doctor->id, [
             'patient_name' => 'MR. NON OBSTETRIC',
@@ -121,20 +144,23 @@ class DeliveryReportTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Reports/DeliveryReport')
-                ->where('metrics.total_cases', 6)
-                ->where('metrics.primi_count', 1)
-                ->where('metrics.g2_count', 1)
+                ->where('metrics.total_cases', 8)
+                ->where('metrics.primi_count', 2)
+                ->where('metrics.g2_count', 2)
                 ->where('metrics.g3_count', 1)
                 ->where('metrics.g4_count', 1)
                 ->where('metrics.g5_count', 1)
                 ->where('metrics.mtp_count', 1)
-                ->where('metrics.lscs_count', 3)
+                ->where('metrics.twins_count', 2)
+                ->where('twinsSummary.total', 2)
+                ->where('twinsSummary.babies_count', 2)
+                ->where('metrics.lscs_count', 5)
                 ->where('metrics.normal_count', 2)
                 ->where('metrics.sterilisation_count', 2)
-                ->where('metrics.total_babies', 5)
-                ->where('metrics.male_babies', 3)
-                ->where('metrics.female_babies', 2)
-                ->has('rows', 6)
+                ->where('metrics.total_babies', 7)
+                ->where('metrics.male_babies', 4)
+                ->where('metrics.female_babies', 3)
+                ->has('rows', 8)
             );
 
         // Filter by category = mtp
@@ -149,13 +175,22 @@ class DeliveryReportTest extends TestCase
                 ->where('rows.0.is_mtp', true)
             );
 
-        // Filter by category = primi
+        // Filter by category = twins
+        $this->actingAs($doctor)
+            ->get(route('reports.delivery', ['category' => 'twins']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('rows', 2)
+                ->where('rows.0.is_twins', true)
+                ->where('rows.1.is_twins', true)
+            );
+
+        // Filter by category = primi (includes both Primi singleton and Primi Twins)
         $this->actingAs($doctor)
             ->get(route('reports.delivery', ['category' => 'primi']))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->has('rows', 1)
-                ->where('rows.0.patient_name', 'MRS. PRIMI PATIENT')
+                ->has('rows', 2)
             );
 
         // Filter by delivery_mode = normal (returns G2 + G4 only)
@@ -166,6 +201,7 @@ class DeliveryReportTest extends TestCase
                 ->where('metrics.total_cases', 2)
                 ->where('metrics.g2_count', 1)
                 ->where('metrics.g4_count', 1)
+                ->where('metrics.twins_count', 0)
                 ->has('rows', 2)
             );
     }
@@ -205,6 +241,7 @@ class DeliveryReportTest extends TestCase
         $csvResp->assertOk();
         $csv = $csvResp->streamedContent();
         $this->assertStringContainsString('Category (Primi/G2-G5/MTP)', $csv);
+        $this->assertStringContainsString('Is Twins', $csv);
         $this->assertStringContainsString('EXPORT PRIMI CASE', $csv);
         $this->assertStringContainsString('EXPORT MTP CASE', $csv);
         $this->assertStringContainsString('Primi', $csv);

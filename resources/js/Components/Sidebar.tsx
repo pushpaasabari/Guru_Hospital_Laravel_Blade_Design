@@ -355,7 +355,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapse }: Sidebar
                       prefetch
                       className={`fg-sidebar-sublink ${isLinkActive('/reports/delivery') ? 'active' : ''}`}
                       onClick={closeMobile}
-                      title="Delivery Report (Primi, G2-G5, MTP)"
+                      title="Delivery Report (Primi, G2-G5, MTP, Twins)"
                     >
                       <i className="bi bi-clipboard2-heart icon-report-delivery"></i>
                       <span>Delivery report</span>

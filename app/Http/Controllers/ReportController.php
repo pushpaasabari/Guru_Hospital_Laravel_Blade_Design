@@ -570,7 +570,7 @@ class ReportController extends Controller
                 : 'All Dates';
             $catKey = $report['filters']['category'] ?? 'all';
             $categoryLabel = $catKey === 'all'
-                ? 'All Categories (Primi • G2 • G3 • G4 • G5 • MTP)'
+                ? 'All Categories (Primi • G2 • G3 • G4 • G5 • MTP • Twins)'
                 : (DeliveryReportService::CATEGORY_LABELS[$catKey] ?? strtoupper((string) $catKey));
 
             return $this->streamPlaywrightReport(
@@ -578,6 +578,7 @@ class ReportController extends Controller
                 [
                     'rows' => $report['rows'],
                     'categoryBreakdown' => $report['categoryBreakdown'],
+                    'twinsSummary' => $report['twinsSummary'],
                     'metrics' => $report['metrics'],
                     'filters' => $report['filters'],
                     'periodLabel' => $periodLabel,
@@ -594,13 +595,13 @@ class ReportController extends Controller
     }
 
     /**
-     * CSV Exporter for Delivery Report (Primi, G2, G3, G4, G5 & MTP).
+     * CSV Exporter for Delivery Report (Primi, G2, G3, G4, G5, MTP & Twins).
      *
      * @param  array<int, array<string, mixed>>  $rows
      */
     protected function exportDeliveryCsv(array $rows): StreamedResponse
     {
-        $filename = 'delivery_report_primi_g2_g5_mtp_' . date('Y-m-d_His') . '.csv';
+        $filename = 'delivery_report_primi_g2_g5_mtp_twins_' . date('Y-m-d_His') . '.csv';
 
         return response()->streamDownload(function () use ($rows) {
             $handle = fopen('php://output', 'w');
@@ -611,6 +612,7 @@ class ReportController extends Controller
                 'Category (Primi/G2-G5/MTP)',
                 'Gravida Group',
                 'Is MTP',
+                'Is Twins',
                 'Delivery Mode',
                 'Sterilisation',
                 'Mother Name',
@@ -637,6 +639,7 @@ class ReportController extends Controller
                     $row['category_label'],
                     $row['gravida_label'] ?? '',
                     !empty($row['is_mtp']) ? 'Yes' : 'No',
+                    !empty($row['is_twins']) ? 'Yes' : 'No',
                     $row['delivery_mode_label'],
                     !empty($row['has_sterilisation']) ? 'Yes' : 'No',
                     $row['patient_name'],

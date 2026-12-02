@@ -16,6 +16,7 @@ class DeliveryReportService
     public const CATEGORY_G4 = 'g4';
     public const CATEGORY_G5 = 'g5';
     public const CATEGORY_MTP = 'mtp';
+    public const CATEGORY_TWINS = 'twins';
     public const CATEGORY_OTHER = 'other';
 
     public const CATEGORY_LABELS = [
@@ -25,6 +26,7 @@ class DeliveryReportService
         self::CATEGORY_G4 => 'G4',
         self::CATEGORY_G5 => 'G5',
         self::CATEGORY_MTP => 'MTP',
+        self::CATEGORY_TWINS => 'Twins',
         self::CATEGORY_OTHER => 'Other / Unspecified',
     ];
 
@@ -140,16 +142,20 @@ class DeliveryReportService
             : $baseClassified;
 
         $categorySummary = $this->buildCategoryBreakdown($modeFiltered);
+        $twinsSummary = $this->buildTwinsSummary($modeFiltered);
         $overallMetrics = $this->buildOverallMetrics($modeFiltered, $categorySummary);
 
-        $filteredRows = $categoryFilter === 'all'
-            ? $modeFiltered
-            : $modeFiltered->filter(fn (array $row) => $row['category'] === $categoryFilter)->values();
+        $filteredRows = match ($categoryFilter) {
+            'all' => $modeFiltered,
+            self::CATEGORY_TWINS => $modeFiltered->filter(fn (array $row) => !empty($row['is_twins']))->values(),
+            default => $modeFiltered->filter(fn (array $row) => $row['category'] === $categoryFilter)->values(),
+        };
 
         return [
             'rows' => $filteredRows->values()->all(),
             'allRows' => $modeFiltered->values()->all(),
             'categoryBreakdown' => $categorySummary,
+            'twinsSummary' => $twinsSummary,
             'metrics' => $overallMetrics,
             'doctors' => $this->getObstetricDoctors(),
             'filters' => [
@@ -167,13 +173,15 @@ class DeliveryReportService
     }
 
     /**
-     * Classify an obstetric admission into Primi, G2, G3, G4, G5, MTP, or Other/Unspecified.
+     * Classify an obstetric admission into Primi, G2, G3, G4, G5, MTP, or Other/Unspecified,
+     * along with twin gestation/delivery flag.
      *
-     * @return array{category: string, category_label: string, gravida_group: string|null, is_mtp: bool, delivery_mode: string, delivery_mode_label: string}
+     * @return array{category: string, category_label: string, gravida_group: string|null, is_mtp: bool, is_twins: bool, delivery_mode: string, delivery_mode_label: string}
      */
     public function classifyAdmission(Admission $admission): array
     {
         $isMtp = $this->detectMtp($admission);
+        $isTwins = $this->detectTwins($admission);
         $gravidaGroup = $this->detectGravidaGroup($admission);
         $deliveryMode = $this->detectDeliveryMode($admission, $isMtp);
 
@@ -194,9 +202,37 @@ class DeliveryReportService
             'category_label' => self::CATEGORY_LABELS[$category] ?? 'Other',
             'gravida_group' => $gravidaGroup,
             'is_mtp' => $isMtp,
+            'is_twins' => $isTwins,
             'delivery_mode' => $deliveryMode,
             'delivery_mode_label' => $modeLabels[$deliveryMode] ?? 'Other',
         ];
+    }
+
+    /**
+     * Detect whether the admission involves a twin gestation / delivery.
+     */
+    protected function detectTwins(Admission $admission): bool
+    {
+        if ($admission->newborns && $admission->newborns->count() >= 2) {
+            return true;
+        }
+
+        $haystack = implode("\n", array_filter([
+            $admission->diagnosis,
+            $admission->procedure_done,
+            $admission->procedure_name,
+            $admission->icd_code,
+            $admission->clinical_history,
+        ]));
+
+        if ($haystack === '') {
+            return false;
+        }
+
+        return (bool) preg_match(
+            '/\b(?:TWINS?|TWIN\s*[AB]|DCDA|MCDA|MCMA|TWIN\s+(?:GESTATION|PREGNANCY|DELIVERY)|O30\.0\d*|O84\.2)\b/i',
+            $haystack
+        );
     }
 
     /**
@@ -356,7 +392,15 @@ class DeliveryReportService
                     ->orWhere('procedure_name', 'like', '%M.T.P%')
                     ->orWhere('procedure_name', 'like', '%TERMINATION%')
                     ->orWhere('clinical_history', 'like', '%MTP%')
-                    ->orWhere('icd_code', 'like', '%O04%');
+                    ->orWhere('icd_code', 'like', '%O04%')
+                    ->orWhere('diagnosis', 'like', '%TWIN%')
+                    ->orWhere('diagnosis', 'like', '%DCDA%')
+                    ->orWhere('diagnosis', 'like', '%MCDA%')
+                    ->orWhere('procedure_done', 'like', '%TWIN%')
+                    ->orWhere('procedure_name', 'like', '%TWIN%')
+                    ->orWhere('clinical_history', 'like', '%TWIN%')
+                    ->orWhere('icd_code', 'like', '%O30.0%')
+                    ->orWhere('icd_code', 'like', '%O84.2%');
             });
     }
 
@@ -404,6 +448,7 @@ class DeliveryReportService
                 ? (self::CATEGORY_LABELS[$classification['gravida_group']] ?? null)
                 : null,
             'is_mtp' => $classification['is_mtp'],
+            'is_twins' => $classification['is_twins'],
             'delivery_mode' => $classification['delivery_mode'],
             'delivery_mode_label' => $classification['delivery_mode_label'],
             'has_sterilisation' => $hasSterilisation,
@@ -451,6 +496,7 @@ class DeliveryReportService
                 'mtp_mode_count' => $subset->where('delivery_mode', 'mtp')->count(),
                 'other_mode_count' => $subset->where('delivery_mode', 'other')->count(),
                 'sterilisation_count' => $subset->where('has_sterilisation', true)->count(),
+                'twins_count' => $subset->where('is_twins', true)->count(),
                 'babies_count' => (int) $subset->sum('babies_count'),
                 'male_babies' => (int) $subset->sum('male_babies'),
                 'female_babies' => (int) $subset->sum('female_babies'),
@@ -458,6 +504,34 @@ class DeliveryReportService
         }
 
         return $result;
+    }
+
+    /**
+     * Build dedicated summary metrics for Twin gestation / delivery cases across all categories.
+     *
+     * @return array<string, mixed>
+     */
+    protected function buildTwinsSummary(Collection $rows): array
+    {
+        $totalAll = $rows->count();
+        $twins = $rows->where('is_twins', true);
+        $count = $twins->count();
+
+        return [
+            'key' => self::CATEGORY_TWINS,
+            'label' => self::CATEGORY_LABELS[self::CATEGORY_TWINS],
+            'description' => 'Twin gestation / multiple birth cases',
+            'total' => $count,
+            'share_pct' => $totalAll > 0 ? round(($count / $totalAll) * 100, 1) : 0,
+            'lscs_count' => $twins->where('delivery_mode', 'lscs')->count(),
+            'normal_count' => $twins->where('delivery_mode', 'normal')->count(),
+            'mtp_mode_count' => $twins->where('delivery_mode', 'mtp')->count(),
+            'sterilisation_count' => $twins->where('has_sterilisation', true)->count(),
+            'twins_count' => $count,
+            'babies_count' => (int) $twins->sum('babies_count'),
+            'male_babies' => (int) $twins->sum('male_babies'),
+            'female_babies' => (int) $twins->sum('female_babies'),
+        ];
     }
 
     /**
@@ -479,6 +553,7 @@ class DeliveryReportService
             'g4_count' => $byKey[self::CATEGORY_G4] ?? 0,
             'g5_count' => $byKey[self::CATEGORY_G5] ?? 0,
             'mtp_count' => $byKey[self::CATEGORY_MTP] ?? 0,
+            'twins_count' => $rows->where('is_twins', true)->count(),
             'other_count' => $byKey[self::CATEGORY_OTHER] ?? 0,
             'lscs_count' => $rows->where('delivery_mode', 'lscs')->count(),
             'normal_count' => $rows->where('delivery_mode', 'normal')->count(),

@@ -11,6 +11,7 @@ export type DeliveryCategoryKey =
   | 'g4'
   | 'g5'
   | 'mtp'
+  | 'twins'
   | 'other';
 
 interface NewbornSummary {
@@ -42,6 +43,7 @@ interface DeliveryRow {
   category_label: string;
   gravida_label?: string | null;
   is_mtp: boolean;
+  is_twins: boolean;
   delivery_mode: string;
   delivery_mode_label: string;
   has_sterilisation: boolean;
@@ -62,6 +64,7 @@ interface CategoryBreakdownRow {
   mtp_mode_count: number;
   other_mode_count: number;
   sterilisation_count: number;
+  twins_count: number;
   babies_count: number;
   male_babies: number;
   female_babies: number;
@@ -70,6 +73,7 @@ interface CategoryBreakdownRow {
 interface Props {
   rows: DeliveryRow[];
   categoryBreakdown: CategoryBreakdownRow[];
+  twinsSummary: CategoryBreakdownRow;
   metrics: {
     total_cases: number;
     primi_count: number;
@@ -78,6 +82,7 @@ interface Props {
     g4_count: number;
     g5_count: number;
     mtp_count: number;
+    twins_count: number;
     other_count: number;
     lscs_count: number;
     normal_count: number;
@@ -146,6 +151,13 @@ const CATEGORY_STYLE: Record<
     accent: '#dc2626',
     sub: 'Med. Termination',
   },
+  twins: {
+    bg: '#f3e8ff',
+    border: '#d8b4fe',
+    color: '#6b21a8',
+    accent: '#9333ea',
+    sub: 'Twin Gestation / Birth',
+  },
   other: {
     bg: '#f1f5f9',
     border: '#cbd5e1',
@@ -175,6 +187,7 @@ function CategoryBadge({ category, label }: { category: Exclude<DeliveryCategory
 export default function DeliveryReport({
   rows,
   categoryBreakdown,
+  twinsSummary,
   metrics,
   doctors,
   filters,
@@ -285,11 +298,12 @@ export default function DeliveryReport({
     { key: 'g4', label: 'G4', count: metrics.g4_count },
     { key: 'g5', label: 'G5', count: metrics.g5_count },
     { key: 'mtp', label: 'MTP', count: metrics.mtp_count },
+    { key: 'twins', label: 'Twins', count: metrics.twins_count },
   ];
 
   return (
     <AppLayout>
-      <Head title="Delivery Report (Primi, G2–G5 & MTP) — Guru Hospital" />
+      <Head title="Delivery Report (Primi, G2–G5, MTP & Twins) — Guru Hospital" />
 
       {/* Header */}
       <div className="d-flex flex-column flex-xl-row justify-content-between align-items-xl-center gap-3 mb-4 no-print">
@@ -299,11 +313,11 @@ export default function DeliveryReport({
               <i className="bi bi-clipboard2-heart fs-5"></i>
             </span>
             <h1 className="h3 fw-bold mb-0 text-dark" style={{ letterSpacing: '-0.02em' }}>
-              Delivery Report (Primi, G2–G5 &amp; MTP)
+              Delivery Report (Primi, G2–G5, MTP &amp; Twins)
             </h1>
           </div>
           <p className="text-muted mb-0" style={{ fontSize: '13.5px' }}>
-            Obstetric delivery &amp; termination census grouped by Primi, G2, G3, G4, G5, and MTP
+            Obstetric delivery &amp; termination census grouped by Primi, G2, G3, G4, G5, MTP, and Twins
           </p>
         </div>
 
@@ -376,40 +390,39 @@ export default function DeliveryReport({
         </div>
       )}
 
-      {/* 6 Classification Cards (Click to toggle filter) */}
-      <div className="row g-2 g-md-3 mb-3">
+      {/* 7 Classification Cards (Click to toggle filter) */}
+      <div className="fg-delivery-cards-grid mb-3">
         {primaryCards.map((card) => {
           const st = CATEGORY_STYLE[card.key];
           const isSelected = category === card.key;
           return (
-            <div key={card.key} className="col-6 col-sm-4 col-lg-2">
-              <button
-                type="button"
-                onClick={() => applyCategory(isSelected ? 'all' : card.key)}
-                className="card h-100 w-100 text-start border-0 shadow-sm p-3"
-                style={{
-                  borderRadius: '16px',
-                  background: '#ffffff',
-                  outline: isSelected ? `2px solid ${st.accent}` : '1px solid #e2e8f0',
-                }}
-              >
-                <div className="d-flex justify-content-between align-items-center">
-                  <span
-                    className="badge border text-uppercase"
-                    style={{ background: st.bg, borderColor: st.border, color: st.color }}
-                  >
-                    {card.label}
-                  </span>
-                  {isSelected && <i className="bi bi-check-circle-fill" style={{ color: st.accent }}></i>}
-                </div>
-                <div className="h3 fw-bold mt-2 mb-0" style={{ color: st.color }}>
-                  {card.count}
-                </div>
-                <div className="text-muted small mt-1" style={{ fontSize: '11px' }}>
-                  {st.sub}
-                </div>
-              </button>
-            </div>
+            <button
+              key={card.key}
+              type="button"
+              onClick={() => applyCategory(isSelected ? 'all' : card.key)}
+              className="card h-100 w-100 text-start border-0 shadow-sm p-3"
+              style={{
+                borderRadius: '16px',
+                background: '#ffffff',
+                outline: isSelected ? `2px solid ${st.accent}` : '1px solid #e2e8f0',
+              }}
+            >
+              <div className="d-flex justify-content-between align-items-center">
+                <span
+                  className="badge border text-uppercase"
+                  style={{ background: st.bg, borderColor: st.border, color: st.color }}
+                >
+                  {card.label}
+                </span>
+                {isSelected && <i className="bi bi-check-circle-fill" style={{ color: st.accent }}></i>}
+              </div>
+              <div className="h3 fw-bold mt-2 mb-0" style={{ color: st.color }}>
+                {card.count}
+              </div>
+              <div className="text-muted small mt-1" style={{ fontSize: '11px' }}>
+                {st.sub}
+              </div>
+            </button>
           );
         })}
       </div>
@@ -430,6 +443,10 @@ export default function DeliveryReport({
             <strong className="text-success">{metrics.normal_count}</strong>
           </div>
           <div>
+            <span className="text-muted">Twins:</span>{' '}
+            <strong style={{ color: '#6b21a8' }}>{metrics.twins_count}</strong>
+          </div>
+          <div>
             <span className="text-muted">Sterilisation:</span>{' '}
             <strong className="text-primary">{metrics.sterilisation_count}</strong>
           </div>
@@ -447,7 +464,7 @@ export default function DeliveryReport({
         <div className="card-header bg-white py-3 px-4 border-bottom d-flex justify-content-between align-items-center">
           <div>
             <h5 className="card-title mb-0 fw-bold text-dark" style={{ fontSize: '15px' }}>
-              Obstetric Classification Breakdown (Primi, G2, G3, G4, G5, MTP)
+              Obstetric Classification Breakdown (Primi, G2, G3, G4, G5, MTP, Twins)
             </h5>
             <div className="text-muted small">Click any category row to filter the case register below</div>
           </div>
@@ -462,6 +479,7 @@ export default function DeliveryReport({
                 <th className="text-end">LSCS</th>
                 <th className="text-end">Normal / FTND</th>
                 <th className="text-end">MTP / Evac.</th>
+                <th className="text-end">Twins</th>
                 <th className="text-end">Sterilisation</th>
                 <th className="text-end pe-4">Babies (M / F)</th>
               </tr>
@@ -493,6 +511,9 @@ export default function DeliveryReport({
                   <td className="text-end text-danger fw-semibold" data-label="MTP / Evac.">
                     {item.mtp_mode_count}
                   </td>
+                  <td className="text-end fw-semibold" style={{ color: '#6b21a8' }} data-label="Twins">
+                    {item.twins_count}
+                  </td>
                   <td className="text-end text-primary" data-label="Sterilisation">
                     {item.sterilisation_count}
                   </td>
@@ -510,9 +531,29 @@ export default function DeliveryReport({
                 <td className="text-end">{metrics.lscs_count}</td>
                 <td className="text-end text-success">{metrics.normal_count}</td>
                 <td className="text-end text-danger">{metrics.mtp_count}</td>
+                <td className="text-end" style={{ color: '#6b21a8' }}>{metrics.twins_count}</td>
                 <td className="text-end text-primary">{metrics.sterilisation_count}</td>
                 <td className="text-end pe-4">
                   {metrics.total_babies} ({metrics.male_babies}M / {metrics.female_babies}F)
+                </td>
+              </tr>
+              <tr
+                onClick={() => applyCategory(category === 'twins' ? 'all' : 'twins')}
+                style={{ cursor: 'pointer', background: category === 'twins' ? '#f3e8ff' : '#faf5ff' }}
+              >
+                <td className="ps-4">
+                  <CategoryBadge category="twins" label="Twins Subset" />
+                  <span className="text-muted fw-normal small ms-2">{twinsSummary.description}</span>
+                </td>
+                <td className="text-end">{twinsSummary.total}</td>
+                <td className="text-end text-muted fw-normal">{twinsSummary.share_pct.toFixed(1)}%</td>
+                <td className="text-end">{twinsSummary.lscs_count}</td>
+                <td className="text-end text-success">{twinsSummary.normal_count}</td>
+                <td className="text-end text-danger">{twinsSummary.mtp_mode_count}</td>
+                <td className="text-end" style={{ color: '#6b21a8' }}>{twinsSummary.twins_count}</td>
+                <td className="text-end text-primary">{twinsSummary.sterilisation_count}</td>
+                <td className="text-end pe-4">
+                  {twinsSummary.babies_count} ({twinsSummary.male_babies}M / {twinsSummary.female_babies}F)
                 </td>
               </tr>
             </tfoot>
@@ -702,6 +743,7 @@ export default function DeliveryReport({
                 <div className="d-flex justify-content-between align-items-start gap-2 mb-2">
                   <div className="d-flex flex-wrap gap-1 align-items-center">
                     <CategoryBadge category={row.category} label={row.category_label} />
+                    {row.is_twins && <CategoryBadge category="twins" label="Twins" />}
                     {row.is_mtp && row.gravida_label && (
                       <span className="badge bg-light text-dark border" style={{ fontSize: '10px' }}>
                         {row.gravida_label}
@@ -783,7 +825,10 @@ export default function DeliveryReport({
                 rows.map((row) => (
                   <tr key={row.id}>
                     <td className="ps-4">
-                      <CategoryBadge category={row.category} label={row.category_label} />
+                      <div className="d-flex flex-wrap gap-1">
+                        <CategoryBadge category={row.category} label={row.category_label} />
+                        {row.is_twins && <CategoryBadge category="twins" label="Twins" />}
+                      </div>
                       {row.is_mtp && row.gravida_label && (
                         <div className="small text-muted mt-1">Gravida: {row.gravida_label}</div>
                       )}
