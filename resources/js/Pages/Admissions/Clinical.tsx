@@ -3,7 +3,7 @@ import { Head, Link, useForm } from '@inertiajs/react';
 import AppLayout from '@/Layouts/AppLayout';
 import AdmissionStageNav from '@/Components/AdmissionStageNav';
 import ActionDropdown from '@/Components/ActionDropdown';
-import { handleNormalizedInputChange, toUpperCaseValue } from '@/utils/inputNormalizers';
+import { handleClinicalDelimitedInputChange } from '@/utils/inputNormalizers';
 import {
   CLINICAL_EXAM_PRESET_GROUPS,
   ExamBundleType,
@@ -145,15 +145,19 @@ export default function AdmissionsClinical({ admission }: Props) {
                 rows={5}
                 value={data.clinical_history}
                 onChange={(e) =>
-                  handleNormalizedInputChange(e, toUpperCaseValue, (val) => setData('clinical_history', val))
+                  handleClinicalDelimitedInputChange(
+                    e,
+                    (val) => setData('clinical_history', val),
+                    data.clinical_history
+                  )
                 }
-                placeholder="e.g. G3P1L1A1 / TWINS / EDD 22-9-2026 / ADMITTED FOR SAFE CONFINEMENT. C/O ABDOMINAL PAIN FOR 2 HOURS."
+                placeholder="e.g. G3P1L1A1 | TWINS | EDD 22-9-2026 | ADMITTED FOR SAFE CONFINEMENT | C/O ABDOMINAL PAIN FOR 2 HOURS."
               />
               {errors.clinical_history && (
                 <div className="invalid-feedback">{errors.clinical_history}</div>
               )}
               <div className="form-text text-muted">
-                Document chief complaints, gestational age/parity for obstetric cases, duration, and symptom narrative.
+                Document chief complaints, gestational age/parity for obstetric cases, duration, and symptom narrative. Press Space twice to insert &quot; | &quot;.
               </div>
             </div>
           </div>
@@ -346,7 +350,11 @@ export default function AdmissionsClinical({ admission }: Props) {
                 rows={5}
                 value={data.examination}
                 onChange={(e) =>
-                  handleNormalizedInputChange(e, toUpperCaseValue, (val) => setData('examination', val))
+                  handleClinicalDelimitedInputChange(
+                    e,
+                    (val) => setData('examination', val),
+                    data.examination
+                  )
                 }
                 placeholder={
                   isObgContext
@@ -358,7 +366,7 @@ export default function AdmissionsClinical({ admission }: Props) {
                 <div className="invalid-feedback">{errors.examination}</div>
               )}
               <div className="form-text text-muted">
-                Record general physical condition, vital signs overview, cardiovascular/respiratory, and local examination.
+                Record general physical condition, vital signs overview, cardiovascular/respiratory, and local examination. Press Space twice to insert &quot; | &quot;.
               </div>
             </div>
           </div>

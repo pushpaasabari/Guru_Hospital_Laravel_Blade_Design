@@ -2,7 +2,13 @@ import React, { useState } from 'react';
 import { Head, Link, useForm } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import StaffSelect, { ClinicalStaffMember } from '../../Components/StaffSelect';
-import { defaultMrdFromIp, digitsOnlyValue, handleNormalizedInputChange, toUpperCaseValue } from '../../utils/inputNormalizers';
+import {
+  defaultMrdFromIp,
+  digitsOnlyValue,
+  handleClinicalDelimitedInputChange,
+  handleNormalizedInputChange,
+  toUpperCaseValue,
+} from '../../utils/inputNormalizers';
 import AdmissionStageNav from '../../Components/AdmissionStageNav';
 import PatientNameInput from '../../Components/PatientNameInput';
 import PaymentInsuranceFields from '../../Components/PaymentInsuranceFields';
@@ -480,12 +486,19 @@ export default function AdmissionsCreate({ clinicalStaff = [] }: Props) {
                   rows={2}
                   value={data.diagnosis}
                   onChange={(e) =>
-                    handleNormalizedInputChange(e, toUpperCaseValue, (val) => setData('diagnosis', val))
+                    handleClinicalDelimitedInputChange(
+                      e,
+                      (val) => setData('diagnosis', val),
+                      data.diagnosis
+                    )
                   }
-                  placeholder="e.g. G3P1L1A1 / TWINS / PRETERM / PROM"
+                  placeholder="e.g. G3P1L1A1 | TWINS | PRETERM | PROM"
                   required
                 />
                 {errors.diagnosis && <div className="invalid-feedback">{errors.diagnosis}</div>}
+                <div className="form-text text-muted small">
+                  Tip: Press Space twice to automatically insert &quot; | &quot; (always UPPERCASE).
+                </div>
               </div>
             </div>
           </div>

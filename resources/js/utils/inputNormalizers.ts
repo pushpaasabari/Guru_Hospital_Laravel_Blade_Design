@@ -15,6 +15,73 @@ export function digitsOnlyValue(value: string): string {
 }
 
 /**
+ * Restore cursor selection after a controlled input transformation.
+ */
+function restoreSelectionRange(
+  input: HTMLInputElement | HTMLTextAreaElement,
+  nextStart: number,
+  nextEnd: number
+): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+
+  window.requestAnimationFrame(() => {
+    if (document.activeElement === input) {
+      try {
+        input.setSelectionRange(nextStart, nextEnd);
+      } catch {
+        // Ignore selection errors on unsupported input types
+      }
+    }
+  });
+}
+
+/**
+ * Convert text to uppercase and optionally replace consecutive horizontal spaces after non-pipe text with `" | "`.
+ */
+export function toUpperWithDoubleSpacePipe(value: string, expandDoubleSpace = true): string {
+  const upper = value.toUpperCase();
+  if (!expandDoubleSpace) {
+    return upper;
+  }
+
+  return upper
+    .replace(/([^\s|]) {2,}/g, '$1 | ')
+    .replace(/\| {2,}/g, '| ');
+}
+
+/**
+ * Detect OS/iOS double-space period substitution (single trailing space replaced in-place by `". "`).
+ */
+function normalizeSmartPeriodShortcutAtCaret(
+  raw: string,
+  previousValue: string | undefined,
+  caret: number | null
+): string {
+  if (
+    previousValue === undefined ||
+    caret === null ||
+    caret < 3 ||
+    raw.length !== previousValue.length + 1
+  ) {
+    return raw;
+  }
+
+  const prefixLen = caret - 2;
+  if (
+    raw.slice(0, prefixLen).toUpperCase() === previousValue.slice(0, prefixLen).toUpperCase() &&
+    previousValue.charAt(prefixLen) === ' ' &&
+    raw.slice(prefixLen, caret) === '. ' &&
+    !/[\s|]/.test(raw.charAt(prefixLen - 1))
+  ) {
+    return `${raw.slice(0, prefixLen)}  ${raw.slice(caret)}`;
+  }
+
+  return raw;
+}
+
+/**
  * Normalize a controlled React input value while preserving cursor position when characters are transformed or stripped.
  */
 export function handleNormalizedInputChange(
@@ -30,19 +97,46 @@ export function handleNormalizedInputChange(
 
   apply(next);
 
-  if (start !== null && end !== null && typeof window !== 'undefined') {
+  if (start !== null && end !== null) {
     const diff = raw.length - next.length;
     const nextStart = Math.max(0, start - diff);
     const nextEnd = Math.max(0, end - diff);
-    window.requestAnimationFrame(() => {
-      if (document.activeElement === input) {
-        try {
-          input.setSelectionRange(nextStart, nextEnd);
-        } catch {
-          // Ignore selection errors on unsupported input types
-        }
-      }
-    });
+    restoreSelectionRange(input, nextStart, nextEnd);
+  }
+}
+
+/**
+ * Normalize clinical uppercase fields where entering a double space automatically inserts `" | "`.
+ * Skips delimiter expansion during deletions so users can freely edit or backspace `" | "`.
+ */
+export function handleClinicalDelimitedInputChange(
+  e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
+  apply: (nextValue: string) => void,
+  previousValue?: string
+): void {
+  const input = e.target;
+  const start = input.selectionStart;
+  const end = input.selectionEnd;
+  const raw = input.value;
+
+  const nativeEvent = e.nativeEvent as { inputType?: string } | undefined;
+  const inputType = typeof nativeEvent?.inputType === 'string' ? nativeEvent.inputType : '';
+  const isDeletion = inputType.startsWith('delete');
+
+  const prepared = isDeletion
+    ? raw
+    : normalizeSmartPeriodShortcutAtCaret(raw, previousValue, start);
+
+  const next = toUpperWithDoubleSpacePipe(prepared, !isDeletion);
+  apply(next);
+
+  if (start !== null && end !== null) {
+    const nextStart = toUpperWithDoubleSpacePipe(prepared.slice(0, start), !isDeletion).length;
+    const nextEnd =
+      end === start
+        ? nextStart
+        : toUpperWithDoubleSpacePipe(prepared.slice(0, end), !isDeletion).length;
+    restoreSelectionRange(input, nextStart, nextEnd);
   }
 }
 
