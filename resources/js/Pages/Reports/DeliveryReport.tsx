@@ -232,6 +232,8 @@ export default function DeliveryReport({
   const [format, setFormat] = useState<string>(filters.format || '');
   const [babySex, setBabySex] = useState<string>(filters.baby_sex || '');
   const [search, setSearch] = useState<string>(filters.search || '');
+  const [showMobileFilters, setShowMobileFilters] = useState<boolean>(false);
+  const [showEmptyMobileMonths, setShowEmptyMobileMonths] = useState<boolean>(false);
   const [downloading, setDownloading] = useState<'pdf' | 'image' | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
 
@@ -351,18 +353,49 @@ export default function DeliveryReport({
   };
 
   const primaryCards: Array<{
-    key: Exclude<DeliveryCategoryKey, 'all' | 'other'>;
+    key: Exclude<DeliveryCategoryKey, 'other'>;
     label: string;
     count: number;
+    sub: string;
+    bg: string;
+    border: string;
+    color: string;
+    accent: string;
   }> = [
-    { key: 'primi', label: 'Primi', count: metrics.primi_count },
-    { key: 'g2', label: 'G2', count: metrics.g2_count },
-    { key: 'g3', label: 'G3', count: metrics.g3_count },
-    { key: 'g4', label: 'G4', count: metrics.g4_count },
-    { key: 'g5', label: 'G5', count: metrics.g5_count },
-    { key: 'mtp', label: 'MTP', count: metrics.mtp_count },
-    { key: 'twins', label: 'Twins', count: metrics.twins_count },
+    {
+      key: 'all',
+      label: 'All',
+      count: metrics.total_cases,
+      sub: 'Total Cases',
+      bg: '#f1f5f9',
+      border: '#cbd5e1',
+      color: '#0f172a',
+      accent: '#2563eb',
+    },
+    { key: 'primi', label: 'Primi', count: metrics.primi_count, ...CATEGORY_STYLE.primi },
+    { key: 'g2', label: 'G2', count: metrics.g2_count, ...CATEGORY_STYLE.g2 },
+    { key: 'g3', label: 'G3', count: metrics.g3_count, ...CATEGORY_STYLE.g3 },
+    { key: 'g4', label: 'G4', count: metrics.g4_count, ...CATEGORY_STYLE.g4 },
+    { key: 'g5', label: 'G5', count: metrics.g5_count, ...CATEGORY_STYLE.g5 },
+    { key: 'mtp', label: 'MTP', count: metrics.mtp_count, ...CATEGORY_STYLE.mtp },
+    { key: 'twins', label: 'Twins', count: metrics.twins_count, ...CATEGORY_STYLE.twins },
   ];
+
+  const activeAdvancedFilterCount = [
+    deliveryMode,
+    dateBasis !== 'admission' ? dateBasis : '',
+    dateFrom,
+    dateTo,
+    doctor,
+    format,
+    babySex,
+  ].filter(Boolean).length;
+
+  const mobileMonthsToShow = showEmptyMobileMonths
+    ? monthlyBreakdown
+    : monthlyBreakdown.filter((m) => m.total_cases > 0 || monthFilter === m.month_key);
+  const hiddenZeroMonthsCount = Math.max(0, monthlyBreakdown.length - mobileMonthsToShow.length);
+  const activeMonthRow = monthlyBreakdown.find((m) => m.month_key === monthFilter);
 
   return (
     <AppLayout>
@@ -453,45 +486,75 @@ export default function DeliveryReport({
         </div>
       )}
 
-      {/* 7 Classification Cards (Click to toggle filter) */}
+      {/* 8 Classification Cards (4x2 on phone/tablet, 8-up on xl) */}
       <div className="fg-delivery-cards-grid mb-3">
         {primaryCards.map((card) => {
-          const st = CATEGORY_STYLE[card.key];
           const isSelected = category === card.key;
           return (
             <button
               key={card.key}
               type="button"
-              onClick={() => applyCategory(isSelected ? 'all' : card.key)}
-              className="card h-100 w-100 text-start border-0 shadow-sm p-3"
+              onClick={() => applyCategory(card.key === 'all' ? 'all' : isSelected ? 'all' : card.key)}
+              className="card h-100 w-100 text-start border-0 shadow-sm fg-deliv-mini-card"
               style={{
-                borderRadius: '16px',
                 background: '#ffffff',
-                outline: isSelected ? `2px solid ${st.accent}` : '1px solid #e2e8f0',
+                outline: isSelected ? `2px solid ${card.accent}` : '1px solid #e2e8f0',
               }}
             >
-              <div className="d-flex justify-content-between align-items-center">
+              <div className="d-flex justify-content-between align-items-center gap-1">
                 <span
                   className="badge border text-uppercase"
-                  style={{ background: st.bg, borderColor: st.border, color: st.color }}
+                  style={{
+                    background: card.bg,
+                    borderColor: card.border,
+                    color: card.color,
+                    fontSize: '10px',
+                    padding: '2px 6px',
+                  }}
                 >
                   {card.label}
                 </span>
-                {isSelected && <i className="bi bi-check-circle-fill" style={{ color: st.accent }}></i>}
+                {isSelected && (
+                  <i
+                    className="bi bi-check-circle-fill d-none d-sm-inline"
+                    style={{ color: card.accent, fontSize: '12px' }}
+                  ></i>
+                )}
               </div>
-              <div className="h3 fw-bold mt-2 mb-0" style={{ color: st.color }}>
+              <div className="fs-4 fw-bold mt-1 mt-md-2 mb-0" style={{ color: card.color }}>
                 {card.count}
               </div>
-              <div className="text-muted small mt-1" style={{ fontSize: '11px' }}>
-                {st.sub}
+              <div className="text-muted small mt-1 d-none d-sm-block text-truncate" style={{ fontSize: '11px' }}>
+                {card.sub}
               </div>
             </button>
           );
         })}
       </div>
 
-      {/* Overall Summary Strip */}
-      <div className="card border-0 shadow-sm mb-4" style={{ borderRadius: '14px' }}>
+      {/* Overall Summary Strip (Scrollable Chips on Phone, Bar on md+) */}
+      <div className="fg-deliv-stat-chips d-md-none mb-3">
+        <div className="fg-deliv-stat-chip">
+          <span className="text-muted">LSCS:</span> <strong className="text-dark">{metrics.lscs_count}</strong>
+        </div>
+        <div className="fg-deliv-stat-chip">
+          <span className="text-muted">Normal:</span> <strong className="text-success">{metrics.normal_count}</strong>
+        </div>
+        <div className="fg-deliv-stat-chip">
+          <span className="text-muted">Twins:</span> <strong style={{ color: '#6b21a8' }}>{metrics.twins_count}</strong>
+        </div>
+        <div className="fg-deliv-stat-chip">
+          <span className="text-muted">Steril.:</span> <strong className="text-primary">{metrics.sterilisation_count}</strong>
+        </div>
+        <div className="fg-deliv-stat-chip">
+          <span className="text-muted">Babies:</span>{' '}
+          <strong className="text-dark">
+            {metrics.total_babies} ({metrics.male_babies}M/{metrics.female_babies}F)
+          </strong>
+        </div>
+      </div>
+
+      <div className="card border-0 shadow-sm mb-4 d-none d-md-block" style={{ borderRadius: '14px' }}>
         <div className="card-body py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-3 small">
           <div>
             <span className="text-muted">Total Obstetric / MTP Cases:</span>{' '}
@@ -522,18 +585,94 @@ export default function DeliveryReport({
         </div>
       </div>
 
-      {/* Category-Wise Breakdown Table */}
-      <div className="card border-0 shadow-sm mb-4" style={{ borderRadius: '16px', overflow: 'hidden' }}>
-        <div className="card-header bg-white py-3 px-4 border-bottom d-flex justify-content-between align-items-center">
+      {/* Category-Wise Breakdown Table / Mobile Micro-Grid Cards */}
+      <div className="card border-0 shadow-sm mb-3 mb-md-4" style={{ borderRadius: '16px', overflow: 'hidden' }}>
+        <div className="card-header bg-white py-3 px-3 px-md-4 border-bottom d-flex justify-content-between align-items-center">
           <div>
             <h5 className="card-title mb-0 fw-bold text-dark" style={{ fontSize: '15px' }}>
-              Obstetric Classification Breakdown (Primi, G2, G3, G4, G5, MTP, Twins)
+              Obstetric Classification Breakdown
             </h5>
-            <div className="text-muted small">Click any category row to filter the case register below</div>
+            <div className="text-muted small">
+              Tap any category (Primi, G2–G5, MTP, Twins) to filter below
+            </div>
           </div>
         </div>
-        <div className="table-responsive">
-          <table className="table table-hover align-middle mb-0 fg-mobile-stack-table" style={{ fontSize: '13px' }}>
+
+        {/* Mobile Category Cards (Fixes broken tfoot & avoids 9-row stacked cards) */}
+        <div className="d-md-none p-2 bg-light-subtle d-flex flex-column gap-2">
+          {categoryBreakdown.map((item) => {
+            const isSelected = category === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => applyCategory(isSelected ? 'all' : item.key)}
+                className="fg-cal-event-card text-start w-100"
+                style={{
+                  outline: isSelected ? `2px solid ${CATEGORY_STYLE[item.key]?.accent || '#2563eb'}` : 'none',
+                }}
+              >
+                <div className="d-flex justify-content-between align-items-center mb-2">
+                  <div className="d-flex align-items-center gap-2">
+                    <CategoryBadge category={item.key} label={item.label} />
+                    <span className="small text-muted">{item.share_pct.toFixed(1)}%</span>
+                  </div>
+                  <div className="fw-bold text-dark small">
+                    {item.total} Case{item.total === 1 ? '' : 's'}
+                  </div>
+                </div>
+                <div className="fg-deliv-micro-grid">
+                  <div className="fg-deliv-micro-cell">
+                    <div className="fg-deliv-micro-lbl">LSCS</div>
+                    <div className="fg-deliv-micro-val">{item.lscs_count}</div>
+                  </div>
+                  <div className="fg-deliv-micro-cell">
+                    <div className="fg-deliv-micro-lbl">Normal</div>
+                    <div className="fg-deliv-micro-val text-success">{item.normal_count}</div>
+                  </div>
+                  <div className="fg-deliv-micro-cell">
+                    <div className="fg-deliv-micro-lbl">Twins</div>
+                    <div className="fg-deliv-micro-val" style={{ color: '#6b21a8' }}>
+                      {item.twins_count}
+                    </div>
+                  </div>
+                  <div className="fg-deliv-micro-cell">
+                    <div className="fg-deliv-micro-lbl">Babies</div>
+                    <div className="fg-deliv-micro-val">
+                      {item.babies_count}
+                    </div>
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+
+          <button
+            type="button"
+            onClick={() => applyCategory(category === 'twins' ? 'all' : 'twins')}
+            className="fg-cal-event-card text-start w-100"
+            style={{
+              background: '#faf5ff',
+              borderColor: '#d8b4fe',
+              outline: category === 'twins' ? '2px solid #9333ea' : 'none',
+            }}
+          >
+            <div className="d-flex justify-content-between align-items-center">
+              <div className="d-flex align-items-center gap-2">
+                <CategoryBadge category="twins" label="Twins Subset" />
+                <span className="small text-muted">{twinsSummary.share_pct.toFixed(1)}%</span>
+              </div>
+              <span className="fw-bold small" style={{ color: '#6b21a8' }}>
+                {twinsSummary.total} Case{twinsSummary.total === 1 ? '' : 's'} &bull;{' '}
+                {twinsSummary.babies_count} Babies
+              </span>
+            </div>
+          </button>
+        </div>
+
+        {/* Desktop Table */}
+        <div className="table-responsive d-none d-md-block">
+          <table className="table table-hover align-middle mb-0" style={{ fontSize: '13px' }}>
             <thead className="table-light text-muted small text-uppercase">
               <tr>
                 <th className="ps-4">Category</th>
@@ -624,9 +763,9 @@ export default function DeliveryReport({
         </div>
       </div>
 
-      {/* Month-Wise Obstetric Breakdown Table */}
-      <div className="card border-0 shadow-sm mb-4" style={{ borderRadius: '16px', overflow: 'hidden' }}>
-        <div className="card-header bg-white py-3 px-4 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+      {/* Month-Wise Obstetric Breakdown Table / Compact Mobile Cards */}
+      <div className="card border-0 shadow-sm mb-3 mb-md-4" style={{ borderRadius: '16px', overflow: 'hidden' }}>
+        <div className="card-header bg-white py-3 px-3 px-md-4 border-bottom d-flex flex-column flex-md-row justify-content-between align-items-stretch align-items-md-center gap-2">
           <div>
             <h5 className="card-title mb-0 fw-bold text-dark d-flex align-items-center gap-2" style={{ fontSize: '15px' }}>
               <i className="bi bi-calendar3-range text-primary"></i>
@@ -635,14 +774,14 @@ export default function DeliveryReport({
               </span>
             </h5>
             <div className="text-muted small">
-              Click any month row to inspect Primi, G2, G3, G4, G5, MTP &amp; Twins cases for that month
+              Tap any month to filter Primi, G2–G5, MTP &amp; Twins cases
             </div>
           </div>
 
           <div className="d-flex flex-wrap align-items-center gap-2 no-print">
             <select
-              className="form-select form-select-sm fw-semibold"
-              style={{ width: '130px' }}
+              className="form-select form-select-sm fw-semibold flex-grow-1 flex-md-grow-0"
+              style={{ minWidth: '120px' }}
               value={yearFilter}
               onChange={(e) => applyYear(e.target.value)}
               aria-label="Filter by Year"
@@ -661,7 +800,7 @@ export default function DeliveryReport({
                 onClick={() => applyMonth('all')}
                 className="btn btn-sm btn-primary"
               >
-                Show All Months
+                All Months
               </button>
             )}
 
@@ -677,8 +816,114 @@ export default function DeliveryReport({
           </div>
         </div>
 
-        <div className="table-responsive">
-          <table className="table table-hover align-middle mb-0 fg-mobile-stack-table" style={{ fontSize: '12.5px' }}>
+        {/* Mobile Month-Wise Compact Micro-Grid Cards */}
+        <div className="d-md-none p-2 bg-light-subtle d-flex flex-column gap-2">
+          {mobileMonthsToShow.length === 0 ? (
+            <div className="text-center py-4 text-muted small">
+              No monthly obstetric data available for the selected filters.
+            </div>
+          ) : (
+            mobileMonthsToShow.map((mb) => {
+              const isActiveMonth = monthFilter === mb.month_key;
+              return (
+                <button
+                  key={mb.month_key}
+                  type="button"
+                  onClick={() => applyMonth(isActiveMonth ? 'all' : mb.month_key)}
+                  className="fg-cal-event-card text-start w-100"
+                  style={{
+                    outline: isActiveMonth ? '2px solid #2563eb' : 'none',
+                    background: isActiveMonth ? '#eff6ff' : '#ffffff',
+                  }}
+                >
+                  <div className="d-flex justify-content-between align-items-center gap-2 mb-2">
+                    <div className="d-flex align-items-center gap-2">
+                      <span className="fw-bold text-dark">{mb.month_label}</span>
+                      {isActiveMonth && (
+                        <span className="badge bg-primary" style={{ fontSize: '10px' }}>
+                          Active
+                        </span>
+                      )}
+                    </div>
+                    <div className="small fw-bold text-dark">
+                      {mb.total_cases} Case{mb.total_cases === 1 ? '' : 's'}
+                      <span className="text-muted fw-normal ms-1">
+                        • {mb.babies_count} Baby ({mb.male_babies}M/{mb.female_babies}F)
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="fg-deliv-micro-grid">
+                    <div className="fg-deliv-micro-cell">
+                      <div className="fg-deliv-micro-lbl">Primi</div>
+                      <div className="fg-deliv-micro-val" style={{ color: mb.primi_count ? '#9d174d' : '#94a3b8' }}>
+                        {mb.primi_count}
+                      </div>
+                    </div>
+                    <div className="fg-deliv-micro-cell">
+                      <div className="fg-deliv-micro-lbl">G2</div>
+                      <div className="fg-deliv-micro-val" style={{ color: mb.g2_count ? '#0369a1' : '#94a3b8' }}>
+                        {mb.g2_count}
+                      </div>
+                    </div>
+                    <div className="fg-deliv-micro-cell">
+                      <div className="fg-deliv-micro-lbl">G3</div>
+                      <div className="fg-deliv-micro-val" style={{ color: mb.g3_count ? '#6d28d9' : '#94a3b8' }}>
+                        {mb.g3_count}
+                      </div>
+                    </div>
+                    <div className="fg-deliv-micro-cell">
+                      <div className="fg-deliv-micro-lbl">G4</div>
+                      <div className="fg-deliv-micro-val" style={{ color: mb.g4_count ? '#92400e' : '#94a3b8' }}>
+                        {mb.g4_count}
+                      </div>
+                    </div>
+                    <div className="fg-deliv-micro-cell">
+                      <div className="fg-deliv-micro-lbl">G5</div>
+                      <div className="fg-deliv-micro-val" style={{ color: mb.g5_count ? '#9a3412' : '#94a3b8' }}>
+                        {mb.g5_count}
+                      </div>
+                    </div>
+                    <div className="fg-deliv-micro-cell">
+                      <div className="fg-deliv-micro-lbl">MTP</div>
+                      <div className="fg-deliv-micro-val" style={{ color: mb.mtp_count ? '#991b1b' : '#94a3b8' }}>
+                        {mb.mtp_count}
+                      </div>
+                    </div>
+                    <div className="fg-deliv-micro-cell">
+                      <div className="fg-deliv-micro-lbl">Twins</div>
+                      <div className="fg-deliv-micro-val" style={{ color: mb.twins_count ? '#6b21a8' : '#94a3b8' }}>
+                        {mb.twins_count}
+                      </div>
+                    </div>
+                    <div className="fg-deliv-micro-cell">
+                      <div className="fg-deliv-micro-lbl">LSCS / N</div>
+                      <div className="fg-deliv-micro-val">
+                        {mb.lscs_count}/{mb.normal_count}
+                      </div>
+                    </div>
+                  </div>
+                </button>
+              );
+            })
+          )}
+
+          {(hiddenZeroMonthsCount > 0 || showEmptyMobileMonths) && monthlyBreakdown.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowEmptyMobileMonths((prev) => !prev)}
+              className="btn btn-sm btn-light border fw-semibold"
+            >
+              {showEmptyMobileMonths
+                ? 'Hide Empty Months'
+                : `Show All ${monthlyBreakdown.length} Months (${hiddenZeroMonthsCount} empty)`}
+            </button>
+          )}
+        </div>
+
+        {/* Desktop Month-Wise Table */}
+        <div className="table-responsive d-none d-md-block">
+          <table className="table table-hover align-middle mb-0" style={{ fontSize: '12.5px' }}>
             <thead className="table-light text-muted small text-uppercase">
               <tr>
                 <th className="ps-4">Month</th>
@@ -769,35 +1014,28 @@ export default function DeliveryReport({
       </div>
 
       {/* Interactive Filter Card */}
-      <div className="card border-0 shadow-sm mb-4 no-print" style={{ borderRadius: '16px' }}>
+      <div className="card border-0 shadow-sm mb-3 mb-md-4 no-print" style={{ borderRadius: '16px' }}>
         <div className="card-body p-3">
           {/* Category Quick Tabs */}
           <div className="fg-mobile-scroll-tabs d-flex flex-wrap gap-2 pb-3 mb-3 border-bottom">
-            <button
-              type="button"
-              onClick={() => applyCategory('all')}
-              className={`btn btn-sm rounded-pill fw-semibold ${
-                category === 'all' ? 'btn-dark' : 'btn-outline-secondary'
-              }`}
-            >
-              All Cases ({metrics.total_cases})
-            </button>
-            {primaryCards.map((card) => (
-              <button
-                key={card.key}
-                type="button"
-                onClick={() => applyCategory(card.key)}
-                className={`btn btn-sm rounded-pill border fw-semibold`}
-                style={{
-                  background: category === card.key ? CATEGORY_STYLE[card.key].bg : '#ffffff',
-                  borderColor:
-                    category === card.key ? CATEGORY_STYLE[card.key].accent : '#cbd5e1',
-                  color: category === card.key ? CATEGORY_STYLE[card.key].color : '#475569',
-                }}
-              >
-                {card.label} ({card.count})
-              </button>
-            ))}
+            {primaryCards.map((card) => {
+              const isSelected = category === card.key;
+              return (
+                <button
+                  key={card.key}
+                  type="button"
+                  onClick={() => applyCategory(card.key)}
+                  className="btn btn-sm rounded-pill border fw-semibold"
+                  style={{
+                    background: isSelected ? card.bg : '#ffffff',
+                    borderColor: isSelected ? card.accent : '#cbd5e1',
+                    color: isSelected ? card.color : '#475569',
+                  }}
+                >
+                  {card.label} ({card.count})
+                </button>
+              );
+            })}
             {metrics.other_count > 0 && (
               <button
                 type="button"
@@ -811,7 +1049,46 @@ export default function DeliveryReport({
             )}
           </div>
 
-          <form onSubmit={handleFilterSubmit} className="row g-2 align-items-end">
+          {/* Mobile Compact Quick-Search + Expand Filters Row */}
+          <div className="d-md-none d-flex align-items-center gap-2 mb-2">
+            <input
+              type="text"
+              className="form-control form-control-sm flex-grow-1"
+              placeholder="Search name, UHID, IP, MTP..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  router.get('/reports/delivery', buildQueryParams(), { preserveState: true });
+                }
+              }}
+            />
+            <button
+              type="button"
+              className="btn btn-sm btn-dark flex-shrink-0"
+              onClick={() => router.get('/reports/delivery', buildQueryParams(), { preserveState: true })}
+              title="Search"
+            >
+              <i className="bi bi-search"></i>
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-outline-dark flex-shrink-0 d-inline-flex align-items-center gap-1"
+              onClick={() => setShowMobileFilters((prev) => !prev)}
+            >
+              <i className="bi bi-sliders"></i>
+              <span>Filters</span>
+              {activeAdvancedFilterCount > 0 && (
+                <span className="badge bg-primary rounded-pill">{activeAdvancedFilterCount}</span>
+              )}
+            </button>
+          </div>
+
+          <form
+            onSubmit={handleFilterSubmit}
+            className={`row g-2 align-items-end ${showMobileFilters ? 'd-flex pt-2 border-top' : 'd-none d-md-flex'}`}
+          >
             <div className="col-12 col-sm-6 col-md-3">
               <label className="form-label small text-muted mb-1">
                 Search Mother / UHID / Diagnosis
@@ -930,11 +1207,31 @@ export default function DeliveryReport({
 
       {/* Patient-Wise Obstetric Register */}
       <div className="card border-0 shadow-sm" style={{ borderRadius: '16px', overflow: 'hidden' }}>
-        <div className="card-header bg-white py-3 px-4 border-bottom d-flex justify-content-between align-items-center">
-          <div>
+        <div className="card-header bg-white py-3 px-3 px-md-4 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <div className="d-flex flex-wrap align-items-center gap-2">
             <h5 className="card-title mb-0 fw-bold text-dark" style={{ fontSize: '15px' }}>
               Patient-Wise Delivery &amp; MTP Register ({rows.length} record{rows.length === 1 ? '' : 's'})
             </h5>
+            {activeMonthRow && (
+              <button
+                type="button"
+                onClick={() => applyMonth('all')}
+                className="btn btn-sm bg-primary-subtle border border-primary-subtle text-primary rounded-pill py-0 px-2"
+                style={{ fontSize: '11.5px' }}
+              >
+                {activeMonthRow.month_short} &times;
+              </button>
+            )}
+            {category !== 'all' && (
+              <button
+                type="button"
+                onClick={() => applyCategory('all')}
+                className="btn btn-sm btn-light border rounded-pill py-0 px-2"
+                style={{ fontSize: '11.5px' }}
+              >
+                {category.toUpperCase()} &times;
+              </button>
+            )}
           </div>
         </div>
 

@@ -3101,20 +3101,80 @@ input[style*="text-transform: uppercase"]::placeholder {
 
 .fg-delivery-cards-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
 }
 
 @media (min-width: 576px) {
   .fg-delivery-cards-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 12px;
+    gap: 10px;
   }
 }
 
 @media (min-width: 1200px) {
   .fg-delivery-cards-grid {
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-    gap: 12px;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: 10px;
   }
+}
+
+.fg-deliv-mini-card {
+  border-radius: 12px !important;
+  padding: 8px 7px !important;
+}
+
+@media (min-width: 768px) {
+  .fg-deliv-mini-card {
+    border-radius: 16px !important;
+    padding: 14px !important;
+  }
+}
+
+.fg-deliv-stat-chips {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  gap: 8px;
+  scrollbar-width: thin;
+}
+
+.fg-deliv-stat-chip {
+  flex: 0 0 auto;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 6px 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.fg-deliv-micro-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.fg-deliv-micro-cell {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 4px 6px;
+  text-align: center;
+}
+
+.fg-deliv-micro-lbl {
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #64748b;
+  line-height: 1.2;
+}
+
+.fg-deliv-micro-val {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.25;
 }
