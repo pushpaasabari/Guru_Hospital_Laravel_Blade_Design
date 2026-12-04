@@ -297,7 +297,7 @@ export default function EmailSecurity({ settings, staffUsers, stats }: Props) {
 
                 <div className="col-md-6">
                   <label className="form-label fw-semibold">SMTP Password / App Password</label>
-                  <div className="input-group">
+                  <div className="fg-pwd-input-wrap">
                     <input
                       type={showSmtpPassword ? 'text' : 'password'}
                       className={`form-control ${errors.smtp_password ? 'is-invalid' : ''}`}
@@ -312,9 +312,10 @@ export default function EmailSecurity({ settings, staffUsers, stats }: Props) {
                     />
                     <button
                       type="button"
-                      className="btn btn-outline-secondary"
+                      className="fg-pwd-toggle-btn"
                       onClick={() => setShowSmtpPassword((v) => !v)}
                       title="Toggle password visibility"
+                      aria-label="Toggle SMTP password visibility"
                     >
                       <i className={`bi ${showSmtpPassword ? 'bi-eye-slash' : 'bi-eye'}`}></i>
                     </button>

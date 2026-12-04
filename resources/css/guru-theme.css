@@ -1947,7 +1947,15 @@ body {
     display: none !important;
   }
 
-  .fg-app-shell.sidebar-collapsed .fg-sidebar-settings-icon-btn,
+  .fg-app-shell.sidebar-collapsed .fg-sidebar-footer-actions {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .fg-app-shell.sidebar-collapsed .fg-sidebar-settings-icon-btn {
+    display: none !important;
+  }
+
   .fg-app-shell.sidebar-collapsed .fg-sidebar-logout-icon-btn {
     width: 36px;
     height: 36px;
@@ -3211,4 +3219,82 @@ input[style*="text-transform: uppercase"]::placeholder {
   font-weight: 700;
   color: #0f172a;
   line-height: 1.25;
+}
+
+/* ─── Password Security & Settings UI Polish ─────────────────────────────── */
+.fg-pwd-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.fg-pwd-input-wrap .form-control {
+  padding-right: 42px !important;
+}
+
+.fg-pwd-input-wrap .form-control.is-invalid {
+  background-image: none !important;
+}
+
+.fg-pwd-toggle-btn {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 30px;
+  height: 30px;
+  border: none;
+  background: transparent;
+  color: #64748b;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  z-index: 3;
+}
+
+.fg-pwd-toggle-btn:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.fg-security-step-badge {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: #0f5c63;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.fg-security-step-box {
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  border-radius: 14px;
+  padding: 16px;
+}
+
+.fg-security-session-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px dashed #e2e8f0;
+}
+
+.fg-security-session-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.fg-security-session-row:first-child {
+  padding-top: 0;
 }

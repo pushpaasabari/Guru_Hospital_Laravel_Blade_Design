@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\UpdateAdminEmailRequest;
 use App\Http\Requests\UpdatePasswordWithOtpRequest;
 use App\Models\EmailSecuritySetting;
 use App\Models\PasswordChangeOtp;
@@ -169,5 +170,44 @@ class PasswordSettingsController extends Controller
 
         return redirect()->route('password.settings')
             ->with('status', 'All other browser and device sessions have been signed out.');
+    }
+
+    public function updateAdminEmail(UpdateAdminEmailRequest $request): RedirectResponse
+    {
+        $user = $request->user();
+        $validated = $request->validated();
+
+        if (!Hash::check($validated['current_password'], $user->password)) {
+            return back()->withErrors([
+                'email_current_password' => 'The current password you entered is incorrect.',
+            ]);
+        }
+
+        $oldEmail = $user->email;
+        $newEmail = $validated['email'];
+
+        if (mb_strtolower($oldEmail, 'UTF-8') === mb_strtolower($newEmail, 'UTF-8')) {
+            return redirect()->route('password.settings')
+                ->with('status', 'Your email address is already set to this value.');
+        }
+
+        $user->email = $newEmail;
+        $user->save();
+
+        // Invalidate pending OTPs issued for the previous email address
+        PasswordChangeOtp::query()
+            ->where('user_id', $user->id)
+            ->whereNull('consumed_at')
+            ->update(['consumed_at' => now()]);
+
+        AuditService::log(
+            'user.admin_email_updated',
+            'User',
+            $user->id,
+            "Administrator {$user->name} changed account email from {$oldEmail} to {$newEmail}."
+        );
+
+        return redirect()->route('password.settings')
+            ->with('status', "Administrator email address updated to {$user->email}.");
     }
 }

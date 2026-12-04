@@ -121,6 +121,7 @@ Route::middleware('auth')->group(function () {
     // User Management (Admins)
     Route::get('/users', [UserController::class, 'index'])->name('users.index');
     Route::post('/users', [UserController::class, 'store'])->name('users.store');
+    Route::put('/users/{user}', [UserController::class, 'update'])->name('users.update');
     Route::patch('/users/{user}/toggle', [UserController::class, 'toggleActive'])->name('users.toggle');
     Route::patch('/users/{user}/toggle-password-permission', [UserController::class, 'togglePasswordPermission'])
         ->name('users.toggle-password-permission');
@@ -131,7 +132,7 @@ Route::middleware('auth')->group(function () {
     Route::put('/admin/email-security', [EmailSecuritySettingsController::class, 'update'])
         ->name('admin.email-security.update');
     Route::post('/admin/email-security/test-email', [EmailSecuritySettingsController::class, 'testEmail'])
-        ->middleware('throttle:6,5')
+        ->middleware('throttle:password-security-action')
         ->name('admin.email-security.test');
     Route::post('/admin/email-security/activate-all-staff', [EmailSecuritySettingsController::class, 'activateAllStaff'])
         ->name('admin.email-security.activate-all');
@@ -140,14 +141,17 @@ Route::middleware('auth')->group(function () {
     Route::get('/settings/password', [PasswordSettingsController::class, 'show'])
         ->name('password.settings');
     Route::post('/settings/password/send-otp', [PasswordSettingsController::class, 'sendOtp'])
-        ->middleware('throttle:5,5')
+        ->middleware('throttle:email-otp-send')
         ->name('password.settings.send-otp');
     Route::post('/settings/password', [PasswordSettingsController::class, 'updatePassword'])
-        ->middleware('throttle:10,5')
+        ->middleware('throttle:password-security-action')
         ->name('password.settings.update');
     Route::post('/settings/password/logout-other-sessions', [PasswordSettingsController::class, 'logoutOtherSessions'])
-        ->middleware('throttle:10,5')
+        ->middleware('throttle:password-security-action')
         ->name('password.settings.logout-other-sessions');
+    Route::put('/settings/password/email', [PasswordSettingsController::class, 'updateAdminEmail'])
+        ->middleware('throttle:password-security-action')
+        ->name('password.settings.update-email');
 
     // Database Backups & Google Drive Auto-Sync (Admins)
     Route::get('/backups', [DatabaseBackupController::class, 'index'])->name('backups.index');

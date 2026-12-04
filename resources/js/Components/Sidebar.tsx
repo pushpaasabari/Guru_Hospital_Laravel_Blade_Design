@@ -535,18 +535,20 @@ export default function Sidebar({ collapsed = false, onToggleCollapse }: Sidebar
                 </div>
               </div>
             )}
-            {/* Account Security */}
-            <div className="fg-sidebar-section-label mt-3">Account</div>
-            <Link
-              href="/settings/password"
-              prefetch
-              className={`fg-sidebar-link ${isLinkActive('/settings/password') ? 'active' : ''}`}
-              onClick={closeMobile}
-              title="Password Change Settings & Active Sessions"
-            >
-              <i className="bi bi-key text-primary"></i>
-              <span>Password Settings</span>
-            </Link>
+            {/* Group 3: Account Security */}
+            <div className="fg-sidebar-group">
+              <div className="fg-sidebar-group-title">Account</div>
+              <Link
+                href="/settings/password"
+                prefetch
+                className={`fg-sidebar-link ${isLinkActive('/settings/password') ? 'active' : ''}`}
+                onClick={closeMobile}
+                title="Password Change Settings & Active Sessions"
+              >
+                <i className="bi bi-key text-primary"></i>
+                <span>Password Settings</span>
+              </Link>
+            </div>
           </div>
         </div>
 
@@ -573,7 +575,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapse }: Sidebar
                   </div>
                 )}
               </div>
-              <div className="d-flex align-items-center gap-1 flex-shrink-0">
+              <div className="fg-sidebar-footer-actions d-flex align-items-center gap-1 flex-shrink-0">
                 <Link
                   href="/settings/password"
                   prefetch

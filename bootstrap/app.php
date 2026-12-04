@@ -5,6 +5,7 @@ use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -32,6 +33,31 @@ return Application::configure(basePath: dirname(__DIR__))
                         'message' => 'The requested resource was not found.',
                     ],
                 ], 404);
+            }
+        });
+
+        $exceptions->render(function (ThrottleRequestsException $exception, $request) {
+            $retryAfter = max(1, (int) ($exception->getHeaders()['Retry-After'] ?? 60));
+            $waitWindow = $retryAfter >= 60
+                ? ceil($retryAfter / 60).' minute(s)'
+                : "{$retryAfter} second(s)";
+            $message = "Too many attempts. Please wait {$waitWindow} and try again.";
+
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'error' => [
+                        'code' => 'too_many_requests',
+                        'message' => $message,
+                    ],
+                ], 429, $exception->getHeaders());
+            }
+
+            if ($request->header('X-Inertia') && ! $request->isMethod('GET') && ! $request->isMethod('HEAD')) {
+                if ($request->is('login')) {
+                    return back(303)->withErrors(['email' => $message]);
+                }
+
+                return back(303)->with('error', $message);
             }
         });
 

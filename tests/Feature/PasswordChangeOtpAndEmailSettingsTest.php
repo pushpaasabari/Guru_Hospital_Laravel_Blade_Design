@@ -326,6 +326,250 @@ class PasswordChangeOtpAndEmailSettingsTest extends TestCase
         $this->assertTrue($created->password_change_enabled);
     }
 
+    public function test_admin_can_update_own_email_in_settings_and_subsequent_otp_targets_new_email(): void
+    {
+        \Illuminate\Support\Facades\Mail::fake();
+        $this->configureValidEmailSettings(true);
+
+        $admin = $this->createStaffUser([
+            'role' => 'administrator',
+            'email' => 'oldadmin@guruhospital.local',
+            'password' => \Illuminate\Support\Facades\Hash::make('AdminPass@123'),
+            'password_change_enabled' => true,
+        ]);
+
+        $this->actingAs($admin)
+            ->post('/settings/password/send-otp')
+            ->assertRedirect();
+
+        $oldOtp = \App\Models\PasswordChangeOtp::where('user_id', $admin->id)
+            ->where('email', 'oldadmin@guruhospital.local')
+            ->first();
+
+        $this->assertNotNull($oldOtp);
+        $this->assertNull($oldOtp->consumed_at);
+
+        $this->actingAs($admin)
+            ->put('/settings/password/email', [
+                'email' => "  <b>New.Admin@GuruHospital.COM</b>\x00  ",
+                'current_password' => 'AdminPass@123',
+            ])
+            ->assertRedirect(route('password.settings'))
+            ->assertSessionHasNoErrors();
+
+        $admin->refresh();
+        $this->assertSame('new.admin@guruhospital.com', $admin->email);
+
+        $oldOtp->refresh();
+        $this->assertNotNull($oldOtp->consumed_at);
+
+        $this->actingAs($admin)
+            ->post('/settings/password/send-otp')
+            ->assertRedirect();
+
+        $newOtp = \App\Models\PasswordChangeOtp::where('user_id', $admin->id)
+            ->where('email', 'new.admin@guruhospital.com')
+            ->whereNull('consumed_at')
+            ->first();
+
+        $this->assertNotNull($newOtp);
+        \Illuminate\Support\Facades\Mail::assertSentCount(2);
+        \Illuminate\Support\Facades\Mail::assertSent(
+            \App\Mail\PasswordChangeOtpMail::class,
+            fn ($mail) => $mail->hasTo('new.admin@guruhospital.com')
+        );
+    }
+
+    public function test_admin_email_update_in_settings_validates_current_password_and_uniqueness(): void
+    {
+        $admin = $this->createStaffUser([
+            'role' => 'administrator',
+            'email' => 'custom-admin@guruhospital.local',
+            'password' => \Illuminate\Support\Facades\Hash::make('AdminPass@123'),
+        ]);
+
+        $this->createStaffUser([
+            'role' => 'doctor',
+            'email' => 'taken@guruhospital.local',
+        ]);
+
+        $this->actingAs($admin)
+            ->from('/settings/password')
+            ->put('/settings/password/email', [
+                'email' => 'updatedadmin@guruhospital.local',
+                'current_password' => 'WrongPassword!',
+            ])
+            ->assertSessionHasErrors('email_current_password');
+
+        $this->assertSame('custom-admin@guruhospital.local', $admin->fresh()->email);
+
+        $this->actingAs($admin)
+            ->from('/settings/password')
+            ->put('/settings/password/email', [
+                'email' => '  TAKEN@GuruHospital.LOCAL ',
+                'current_password' => 'AdminPass@123',
+            ])
+            ->assertSessionHasErrors('email');
+
+        $this->assertSame('custom-admin@guruhospital.local', $admin->fresh()->email);
+    }
+
+    public function test_non_admin_cannot_update_email_via_password_settings_or_users_endpoint(): void
+    {
+        $admin = $this->createStaffUser([
+            'role' => 'administrator',
+            'email' => 'target-admin@guruhospital.local',
+        ]);
+
+        $doctor = $this->createStaffUser([
+            'role' => 'doctor',
+            'email' => 'doctor-check@guruhospital.local',
+            'password' => \Illuminate\Support\Facades\Hash::make('DoctorPass@123'),
+        ]);
+
+        $this->actingAs($doctor)
+            ->put('/settings/password/email', [
+                'email' => 'hijack@guruhospital.local',
+                'current_password' => 'DoctorPass@123',
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($doctor)
+            ->put("/users/{$admin->id}", [
+                'name' => 'Hijacked Admin',
+                'email' => 'hijack@guruhospital.local',
+                'role' => 'administrator',
+            ])
+            ->assertForbidden();
+
+        $this->assertSame('target-admin@guruhospital.local', $admin->fresh()->email);
+    }
+
+    public function test_admin_can_update_admin_and_staff_emails_via_users_management_with_sanitization_and_self_demotion_guard(): void
+    {
+        \Illuminate\Support\Facades\Mail::fake();
+        $this->configureValidEmailSettings(true);
+
+        $admin = $this->createStaffUser([
+            'name' => 'Initial Admin',
+            'role' => 'administrator',
+            'email' => 'admin-before@guruhospital.local',
+            'password_change_enabled' => true,
+        ]);
+
+        $doctor = $this->createStaffUser([
+            'name' => 'Dr. Kumar',
+            'role' => 'doctor',
+            'email' => 'kumar@guruhospital.local',
+        ]);
+
+        $this->actingAs($admin)
+            ->post('/settings/password/send-otp')
+            ->assertRedirect();
+
+        $pendingOtp = \App\Models\PasswordChangeOtp::where('user_id', $admin->id)->first();
+        $this->assertNotNull($pendingOtp);
+        $this->assertNull($pendingOtp->consumed_at);
+
+        $this->actingAs($admin)
+            ->from('/users')
+            ->put("/users/{$admin->id}", [
+                'name' => '  <b>Chief Administrator</b>  ',
+                'email' => '  Admin.Updated@GuruHospital.COM  ',
+                'role' => 'administrator',
+                'doctor_reg_no' => '',
+                'department' => '  <script>alert(1)</script>Administration  ',
+                'password_change_enabled' => true,
+            ])
+            ->assertRedirect('/users')
+            ->assertSessionHasNoErrors();
+
+        $admin->refresh();
+        $this->assertSame('Chief Administrator', $admin->name);
+        $this->assertSame('admin.updated@guruhospital.com', $admin->email);
+        $this->assertSame('alert(1)Administration', $admin->department);
+        $this->assertNotNull($pendingOtp->fresh()->consumed_at);
+
+        $this->actingAs($admin)
+            ->from('/users')
+            ->put("/users/{$admin->id}", [
+                'name' => 'Chief Administrator',
+                'email' => 'admin.updated@guruhospital.com',
+                'role' => 'doctor',
+            ])
+            ->assertSessionHasErrors('role');
+
+        $this->assertSame('administrator', $admin->fresh()->role);
+
+        $this->actingAs($admin)
+            ->from('/users')
+            ->put("/users/{$doctor->id}", [
+                'name' => '  Dr. Kumar MS  ',
+                'email' => '  DR.KUMAR.NEW@GuruHospital.LOCAL  ',
+                'role' => 'doctor',
+                'doctor_reg_no' => 'TNMC-11223',
+                'department' => 'General Surgery',
+                'password_change_enabled' => false,
+            ])
+            ->assertRedirect('/users')
+            ->assertSessionHasNoErrors();
+
+        $doctor->refresh();
+        $this->assertSame('Dr. Kumar MS', $doctor->name);
+        $this->assertSame('dr.kumar.new@guruhospital.local', $doctor->email);
+        $this->assertSame('TNMC-11223', $doctor->doctor_reg_no);
+    }
+
+    public function test_inertia_requests_handle_rate_limiting_with_flash_error_and_allow_multiple_otp_checks(): void
+    {
+        \Illuminate\Support\Facades\Mail::fake();
+        $this->configureValidEmailSettings(true);
+
+        $admin = $this->createStaffUser([
+            'role' => 'administrator',
+            'email' => 'ratelimit-admin@guruhospital.local',
+            'password_change_enabled' => true,
+        ]);
+
+        // Previously throttled at 5 attempts; per-user limiter now allows multiple checks without 429 modal
+        for ($i = 0; $i < 6; $i++) {
+            $response = $this->actingAs($admin)
+                ->from('/settings/password')
+                ->post('/settings/password/send-otp', [], ['X-Inertia' => 'true']);
+
+            $response->assertRedirect('/settings/password');
+        }
+
+        // Trigger the 25-request email-otp-send limiter on the 26th request
+        for ($i = 6; $i < 25; $i++) {
+            $this->actingAs($admin)
+                ->from('/settings/password')
+                ->post('/settings/password/send-otp', [], ['X-Inertia' => 'true'])
+                ->assertRedirect('/settings/password');
+        }
+
+        $throttled = $this->actingAs($admin)
+            ->from('/settings/password')
+            ->post('/settings/password/send-otp', [], ['X-Inertia' => 'true']);
+
+        $throttled->assertStatus(303);
+        $throttled->assertRedirect('/settings/password');
+        $throttled->assertSessionHas('error');
+        $this->assertStringContainsString('Too many attempts.', (string) session('error'));
+    }
+
+    private function createStaffUser(array $attributes = []): \App\Models\User
+    {
+        return \App\Models\User::create(array_merge([
+            'name' => 'Staff Member',
+            'email' => 'staff.' . uniqid() . '@guruhospital.local',
+            'password' => \Illuminate\Support\Facades\Hash::make('SecretPass@123'),
+            'role' => 'doctor',
+            'is_active' => true,
+            'password_change_enabled' => false,
+        ], $attributes));
+    }
+
     private function configureValidEmailSettings(bool $allowPasswordChange): EmailSecuritySetting
     {
         $setting = EmailSecuritySetting::current();

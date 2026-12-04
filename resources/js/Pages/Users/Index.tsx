@@ -21,15 +21,167 @@ interface Props {
   };
 }
 
+const ROLE_OPTIONS = [
+  { value: 'doctor', label: 'Doctor / Clinician (Can Review & Approve)' },
+  { value: 'nursing_staff', label: 'Nursing Staff (Can Enter & Draft)' },
+  { value: 'ot_staff', label: 'OT Staff (Can Enter OT Notes)' },
+  { value: 'mrd_staff', label: 'MRD Staff (Medical Records Archive)' },
+  { value: 'administrator', label: 'Administrator (Full Access)' },
+  { value: 'auditor', label: 'Auditor (Read-Only Quality Audit)' },
+] as const;
+
+interface StaffUserProfileFieldsProps {
+  idPrefix: string;
+  values: {
+    name: string;
+    email: string;
+    password?: string;
+    role: string;
+    doctor_reg_no: string;
+    department: string;
+    password_change_enabled: boolean;
+  };
+  errors: Record<string, string | undefined>;
+  onChange: (field: any, value: any) => void;
+  includePassword?: boolean;
+  lockRole?: boolean;
+}
+
+function StaffUserProfileFields({
+  idPrefix,
+  values,
+  errors,
+  onChange,
+  includePassword = false,
+  lockRole = false,
+}: StaffUserProfileFieldsProps) {
+  return (
+    <>
+      <div className="mb-3">
+        <label className="form-label required fw-semibold">Full Name</label>
+        <input
+          type="text"
+          className={`form-control ${errors.name ? 'is-invalid' : ''}`}
+          placeholder="e.g. Dr. Ramesh Kumar MS"
+          value={values.name}
+          onChange={(e) => onChange('name', e.target.value)}
+          required
+        />
+        {errors.name && <div className="invalid-feedback">{errors.name}</div>}
+      </div>
+
+      <div className="mb-3">
+        <label className="form-label required fw-semibold">Hospital Email Address</label>
+        <input
+          type="email"
+          className={`form-control ${errors.email ? 'is-invalid' : ''}`}
+          placeholder="e.g. ramesh@guruhospital.local"
+          value={values.email}
+          onChange={(e) => onChange('email', e.target.value)}
+          required
+        />
+        {errors.email && <div className="invalid-feedback">{errors.email}</div>}
+      </div>
+
+      {includePassword && (
+        <div className="mb-3">
+          <label className="form-label required fw-semibold">Password</label>
+          <input
+            type="password"
+            className={`form-control ${errors.password ? 'is-invalid' : ''}`}
+            minLength={8}
+            value={values.password ?? ''}
+            onChange={(e) => onChange('password', e.target.value)}
+            required
+          />
+          {errors.password && <div className="invalid-feedback">{errors.password}</div>}
+        </div>
+      )}
+
+      <div className="mb-3">
+        <label className="form-label required fw-semibold">Hospital Role</label>
+        <select
+          className={`form-select ${errors.role ? 'is-invalid' : ''}`}
+          value={values.role}
+          onChange={(e) => onChange('role', e.target.value)}
+          disabled={lockRole}
+          required
+        >
+          {ROLE_OPTIONS.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        {lockRole && (
+          <div className="form-text text-muted">
+            Your own Administrator role cannot be changed from this screen.
+          </div>
+        )}
+        {errors.role && <div className="invalid-feedback">{errors.role}</div>}
+      </div>
+
+      <div className="mb-3">
+        <label className="form-label fw-semibold">
+          Doctor Medical Council Reg No (if Doctor)
+        </label>
+        <input
+          type="text"
+          className={`form-control ${errors.doctor_reg_no ? 'is-invalid' : ''}`}
+          placeholder="e.g. TNMC-89241"
+          value={values.doctor_reg_no}
+          onChange={(e) => onChange('doctor_reg_no', e.target.value)}
+        />
+        {errors.doctor_reg_no && <div className="invalid-feedback">{errors.doctor_reg_no}</div>}
+      </div>
+
+      <div className="mb-3">
+        <label className="form-label fw-semibold">Department / Unit</label>
+        <input
+          type="text"
+          className={`form-control ${errors.department ? 'is-invalid' : ''}`}
+          placeholder="e.g. General Surgery, OBGYN, OT"
+          value={values.department}
+          onChange={(e) => onChange('department', e.target.value)}
+        />
+        {errors.department && <div className="invalid-feedback">{errors.department}</div>}
+      </div>
+
+      <div className="form-check form-switch mb-2">
+        <input
+          id={`${idPrefix}-pwd-perm`}
+          type="checkbox"
+          className="form-check-input"
+          checked={values.password_change_enabled}
+          onChange={(e) => onChange('password_change_enabled', e.target.checked)}
+        />
+        <label htmlFor={`${idPrefix}-pwd-perm`} className="form-check-label small fw-semibold">
+          Activate Self Password Change Permission (via Email OTP)
+        </label>
+      </div>
+    </>
+  );
+}
+
 export default function Index({ users, emailSecurity }: Props) {
   const { auth } = usePage<{ auth: { user: any } }>().props;
   const currentUser = auth.user;
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingUser, setEditingUser] = useState<User | null>(null);
 
   const { data, setData, post, processing, reset, errors } = useForm({
     name: '',
     email: '',
     password: '',
+    role: 'doctor',
+    doctor_reg_no: '',
+    department: '',
+    password_change_enabled: false,
+  });
+
+  const editForm = useForm({
+    name: '',
+    email: '',
     role: 'doctor',
     doctor_reg_no: '',
     department: '',
@@ -42,6 +194,35 @@ export default function Index({ users, emailSecurity }: Props) {
       onSuccess: () => {
         reset();
         setModalOpen(false);
+      },
+    });
+  };
+
+  const handleOpenEditModal = (user: User) => {
+    editForm.clearErrors();
+    editForm.setData({
+      name: user.name ?? '',
+      email: user.email ?? '',
+      role: user.role ?? 'doctor',
+      doctor_reg_no: user.doctor_reg_no ?? '',
+      department: user.department ?? '',
+      password_change_enabled: Boolean(user.password_change_enabled),
+    });
+    setEditingUser(user);
+  };
+
+  const handleCloseEditModal = () => {
+    editForm.clearErrors();
+    setEditingUser(null);
+  };
+
+  const handleUpdateUser = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingUser) return;
+    editForm.put(`/users/${editingUser.id}`, {
+      preserveScroll: true,
+      onSuccess: () => {
+        setEditingUser(null);
       },
     });
   };
@@ -172,17 +353,26 @@ export default function Index({ users, emailSecurity }: Props) {
                     </div>
                   </td>
                   <td className="text-end" data-label="Actions">
-                    {u.id !== currentUser?.id ? (
+                    <div className="d-inline-flex align-items-center justify-content-end gap-2 flex-wrap">
                       <button
                         type="button"
-                        onClick={() => handleToggle(u)}
-                        className={`btn btn-sm ${u.is_active ? 'btn-outline-danger' : 'btn-outline-success'}`}
+                        onClick={() => handleOpenEditModal(u)}
+                        className="btn btn-sm btn-outline-primary"
                       >
-                        {u.is_active ? 'Deactivate' : 'Activate'}
+                        <i className="bi bi-pencil-square me-1"></i>Edit
                       </button>
-                    ) : (
-                      <span className="badge bg-light text-muted border">Current User</span>
-                    )}
+                      {u.id !== currentUser?.id ? (
+                        <button
+                          type="button"
+                          onClick={() => handleToggle(u)}
+                          className={`btn btn-sm ${u.is_active ? 'btn-outline-danger' : 'btn-outline-success'}`}
+                        >
+                          {u.is_active ? 'Deactivate' : 'Activate'}
+                        </button>
+                      ) : (
+                        <span className="badge bg-light text-muted border">Current User</span>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -211,104 +401,14 @@ export default function Index({ users, emailSecurity }: Props) {
                 ></button>
               </div>
               <div className="modal-body p-4">
-                <div className="mb-3">
-                  <label className="form-label required fw-semibold">Full Name</label>
-                  <input
-                    type="text"
-                    className={`form-control ${errors.name ? 'is-invalid' : ''}`}
-                    placeholder="e.g. Dr. Ramesh Kumar MS"
-                    value={data.name}
-                    onChange={(e) => setData('name', e.target.value)}
-                    required
-                  />
-                  {errors.name && <div className="invalid-feedback">{errors.name}</div>}
-                </div>
-
-                <div className="mb-3">
-                  <label className="form-label required fw-semibold">Hospital Email Address</label>
-                  <input
-                    type="email"
-                    className={`form-control ${errors.email ? 'is-invalid' : ''}`}
-                    placeholder="e.g. ramesh@guruhospital.local"
-                    value={data.email}
-                    onChange={(e) => setData('email', e.target.value)}
-                    required
-                  />
-                  {errors.email && <div className="invalid-feedback">{errors.email}</div>}
-                </div>
-
-                <div className="mb-3">
-                  <label className="form-label required fw-semibold">Password</label>
-                  <input
-                    type="password"
-                    className={`form-control ${errors.password ? 'is-invalid' : ''}`}
-                    minLength={8}
-                    value={data.password}
-                    onChange={(e) => setData('password', e.target.value)}
-                    required
-                  />
-                  {errors.password && <div className="invalid-feedback">{errors.password}</div>}
-                </div>
-
-                <div className="mb-3">
-                  <label className="form-label required fw-semibold">Hospital Role</label>
-                  <select
-                    className={`form-select ${errors.role ? 'is-invalid' : ''}`}
-                    value={data.role}
-                    onChange={(e) => setData('role', e.target.value)}
-                    required
-                  >
-                    <option value="doctor">Doctor / Clinician (Can Review & Approve)</option>
-                    <option value="nursing_staff">Nursing Staff (Can Enter & Draft)</option>
-                    <option value="ot_staff">OT Staff (Can Enter OT Notes)</option>
-                    <option value="mrd_staff">MRD Staff (Medical Records Archive)</option>
-                    <option value="administrator">Administrator (Full Access)</option>
-                    <option value="auditor">Auditor (Read-Only Quality Audit)</option>
-                  </select>
-                  {errors.role && <div className="invalid-feedback">{errors.role}</div>}
-                </div>
-
-                <div className="mb-3">
-                  <label className="form-label fw-semibold">
-                    Doctor Medical Council Reg No (if Doctor)
-                  </label>
-                  <input
-                    type="text"
-                    className={`form-control ${errors.doctor_reg_no ? 'is-invalid' : ''}`}
-                    placeholder="e.g. TNMC-89241"
-                    value={data.doctor_reg_no}
-                    onChange={(e) => setData('doctor_reg_no', e.target.value)}
-                  />
-                  {errors.doctor_reg_no && (
-                    <div className="invalid-feedback">{errors.doctor_reg_no}</div>
-                  )}
-                </div>
-
-                  <div className="mb-3">
-                    <label className="form-label fw-semibold">Department / Unit</label>
-                    <input
-                      type="text"
-                      className={`form-control ${errors.department ? 'is-invalid' : ''}`}
-                      placeholder="e.g. General Surgery, OBGYN, OT"
-                      value={data.department}
-                      onChange={(e) => setData('department', e.target.value)}
-                    />
-                    {errors.department && <div className="invalid-feedback">{errors.department}</div>}
-                  </div>
-
-                  <div className="form-check form-switch mb-2">
-                    <input
-                      id="new-user-pwd-perm"
-                      type="checkbox"
-                      className="form-check-input"
-                      checked={data.password_change_enabled}
-                      onChange={(e) => setData('password_change_enabled', e.target.checked)}
-                    />
-                    <label htmlFor="new-user-pwd-perm" className="form-check-label small fw-semibold">
-                      Activate Self Password Change Permission (via Email OTP)
-                    </label>
-                  </div>
-                </div>
+                <StaffUserProfileFields
+                  idPrefix="new-user"
+                  values={data}
+                  errors={errors}
+                  onChange={setData}
+                  includePassword
+                />
+              </div>
               <div className="modal-footer">
                 <button
                   type="button"
@@ -319,6 +419,55 @@ export default function Index({ users, emailSecurity }: Props) {
                 </button>
                 <button type="submit" className="btn btn-primary" disabled={processing}>
                   {processing ? 'Creating...' : 'Create User Account'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit User Modal */}
+      {editingUser && (
+        <div
+          className="modal fade show d-block"
+          tabIndex={-1}
+          style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}
+        >
+          <div className="modal-dialog modal-dialog-centered">
+            <form onSubmit={handleUpdateUser} className="modal-content border-0 shadow-lg">
+              <div className="modal-header">
+                <h5 className="modal-title fw-bold" style={{ letterSpacing: '-0.01em' }}>
+                  Edit Hospital Staff User
+                </h5>
+                <button
+                  type="button"
+                  className="btn-close"
+                  onClick={handleCloseEditModal}
+                ></button>
+              </div>
+              <div className="modal-body p-4">
+                <StaffUserProfileFields
+                  idPrefix="edit-user"
+                  values={editForm.data}
+                  errors={editForm.errors}
+                  onChange={editForm.setData}
+                  lockRole={editingUser.id === currentUser?.id}
+                />
+              </div>
+              <div className="modal-footer">
+                <button
+                  type="button"
+                  className="btn btn-outline-secondary"
+                  onClick={handleCloseEditModal}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={editForm.processing}
+                >
+                  {editForm.processing ? 'Saving...' : 'Save Changes'}
                 </button>
               </div>
             </form>

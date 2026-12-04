@@ -73,6 +73,7 @@ class EmailOtpService
     {
         $latest = PasswordChangeOtp::query()
             ->where('user_id', $user->id)
+            ->where('email', $user->email)
             ->latest('id')
             ->first();
 

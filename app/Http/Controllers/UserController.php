@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\EmailSecuritySetting;
+use App\Models\PasswordChangeOtp;
 use App\Models\User;
 use App\Services\AuditService;
 use App\Support\SecurityInputSanitizer;
@@ -15,6 +16,15 @@ use Inertia\Response;
 
 class UserController extends Controller
 {
+    private const ALLOWED_ROLES = [
+        'administrator',
+        'doctor',
+        'nursing_staff',
+        'ot_staff',
+        'mrd_staff',
+        'auditor',
+    ];
+
     public function index(Request $request): Response
     {
         $user = $request->user();
@@ -35,28 +45,7 @@ class UserController extends Controller
             abort(403, 'Unauthorized action.');
         }
 
-        $request->merge([
-            'name' => SecurityInputSanitizer::cleanText($request->input('name')),
-            'email' => SecurityInputSanitizer::sanitizeEmail($request->input('email')),
-            'password' => SecurityInputSanitizer::sanitizeSecret($request->input('password')) ?? '',
-            'role' => strtolower(SecurityInputSanitizer::cleanText($request->input('role'))),
-            'doctor_reg_no' => SecurityInputSanitizer::cleanNullableText($request->input('doctor_reg_no')),
-            'department' => SecurityInputSanitizer::cleanNullableText($request->input('department')),
-            'password_change_enabled' => $request->has('password_change_enabled')
-                ? $request->boolean('password_change_enabled')
-                : ($request->input('role') === 'administrator'),
-        ]);
-
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:150'],
-            'email' => ['required', 'string', 'email', 'max:150', 'unique:users,email'],
-            'password' => ['required', 'string', 'min:8', 'max:128'],
-            'role' => ['required', Rule::in(['administrator', 'doctor', 'nursing_staff', 'ot_staff', 'mrd_staff', 'auditor'])],
-            'doctor_reg_no' => ['nullable', 'string', 'max:50'],
-            'department' => ['nullable', 'string', 'max:100'],
-            'password_change_enabled' => ['required', 'boolean'],
-        ]);
-
+        $validated = $this->sanitizeAndValidateProfile($request, requirePassword: true);
         $validated['password'] = Hash::make($validated['password']);
         $validated['is_active'] = true;
 
@@ -71,6 +60,95 @@ class UserController extends Controller
 
         return redirect()->route('users.index')
             ->with('status', "User '{$newUser->name}' created successfully.");
+    }
+
+    public function update(Request $request, User $user): RedirectResponse
+    {
+        $currentUser = $request->user();
+        if (!$currentUser->isAdmin()) {
+            abort(403, 'Unauthorized action.');
+        }
+
+        $validated = $this->sanitizeAndValidateProfile($request, editingUser: $user);
+
+        if ($user->id === $currentUser->id && $validated['role'] !== 'administrator') {
+            return back()->withErrors([
+                'role' => 'You cannot remove your own Administrator role.',
+            ]);
+        }
+
+        $oldEmail = $user->email;
+        $emailChanged = mb_strtolower($oldEmail, 'UTF-8') !== mb_strtolower($validated['email'], 'UTF-8');
+
+        $user->fill($validated);
+        $user->save();
+
+        if ($emailChanged) {
+            PasswordChangeOtp::query()
+                ->where('user_id', $user->id)
+                ->whereNull('consumed_at')
+                ->update(['consumed_at' => now()]);
+        }
+
+        $detail = $emailChanged
+            ? "User {$user->name} updated by {$currentUser->name} (email changed: {$oldEmail} -> {$user->email})"
+            : "User {$user->name} ({$user->email}) details updated by {$currentUser->name}";
+
+        AuditService::log('user.updated', 'User', $user->id, $detail);
+
+        return redirect()->route('users.index')
+            ->with('status', "User '{$user->name}' updated successfully.");
+    }
+
+    /**
+     * Sanitize and validate staff user profile inputs before storing to database.
+     *
+     * @return array<string, mixed>
+     */
+    private function sanitizeAndValidateProfile(
+        Request $request,
+        bool $requirePassword = false,
+        ?User $editingUser = null
+    ): array {
+        $role = strtolower(SecurityInputSanitizer::cleanText($request->input('role')));
+
+        $merged = [
+            'name' => SecurityInputSanitizer::cleanText($request->input('name')),
+            'email' => SecurityInputSanitizer::sanitizeEmail($request->input('email')),
+            'role' => $role,
+            'doctor_reg_no' => SecurityInputSanitizer::cleanNullableText($request->input('doctor_reg_no')),
+            'department' => SecurityInputSanitizer::cleanNullableText($request->input('department')),
+            'password_change_enabled' => $request->has('password_change_enabled')
+                ? $request->boolean('password_change_enabled')
+                : ($editingUser ? (bool) $editingUser->password_change_enabled : ($role === 'administrator')),
+        ];
+
+        if ($requirePassword) {
+            $merged['password'] = SecurityInputSanitizer::sanitizeSecret($request->input('password')) ?? '';
+        }
+
+        $request->merge($merged);
+
+        $rules = [
+            'name' => ['required', 'string', 'max:150'],
+            'email' => [
+                'required',
+                'string',
+                'email:rfc',
+                'max:150',
+                Rule::unique('users', 'email')->ignore($editingUser?->id),
+            ],
+            'role' => ['required', Rule::in(self::ALLOWED_ROLES)],
+            'doctor_reg_no' => ['nullable', 'string', 'max:50'],
+            'department' => ['nullable', 'string', 'max:100'],
+            'password_change_enabled' => ['required', 'boolean'],
+        ];
+
+        if ($requirePassword) {
+            $rules['password'] = ['required', 'string', 'min:8', 'max:128'];
+        }
+
+        return $request->validate($rules);
     }
 
     public function togglePasswordPermission(Request $request, User $user): RedirectResponse
