@@ -112,6 +112,14 @@ class DatabaseSeeder extends Seeder
                 'effective_date' => now()->toDateString(),
             ],
             [
+                'template_code' => 'discharge_at_request',
+                'version_tag' => 'v1.0-draft',
+                'title' => 'Discharge Summary - At Request',
+                'description' => 'Discharge summary format for patients discharged on request.',
+                'is_approved_by_hospital' => false,
+                'effective_date' => now()->toDateString(),
+            ],
+            [
                 'template_code' => 'ot_notes',
                 'version_tag' => 'v1.0-draft',
                 'title' => 'Operation Theatre Notes & Record of Surgery',

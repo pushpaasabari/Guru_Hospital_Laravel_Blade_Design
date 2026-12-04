@@ -647,4 +647,109 @@ class DischargeSummaryFormatsTest extends TestCase
             'created_at' => '2026-08-08 16:30:00',
         ]);
     }
+
+    public function test_discharge_at_request_format_saves_filters_and_renders_dedicated_pdf_title(): void
+    {
+        // 1. Create admission with Discharge At Request format via Stage 1 Store
+        $storeResponse = $this->actingAs($this->doctor)->post(route('admissions.store'), [
+            'patient_name' => 'Ramesh Kumar',
+            'uhid' => 'GH-REQ-01',
+            'ip_no' => 'IP-REQ-01',
+            'age' => '48',
+            'sex' => 'Male',
+            'admission_at' => '2026-12-01 09:30:00',
+            'discharge_at' => '2026-12-03 14:00:00',
+            'diagnosis' => 'Acute Cholecystitis',
+            'department' => 'General Surgery',
+            'consultant' => 'Dr. N. Jayaprakash',
+            'format' => 'discharge_at_request',
+            'surgery_type' => 'medical',
+            'payment_mode' => 'Cash',
+        ]);
+
+        $admission = Admission::where('ip_no', 'IP-REQ-01')->firstOrFail();
+        $storeResponse->assertRedirect(route('admissions.clinical', $admission));
+        $this->assertSame('discharge_at_request', $admission->format);
+        $this->assertTrue($admission->isDischargeAtRequest());
+        $this->assertSame('DISCHARGE SUMMARY - AT REQUEST', $admission->discharge_summary_title);
+
+        // 2. Also verify updating an existing admission to Discharge At Request works cleanly
+        $updateResponse = $this->actingAs($this->doctor)->put(route('admissions.update', $admission), [
+            'patient_name' => 'Ramesh Kumar',
+            'uhid' => 'GH-REQ-01',
+            'ip_no' => 'IP-REQ-01',
+            'age' => '48',
+            'sex' => 'Male',
+            'admission_at' => '2026-12-01 09:30:00',
+            'discharge_at' => '2026-12-03 14:00:00',
+            'diagnosis' => 'Acute Cholecystitis',
+            'department' => 'General Surgery',
+            'consultant' => 'Dr. N. Jayaprakash',
+            'format' => 'discharge_at_request',
+            'surgery_type' => 'medical',
+            'payment_mode' => 'Cash',
+            'next_step' => 'preview',
+        ]);
+        $updateResponse->assertRedirect(route('documents.preview', $admission));
+
+        // 3. Filter in Admissions Directory & Day Report
+        $this->actingAs($this->doctor)
+            ->get(route('admissions.index', ['format' => 'discharge_at_request']))
+            ->assertStatus(200)
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.format', 'discharge_at_request')
+                ->where('admissions.data.0.ip_no', 'IP-REQ-01')
+                ->where('admissions.data.0.format', 'discharge_at_request')
+            );
+
+        // 4. Document Pack preview receives format & metadata title reflects Discharge Summary - At Request
+        $this->actingAs($this->doctor)
+            ->get(route('documents.preview', $admission))
+            ->assertStatus(200)
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Documents/Pack')
+                ->where('admission.format', 'discharge_at_request')
+            );
+
+        $pdfService = app(\App\Services\DocumentPackPdfService::class);
+        $meta = $pdfService->resolveDocumentMetadata('discharge_summary', $admission);
+        $this->assertSame('Discharge Summary - At Request', $meta['title']);
+        $this->assertStringContainsString('Discharge Summary - At Request', $meta['headerTitle']);
+
+        // 5. Individual Discharge Summary & Complete Pack Blade views render DISCHARGE SUMMARY - AT REQUEST
+        $dsHtml = view('pdf.discharge-summary-a4', ['admission' => $admission])->render();
+        $this->assertStringContainsString('DISCHARGE SUMMARY - AT REQUEST', $dsHtml);
+        $this->assertStringNotContainsString('>DISCHARGE SUMMARY<', $dsHtml);
+        $this->assertStringContainsString('a4-doc-title--at-request', $dsHtml);
+
+        $packHtml = view('pdf.pack', ['admission' => $admission])->render();
+        $this->assertStringContainsString('DISCHARGE SUMMARY - AT REQUEST', $packHtml);
+        $this->assertStringNotContainsString('>DISCHARGE SUMMARY<', $packHtml);
+
+        // 6. Standard format still renders DISCHARGE SUMMARY without - AT REQUEST
+        $generalAdmission = Admission::create([
+            'patient_name' => 'Standard Format Patient',
+            'uhid' => 'GH-GEN-CHK',
+            'ip_no' => 'IP-GEN-CHK',
+            'admission_at' => '2026-12-01 10:00:00',
+            'discharge_at' => '2026-12-03 11:00:00',
+            'diagnosis' => 'Viral Fever',
+            'format' => 'general',
+            'surgery_type' => 'medical',
+            'created_by' => $this->doctor->id,
+            'status' => 'draft',
+        ]);
+        $generalHtml = view('pdf.discharge-summary-a4', ['admission' => $generalAdmission])->render();
+        $this->assertStringContainsString('>DISCHARGE SUMMARY<', $generalHtml);
+        $this->assertStringNotContainsString('DISCHARGE SUMMARY - AT REQUEST', $generalHtml);
+
+        // 7. Real Playwright PDF compiles cleanly to 2 pages with mandatory 223x304 mm dimensions
+        $pdfBytes = $pdfService->generateWithPlaywright($admission, 'discharge_summary');
+        $this->assertStringStartsWith('%PDF-', $pdfBytes);
+        preg_match('/\/Type\s*\/Pages[^>]*\/Count\s+(\d+)/', $pdfBytes, $pageMatch);
+        $this->assertEquals(2, (int) ($pageMatch[1] ?? 0));
+        preg_match('/\/MediaBox\s*\[\s*0\s+0\s+([0-9.]+)\s+([0-9.]+)\s*\]/', $pdfBytes, $boxMatch);
+        $this->assertEqualsWithDelta(223.0, ((float) ($boxMatch[1] ?? 0)) * 25.4 / 72, 0.5);
+        $this->assertEqualsWithDelta(304.0, ((float) ($boxMatch[2] ?? 0)) * 25.4 / 72, 0.5);
+    }
 }

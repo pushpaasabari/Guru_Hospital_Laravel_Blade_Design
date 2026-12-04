@@ -83,7 +83,7 @@
                         @endif
                         <div style="margin-top: 3px;">
                             <span class="badge badge-neutral">{{ $stayLabel }}</span>
-                            <span class="badge badge-neutral" style="text-transform: uppercase;">{{ $item->format ?: 'general' }}</span>
+                            <span class="badge badge-neutral" style="text-transform: uppercase;">{{ \App\Models\Admission::formatDisplayLabel($item->format) }}</span>
                         </div>
                         @if($item->department || $item->ward_room_no)
                             <div class="meta-line" style="margin-top: 2px;">

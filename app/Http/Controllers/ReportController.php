@@ -166,10 +166,10 @@ class ReportController extends Controller
             return $this->exportDayCsv($sections, $section, $label);
         }
 
-        $deliveries = $allMatches->filter(fn ($a) => $a->surgery_type === 'delivery' || $a->newborns->isNotEmpty());
+        $deliveries = $allMatches->filter(fn($a) => $a->surgery_type === 'delivery' || $a->newborns->isNotEmpty());
         $censusDeliveries = $inpatientsList->merge($admissionsList)->merge($dischargesList)
             ->unique('id')
-            ->filter(fn ($a) => $a->surgery_type === 'delivery' || $a->newborns->isNotEmpty());
+            ->filter(fn($a) => $a->surgery_type === 'delivery' || $a->newborns->isNotEmpty());
 
         $metrics = [
             'total_cases' => $allMatches->count(),
@@ -263,8 +263,8 @@ class ReportController extends Controller
                 $adm->setAttribute(
                     'stay_days',
                     $dischDay
-                        ? max(1, (int) $admitDay->diffInDays($dischDay))
-                        : max(1, (int) $admitDay->diffInDays($censusEnd) + 1)
+                    ? max(1, (int) $admitDay->diffInDays($dischDay))
+                    : max(1, (int) $admitDay->diffInDays($censusEnd) + 1)
                 );
                 $adm->setAttribute(
                     'census_stay_days',
@@ -369,13 +369,13 @@ class ReportController extends Controller
         }
 
         $allMatches = (clone $query)->get();
-        $insuranceCount = $allMatches->filter(fn ($a) => $a->isInsurance() || in_array($a->format, ['cmchistn', 'private'], true))->count();
+        $insuranceCount = $allMatches->filter(fn($a) => $a->isInsurance() || in_array($a->format, ['cmchistn', 'private'], true))->count();
 
         $metrics = [
             'total_files' => $allMatches->count(),
-            'discharged_count' => $allMatches->filter(fn ($a) => !empty($a->discharge_at))->count(),
-            'icd_coded_count' => $allMatches->filter(fn ($a) => trim((string) $a->icd_code) !== '')->count(),
-            'mrd_signed_count' => $allMatches->filter(fn ($a) => trim((string) $a->mrd_incharge_name) !== '')->count(),
+            'discharged_count' => $allMatches->filter(fn($a) => !empty($a->discharge_at))->count(),
+            'icd_coded_count' => $allMatches->filter(fn($a) => trim((string) $a->icd_code) !== '')->count(),
+            'mrd_signed_count' => $allMatches->filter(fn($a) => trim((string) $a->mrd_incharge_name) !== '')->count(),
             'generated_count' => $allMatches->where('status', 'generated')->count(),
             'insurance_count' => $insuranceCount,
             'cash_count' => $allMatches->count() - $insuranceCount,
@@ -438,7 +438,7 @@ class ReportController extends Controller
         $query = Admission::query()
             ->where(function ($q) {
                 $q->where('surgery_type', 'delivery')
-                  ->orWhereHas('newborns');
+                    ->orWhereHas('newborns');
             })
             ->with('newborns')
             ->latest('admission_at');
@@ -455,10 +455,10 @@ class ReportController extends Controller
         if ($search = trim((string) $request->input('search'))) {
             $query->where(function ($q) use ($search) {
                 $q->where('patient_name', 'like', "%{$search}%")
-                  ->orWhere('uhid', 'like', "%{$search}%")
-                  ->orWhere('ip_no', 'like', "%{$search}%")
-                  ->orWhere('procedure_name', 'like', "%{$search}%")
-                  ->orWhere('procedure_done', 'like', "%{$search}%");
+                    ->orWhere('uhid', 'like', "%{$search}%")
+                    ->orWhere('ip_no', 'like', "%{$search}%")
+                    ->orWhere('procedure_name', 'like', "%{$search}%")
+                    ->orWhere('procedure_done', 'like', "%{$search}%");
             });
         }
 
@@ -466,7 +466,7 @@ class ReportController extends Controller
         if ($deliveryType = $request->input('delivery_type')) {
             $query->where(function ($q) use ($deliveryType) {
                 $q->where('procedure_name', 'like', "%{$deliveryType}%")
-                  ->orWhere('procedure_done', 'like', "%{$deliveryType}%");
+                    ->orWhere('procedure_done', 'like', "%{$deliveryType}%");
             });
         }
 
@@ -474,9 +474,9 @@ class ReportController extends Controller
         if ($doctor = $request->input('doctor')) {
             $query->where(function ($q) use ($doctor) {
                 $q->where('surgeon', 'like', "%{$doctor}%")
-                  ->orWhere('assisted_surgeon', 'like', "%{$doctor}%")
-                  ->orWhere('consultant', 'like', "%{$doctor}%")
-                  ->orWhere('pediatrician_name', 'like', "%{$doctor}%");
+                    ->orWhere('assisted_surgeon', 'like', "%{$doctor}%")
+                    ->orWhere('consultant', 'like', "%{$doctor}%")
+                    ->orWhere('pediatrician_name', 'like', "%{$doctor}%");
             });
         }
 
@@ -499,8 +499,8 @@ class ReportController extends Controller
 
         $allNewborns = $allDeliveries->flatMap->newborns;
         $totalBabies = $allNewborns->count();
-        $maleBabies = $allNewborns->filter(fn ($b) => strtolower(trim((string) $b->sex)) === 'male')->count();
-        $femaleBabies = $allNewborns->filter(fn ($b) => strtolower(trim((string) $b->sex)) === 'female')->count();
+        $maleBabies = $allNewborns->filter(fn($b) => strtolower(trim((string) $b->sex)) === 'male')->count();
+        $femaleBabies = $allNewborns->filter(fn($b) => strtolower(trim((string) $b->sex)) === 'female')->count();
         $avgWeightKg = $totalBabies > 0 ? round($allNewborns->whereNotNull('birth_weight_kg')->avg('birth_weight_kg'), 2) : 0;
 
         $lscsCount = $allDeliveries->filter(function ($a) {
@@ -524,7 +524,8 @@ class ReportController extends Controller
         ];
 
         $perPage = (int) $request->input('per_page', 25);
-        if ($perPage < 5 || $perPage > 200) $perPage = 25;
+        if ($perPage < 5 || $perPage > 200)
+            $perPage = 25;
 
         $deliveries = $query->paginate($perPage)->withQueryString();
         $filters = $request->only(['date_from', 'date_to', 'search', 'delivery_type', 'doctor', 'baby_sex', 'per_page']);
@@ -755,8 +756,8 @@ class ReportController extends Controller
         $query = Admission::query()
             ->where(function ($q) {
                 $q->whereIn('surgery_type', ['other', 'delivery'])
-                  ->orWhereNotNull('procedure_done')
-                  ->orWhereNotNull('procedure_name');
+                    ->orWhereNotNull('procedure_done')
+                    ->orWhereNotNull('procedure_name');
             })
             ->latest('procedure_at')
             ->latest('admission_at');
@@ -773,11 +774,11 @@ class ReportController extends Controller
         if ($search = trim((string) $request->input('search'))) {
             $query->where(function ($q) use ($search) {
                 $q->where('patient_name', 'like', "%{$search}%")
-                  ->orWhere('uhid', 'like', "%{$search}%")
-                  ->orWhere('ip_no', 'like', "%{$search}%")
-                  ->orWhere('procedure_name', 'like', "%{$search}%")
-                  ->orWhere('procedure_done', 'like', "%{$search}%")
-                  ->orWhere('surgeon', 'like', "%{$search}%");
+                    ->orWhere('uhid', 'like', "%{$search}%")
+                    ->orWhere('ip_no', 'like', "%{$search}%")
+                    ->orWhere('procedure_name', 'like', "%{$search}%")
+                    ->orWhere('procedure_done', 'like', "%{$search}%")
+                    ->orWhere('surgeon', 'like', "%{$search}%");
             });
         }
 
@@ -785,7 +786,7 @@ class ReportController extends Controller
         if ($surgeon = $request->input('surgeon')) {
             $query->where(function ($q) use ($surgeon) {
                 $q->where('surgeon', 'like', "%{$surgeon}%")
-                  ->orWhere('assisted_surgeon', 'like', "%{$surgeon}%");
+                    ->orWhere('assisted_surgeon', 'like', "%{$surgeon}%");
             });
         }
 
@@ -793,7 +794,7 @@ class ReportController extends Controller
         if ($anaesthetist = $request->input('anaesthetist')) {
             $query->where(function ($q) use ($anaesthetist) {
                 $q->where('anaesthetist', 'like', "%{$anaesthetist}%")
-                  ->orWhere('assisted_anaesthetist', 'like', "%{$anaesthetist}%");
+                    ->orWhere('assisted_anaesthetist', 'like', "%{$anaesthetist}%");
             });
         }
 
@@ -824,14 +825,14 @@ class ReportController extends Controller
         $stentPlacedCount = $allSurgeries->whereNotNull('stent_removal_date')->count();
 
         $topSurgeons = $allSurgeries->whereNotNull('surgeon')
-            ->flatMap(fn ($s) => array_filter(array_map('trim', preg_split('/[;\r\n|]+/', (string) $s->surgeon) ?: [])))
+            ->flatMap(fn($s) => array_filter(array_map('trim', preg_split('/[;\r\n|]+/', (string) $s->surgeon) ?: [])))
             ->countBy()
             ->sortDesc()
             ->take(5)
             ->toArray();
 
         $anesthesiaBreakdown = $allSurgeries->whereNotNull('anaesthesia_type')
-            ->flatMap(fn ($s) => array_filter(array_map('trim', preg_split('/[;\r\n|]+/', (string) $s->anaesthesia_type) ?: [])))
+            ->flatMap(fn($s) => array_filter(array_map('trim', preg_split('/[;\r\n|]+/', (string) $s->anaesthesia_type) ?: [])))
             ->countBy()
             ->sortDesc()
             ->take(5)
@@ -846,7 +847,8 @@ class ReportController extends Controller
         ];
 
         $perPage = (int) $request->input('per_page', 25);
-        if ($perPage < 5 || $perPage > 200) $perPage = 25;
+        if ($perPage < 5 || $perPage > 200)
+            $perPage = 25;
 
         $surgeries = $query->paginate($perPage)->withQueryString();
         $filters = $request->only(['date_from', 'date_to', 'search', 'surgeon', 'anaesthetist', 'anaesthesia_type', 'format', 'per_page']);
@@ -879,11 +881,11 @@ class ReportController extends Controller
         if ($search = trim((string) $request->input('search'))) {
             $query->where(function ($q) use ($search) {
                 $q->where('patient_name', 'like', "%{$search}%")
-                  ->orWhere('uhid', 'like', "%{$search}%")
-                  ->orWhere('ip_no', 'like', "%{$search}%")
-                  ->orWhere('diagnosis', 'like', "%{$search}%")
-                  ->orWhere('consultant', 'like', "%{$search}%")
-                  ->orWhere('department', 'like', "%{$search}%");
+                    ->orWhere('uhid', 'like', "%{$search}%")
+                    ->orWhere('ip_no', 'like', "%{$search}%")
+                    ->orWhere('diagnosis', 'like', "%{$search}%")
+                    ->orWhere('consultant', 'like', "%{$search}%")
+                    ->orWhere('department', 'like', "%{$search}%");
             });
         }
 
@@ -917,11 +919,11 @@ class ReportController extends Controller
         $allMedical = $metricsQuery->get();
         $totalCases = $allMedical->count();
 
-        $activeInpatients = $allMedical->filter(fn ($a) => empty($a->discharge_at))->count();
-        $dischargedCases = $allMedical->filter(fn ($a) => !empty($a->discharge_at))->count();
+        $activeInpatients = $allMedical->filter(fn($a) => empty($a->discharge_at))->count();
+        $dischargedCases = $allMedical->filter(fn($a) => !empty($a->discharge_at))->count();
 
         // Calculate Average Length of Stay in Days
-        $stays = $allMedical->filter(fn ($a) => !empty($a->admission_at) && !empty($a->discharge_at))
+        $stays = $allMedical->filter(fn($a) => !empty($a->admission_at) && !empty($a->discharge_at))
             ->map(function ($a) {
                 return Carbon::parse($a->admission_at)->diffInDays(Carbon::parse($a->discharge_at)) ?: 1;
             });
@@ -943,7 +945,8 @@ class ReportController extends Controller
         ];
 
         $perPage = (int) $request->input('per_page', 25);
-        if ($perPage < 5 || $perPage > 200) $perPage = 25;
+        if ($perPage < 5 || $perPage > 200)
+            $perPage = 25;
 
         $medicalCases = $query->paginate($perPage)->withQueryString();
         $filters = $request->only(['date_from', 'date_to', 'search', 'department', 'consultant', 'status', 'payment_mode', 'per_page']);
@@ -976,9 +979,18 @@ class ReportController extends Controller
             ->get();
 
         $monthNames = [
-            1 => 'January', 2 => 'February', 3 => 'March', 4 => 'April',
-            5 => 'May', 6 => 'June', 7 => 'July', 8 => 'August',
-            9 => 'September', 10 => 'October', 11 => 'November', 12 => 'December',
+            1 => 'January',
+            2 => 'February',
+            3 => 'March',
+            4 => 'April',
+            5 => 'May',
+            6 => 'June',
+            7 => 'July',
+            8 => 'August',
+            9 => 'September',
+            10 => 'October',
+            11 => 'November',
+            12 => 'December',
         ];
 
         $monthlyStats = [];
@@ -990,9 +1002,9 @@ class ReportController extends Controller
             $deliveries = $subset->where('surgery_type', 'delivery')->count();
             $surgeries = $subset->where('surgery_type', 'other')->count();
             $medical = $subset->where('surgery_type', 'medical')->count();
-            $discharged = $subset->filter(fn ($a) => !empty($a->discharge_at))->count();
-            $insurance = $subset->filter(fn ($a) => !empty($a->payment_mode) && $a->payment_mode !== 'cash' && $a->payment_mode !== 'self')->count();
-            $cash = $subset->filter(fn ($a) => empty($a->payment_mode) || $a->payment_mode === 'cash' || $a->payment_mode === 'self')->count();
+            $discharged = $subset->filter(fn($a) => !empty($a->discharge_at))->count();
+            $insurance = $subset->filter(fn($a) => !empty($a->payment_mode) && $a->payment_mode !== 'cash' && $a->payment_mode !== 'self')->count();
+            $cash = $subset->filter(fn($a) => empty($a->payment_mode) || $a->payment_mode === 'cash' || $a->payment_mode === 'self')->count();
 
             $monthlyStats[] = [
                 'month_num' => $m,
@@ -1014,7 +1026,7 @@ class ReportController extends Controller
             'total_deliveries' => $yearAdmissions->where('surgery_type', 'delivery')->count(),
             'total_surgeries' => $yearAdmissions->where('surgery_type', 'other')->count(),
             'total_medical' => $yearAdmissions->where('surgery_type', 'medical')->count(),
-            'total_discharged' => $yearAdmissions->filter(fn ($a) => !empty($a->discharge_at))->count(),
+            'total_discharged' => $yearAdmissions->filter(fn($a) => !empty($a->discharge_at))->count(),
         ];
 
         // Specific month query or all
@@ -1045,7 +1057,8 @@ class ReportController extends Controller
         }
 
         $perPage = (int) $request->input('per_page', 25);
-        if ($perPage < 5 || $perPage > 200) $perPage = 25;
+        if ($perPage < 5 || $perPage > 200)
+            $perPage = 25;
 
         $admissions = $listQuery->paginate($perPage)->withQueryString();
 
@@ -1110,12 +1123,12 @@ class ReportController extends Controller
                     $adm->consultant,
                     $adm->pediatrician_name,
                     $adm->newborns->count(),
-                    $b1 ? ucfirst((string)$b1->sex) : '',
+                    $b1 ? ucfirst((string) $b1->sex) : '',
                     $b1 ? $b1->birth_weight_kg : '',
                     $b1 ? $b1->apgar_1_min : '',
                     $b1 ? $b1->apgar_5_min : '',
                     $b1 ? $b1->neonatal_care : '',
-                    $b2 ? ucfirst((string)$b2->sex) : '',
+                    $b2 ? ucfirst((string) $b2->sex) : '',
                     $b2 ? $b2->birth_weight_kg : '',
                 ]);
             }
@@ -1410,8 +1423,8 @@ class ReportController extends Controller
                                 $baby->birth_weight_kg ? 'Birth Wt ' . number_format((float) $baby->birth_weight_kg, 2) . ' kg' : null,
                                 $baby->discharge_weight_kg ? 'Disch Wt ' . number_format((float) $baby->discharge_weight_kg, 2) . ' kg' : null,
                                 ($baby->apgar_1_min !== null || $baby->apgar_5_min !== null)
-                                    ? 'APGAR ' . ($baby->apgar_1_min ?? '-') . '/' . ($baby->apgar_5_min ?? '-')
-                                    : null,
+                                ? 'APGAR ' . ($baby->apgar_1_min ?? '-') . '/' . ($baby->apgar_5_min ?? '-')
+                                : null,
                                 $baby->neonatal_care ? 'Care: ' . $baby->neonatal_care : null,
                                 $baby->notes ? 'Notes: ' . $baby->notes : null,
                                 $vaxStr,
@@ -1473,7 +1486,7 @@ class ReportController extends Controller
                         $deptWard,
                         $adm->consultant,
                         strtoupper((string) $adm->surgery_type),
-                        trim(strtoupper((string) $adm->format) . ($adm->payment_summary && $adm->payment_summary !== '—' ? ' — ' . $adm->payment_summary : '')),
+                        trim(strtoupper(Admission::formatDisplayLabel($adm->format)) . ($adm->payment_summary && $adm->payment_summary !== '—' ? ' — ' . $adm->payment_summary : '')),
                         $diagIcd,
                         $admitVitals,
                         $stayDaysVal ? $stayDaysVal . ' day(s)' : '',

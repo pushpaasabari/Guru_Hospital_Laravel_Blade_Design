@@ -12,6 +12,7 @@ import {
 import AdmissionStageNav from '../../Components/AdmissionStageNav';
 import PatientNameInput from '../../Components/PatientNameInput';
 import PaymentInsuranceFields from '../../Components/PaymentInsuranceFields';
+import { DISCHARGE_SUMMARY_FORMAT_OPTIONS } from '../../utils/dischargeFormatter';
 
 interface Props {
   clinicalStaff?: ClinicalStaffMember[];
@@ -468,10 +469,11 @@ export default function AdmissionsCreate({ clinicalStaff = [] }: Props) {
                   onChange={(e) => setData('format', e.target.value)}
                   required
                 >
-                  <option value="general">General (Standard Cash / TPA)</option>
-                  <option value="cmchistn">CMCHISTN Government Scheme</option>
-                  <option value="private">Private Insurance</option>
-                  <option value="employee">Hospital Employee</option>
+                  {DISCHARGE_SUMMARY_FORMAT_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
                 </select>
                 <div className="form-text text-muted small">
                   Determines the header style and layout for all generated documents.

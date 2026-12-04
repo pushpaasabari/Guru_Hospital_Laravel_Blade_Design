@@ -1,7 +1,11 @@
 import React from 'react';
 import { Link } from '@inertiajs/react';
 import { formatDate, formatDateTime } from '../utils/dateFormatter';
-import { formatBirthVaccinesText, formatPaymentSummary } from '../utils/dischargeFormatter';
+import {
+  formatBirthVaccinesText,
+  formatPaymentSummary,
+  formatSummaryFormatShortLabel,
+} from '../utils/dischargeFormatter';
 import { isNaturalDeliveryCase } from '../utils/deliveryMode';
 
 export interface NewbornItem {
@@ -469,7 +473,7 @@ export default function DayReportSectionTable({ sectionKey, items, censusDate }:
                         <div className="mt-1">
                           <span className="badge bg-light text-dark border">{stayBadge}</span>{' '}
                           <span className="badge bg-secondary-subtle text-dark border text-uppercase">
-                            {item.format || 'general'}
+                            {formatSummaryFormatShortLabel(item.format)}
                           </span>
                         </div>
                         {(item.department || item.ward_room_no) && (

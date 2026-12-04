@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\EmailSecuritySetting;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -35,21 +36,26 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
+        $user = $request->user();
+        $emailSetting = $user ? EmailSecuritySetting::current() : null;
+
         return [
             ...parent::share($request),
             'auth' => [
-                'user' => $request->user() ? [
-                    'id' => $request->user()->id,
-                    'name' => $request->user()->name,
-                    'email' => $request->user()->email,
-                    'role' => $request->user()->role,
-                    'doctor_reg_no' => $request->user()->doctor_reg_no,
-                    'department' => $request->user()->department,
-                    'is_admin' => $request->user()->isAdmin(),
-                    'can_edit' => $request->user()->canEditAdmissions(),
-                    'can_approve' => $request->user()->canApproveDocuments(),
-                    'can_view_audit' => $request->user()->canViewAuditLogs(),
-                    'can_generate_pdf' => $request->user()->canGeneratePdfs(),
+                'user' => $user ? [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'email' => $user->email,
+                    'role' => $user->role,
+                    'doctor_reg_no' => $user->doctor_reg_no,
+                    'department' => $user->department,
+                    'is_admin' => $user->isAdmin(),
+                    'can_edit' => $user->canEditAdmissions(),
+                    'can_approve' => $user->canApproveDocuments(),
+                    'can_view_audit' => $user->canViewAuditLogs(),
+                    'can_generate_pdf' => $user->canGeneratePdfs(),
+                    'password_change_enabled' => (bool) $user->password_change_enabled,
+                    'can_change_password' => $user->canChangeOwnPassword($emailSetting),
                 ] : null,
             ],
             'flash' => [

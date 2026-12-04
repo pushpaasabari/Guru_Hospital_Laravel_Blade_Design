@@ -757,6 +757,29 @@ export default function AdmissionsDischarge({
 
               <div className="col-md-6">
                 <label className="form-label fw-semibold text-dark">
+                  <i className="bi bi-chat-left-dots me-1 text-primary"></i> Follow-up Review Instructions
+                </label>
+                <input
+                  type="text"
+                  className="form-control"
+                  value={data.follow_up}
+                  onChange={(e) => setData('follow_up', e.target.value)}
+                  placeholder="e.g. Review after one week"
+                  list="reviewPresets"
+                />
+                <datalist id="reviewPresets">
+                  <option value="Review after one week" />
+                  <option value="Review after one week for Suture Removal" />
+                  <option value="Review after 5 days for Suture Removal" />
+                  <option value="Review after 10 days" />
+                  <option value="Review after 2 weeks" />
+                  <option value="Review SOS (as needed)" />
+                </datalist>
+                <div className="form-text text-muted small">Follow-up schedule for clinical review.</div>
+              </div>
+
+              <div className="col-md-6">
+                <label className="form-label fw-semibold text-dark">
                   <i className="bi bi-calendar-check me-1 text-primary"></i> Suture Removal / Review Date
                 </label>
                 <input
@@ -766,28 +789,6 @@ export default function AdmissionsDischarge({
                   onChange={(e) => setData('suture_removal_date', e.target.value)}
                 />
                 <div className="form-text text-muted small">Rendered in bold in the official discharge summary.</div>
-              </div>
-
-              <div className="col-md-6">
-                <label className="form-label fw-semibold text-dark">
-                  <i className="bi bi-chat-left-dots me-1 text-primary"></i> Follow-up Review Instructions
-                </label>
-                <input
-                  type="text"
-                  className="form-control"
-                  value={data.follow_up}
-                  onChange={(e) => setData('follow_up', e.target.value)}
-                  placeholder="e.g. Review after one week for Suture Removal"
-                  list="reviewPresets"
-                />
-                <datalist id="reviewPresets">
-                  <option value="Review after one week for Suture Removal" />
-                  <option value="Review after 5 days for Suture Removal" />
-                  <option value="Review after 10 days" />
-                  <option value="Review after 2 weeks" />
-                  <option value="Review SOS (as needed)" />
-                </datalist>
-                <div className="form-text text-muted small">Follow-up schedule for clinical review.</div>
               </div>
 
               <div className="col-12">

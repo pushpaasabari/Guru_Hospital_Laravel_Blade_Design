@@ -5,8 +5,11 @@ import {
   formatInvestigations,
   formatMedications,
   formatNewborns,
+  formatSummaryFormatShortLabel,
   formatSurgeryPerformed,
   formatSurgicalAdvice,
+  getDischargeSummarySchemeLabel,
+  getDischargeSummaryTitle,
   getInsuranceDetailsList,
   groupInvestigationsForGrid,
 } from '../utils/dischargeFormatter';
@@ -191,14 +194,10 @@ export default function DigitalDischargeSummaryPreview({
   digitalSummary,
   formatDateTime,
 }: Props) {
-  const schemeLabel =
-    admission.format === 'cmchistn'
-      ? 'CMCHISTN Government Health Insurance Scheme'
-      : admission.format === 'private'
-      ? 'Private Insurance / TPA Scheme'
-      : admission.format === 'employee'
-      ? 'Hospital Employee Healthcare Scheme'
-      : 'General Discharge Record';
+  const isAtRequest = (admission.format || '').trim().toLowerCase() === 'discharge_at_request';
+  const docTitle = getDischargeSummaryTitle(admission.format);
+  const schemeLabel = getDischargeSummarySchemeLabel(admission.format);
+  const formatDisplayLabel = formatSummaryFormatShortLabel(admission.format).toUpperCase();
 
   const deptSubtitle = [admission.department || null, schemeLabel].filter(Boolean).join(' | ');
   const mrdNo = digitalSummary?.resolved_mrd_no || resolveMrdNo(admission.mrd_no, admission.ip_no) || '—';
@@ -375,7 +374,7 @@ export default function DigitalDischargeSummaryPreview({
           className="text-end text-muted small mb-2 no-print"
           style={{ fontSize: '10.5px', letterSpacing: '0.05em', fontWeight: 600 }}
         >
-          DOCUMENT 1 OF 3: DIGITAL DISCHARGE SUMMARY — PAGE 1 ({admission.format.toUpperCase()})
+          DOCUMENT 1 OF 3: DIGITAL DISCHARGE SUMMARY — PAGE 1 ({formatDisplayLabel})
         </div>
 
         {admission.status === 'draft' && (
@@ -397,7 +396,7 @@ export default function DigitalDischargeSummaryPreview({
         )}
 
         {/* 1. Document Header */}
-        <div className="a4-header-band">
+        <div className={`a4-header-band ${isAtRequest ? 'a4-header-band--at-request' : ''}`}>
           <table className="a4-header-table">
             <tbody>
               <tr>
@@ -406,7 +405,9 @@ export default function DigitalDischargeSummaryPreview({
                   <span className="a4-meta-val">{mrdNo}</span>
                 </td>
                 <td className="a4-header-center">
-                  <h1 className="a4-doc-title">DISCHARGE SUMMARY</h1>
+                  <h1 className={`a4-doc-title ${isAtRequest ? 'a4-doc-title--at-request' : ''}`}>
+                    {docTitle}
+                  </h1>
                   {deptSubtitle && <div className="a4-doc-subtitle">{deptSubtitle}</div>}
                 </td>
                 <td className="a4-header-right">
@@ -680,7 +681,7 @@ export default function DigitalDischargeSummaryPreview({
           className="text-end text-muted small mb-2 no-print"
           style={{ fontSize: '10.5px', letterSpacing: '0.05em', fontWeight: 600 }}
         >
-          DOCUMENT 1 OF 3: DIGITAL DISCHARGE SUMMARY — PAGE 2 ({admission.format.toUpperCase()})
+          DOCUMENT 1 OF 3: DIGITAL DISCHARGE SUMMARY — PAGE 2 ({formatDisplayLabel})
         </div>
 
         {/* 8. Operative & Postoperative Notes */}

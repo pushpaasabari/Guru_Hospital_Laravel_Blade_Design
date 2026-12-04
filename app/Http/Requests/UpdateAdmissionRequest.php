@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Http\Requests\Concerns\HasClinicalInputNormalization;
 use App\Http\Requests\Concerns\HasInsuranceValidationRules;
 use App\Http\Requests\Concerns\HasNewbornValidationRules;
+use App\Models\Admission;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -50,7 +51,7 @@ class UpdateAdmissionRequest extends FormRequest
             'ward_room_no' => ['nullable', 'string', 'max:50'],
 
             // Workflow Configurations
-            'format' => ['required', Rule::in(['general', 'cmchistn', 'private', 'employee'])],
+            'format' => ['required', Rule::in(Admission::FORMATS)],
             'surgery_type' => ['required', Rule::in(['delivery', 'other', 'medical'])],
             'diagnosis' => ['required', 'string', 'max:3000'],
 

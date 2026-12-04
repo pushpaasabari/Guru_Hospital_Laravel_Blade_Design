@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import { downloadReportFile } from '../../utils/reportDownload';
+import { DISCHARGE_SUMMARY_FORMAT_OPTIONS } from '../../utils/dischargeFormatter';
 
 export type DeliveryCategoryKey =
   | 'all'
@@ -1173,10 +1174,11 @@ export default function DeliveryReport({
                 onChange={(e) => setFormat(e.target.value)}
               >
                 <option value="">All Formats</option>
-                <option value="general">General</option>
-                <option value="cmchistn">CMCHISTN</option>
-                <option value="private">Private Insurance</option>
-                <option value="employee">Employee</option>
+                {DISCHARGE_SUMMARY_FORMAT_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.shortLabel}
+                  </option>
+                ))}
               </select>
             </div>
 

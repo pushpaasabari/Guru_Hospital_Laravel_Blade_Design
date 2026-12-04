@@ -92,7 +92,7 @@ export default function PaymentInsuranceFields({
         policy_holder_relation: '',
         policy_validity: '',
       };
-      if (syncFormat) {
+      if (syncFormat && data.format !== 'discharge_at_request') {
         patch.format = 'general';
       }
       onPatch(patch);
@@ -112,7 +112,7 @@ export default function PaymentInsuranceFields({
         policy_holder_relation: '',
         policy_validity: '',
       };
-      if (syncFormat) {
+      if (syncFormat && data.format !== 'discharge_at_request') {
         patch.format = 'general';
       }
       onPatch(patch);
@@ -132,7 +132,7 @@ export default function PaymentInsuranceFields({
       insurance_type: inferredType,
       pre_auth_status: data.pre_auth_status || 'Pending',
     };
-    if (syncFormat) {
+    if (syncFormat && data.format !== 'discharge_at_request') {
       patch.format = mapInsuranceTypeToFormat(inferredType);
     }
     onPatch(patch);
@@ -142,7 +142,7 @@ export default function PaymentInsuranceFields({
     const patch: Partial<PaymentInsuranceData> = {
       insurance_type: nextType,
     };
-    if (syncFormat && nextType) {
+    if (syncFormat && nextType && data.format !== 'discharge_at_request') {
       patch.format = mapInsuranceTypeToFormat(nextType);
     }
     onPatch(patch);

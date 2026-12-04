@@ -35,6 +35,7 @@ class AuthController extends Controller
             }
 
             $request->session()->regenerate();
+            $request->session()->put('auth_session_version', max(1, (int) ($user->session_version ?? 1)));
 
             AuditService::log('user.login', 'User', $user->id, "User {$user->name} logged in successfully.");
 

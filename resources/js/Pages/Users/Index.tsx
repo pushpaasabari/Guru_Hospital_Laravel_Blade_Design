@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Head, router, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 
 interface User {
@@ -10,13 +10,18 @@ interface User {
   doctor_reg_no?: string;
   department?: string;
   is_active: boolean;
+  password_change_enabled?: boolean;
 }
 
 interface Props {
   users: User[];
+  emailSecurity?: {
+    allow_password_change?: boolean;
+    is_smtp_configured?: boolean;
+  };
 }
 
-export default function Index({ users }: Props) {
+export default function Index({ users, emailSecurity }: Props) {
   const { auth } = usePage<{ auth: { user: any } }>().props;
   const currentUser = auth.user;
   const [modalOpen, setModalOpen] = useState(false);
@@ -28,6 +33,7 @@ export default function Index({ users }: Props) {
     role: 'doctor',
     doctor_reg_no: '',
     department: '',
+    password_change_enabled: false,
   });
 
   const handleCreateUser = (e: React.FormEvent) => {
@@ -46,6 +52,13 @@ export default function Index({ users }: Props) {
     }
   };
 
+  const handleTogglePasswordPermission = (user: User) => {
+    const nextAction = user.password_change_enabled ? 'revoke' : 'activate';
+    if (confirm(`Are you sure you want to ${nextAction} self password change permission for ${user.name}?`)) {
+      router.patch(`/users/${user.id}/toggle-password-permission`, {}, { preserveScroll: true });
+    }
+  };
+
   return (
     <AppLayout>
       <Head title="Staff User Management — Guru Hospital" />
@@ -60,26 +73,44 @@ export default function Index({ users }: Props) {
             permissions.
           </p>
         </div>
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={() => setModalOpen(true)}
-        >
-          <i className="bi bi-person-plus-fill me-1"></i> Add Hospital Staff User
-        </button>
+        <div className="d-flex flex-wrap gap-2">
+          <Link href="/admin/email-security" className="btn btn-outline-secondary">
+            <i className="bi bi-shield-lock me-1"></i> Email &amp; Password Settings
+          </Link>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => setModalOpen(true)}
+          >
+            <i className="bi bi-person-plus-fill me-1"></i> Add Hospital Staff User
+          </button>
+        </div>
       </div>
+
+      {emailSecurity && !emailSecurity.allow_password_change && (
+        <div className="alert alert-info border-0 shadow-sm d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+          <span className="small">
+            <i className="bi bi-info-circle-fill me-2"></i>
+            Global <strong>Password Change via Email OTP</strong> is currently disabled in{' '}
+            <Link href="/admin/email-security" className="fw-semibold">
+              Email &amp; Password Settings
+            </Link>. Both global activation and per-user permission are required before staff can update their passwords.
+          </span>
+        </div>
+      )}
 
       <div className="card shadow-sm border-0" style={{ borderRadius: '20px' }}>
         <div className="table-responsive">
           <table className="table table-hover align-middle mb-0 fg-fit-table fg-mobile-stack-table">
             <thead className="table-light text-muted small text-uppercase">
               <tr>
-                <th style={{ width: '27%' }}>Staff Name &amp; Email</th>
-                <th style={{ width: '16%' }}>Role &amp; Permissions</th>
-                <th style={{ width: '15%' }}>Department</th>
-                <th style={{ width: '15%' }}>Doctor Reg No (TMC)</th>
-                <th style={{ width: '13%' }}>Status</th>
-                <th style={{ width: '14%' }} className="text-end">Actions</th>
+                <th style={{ width: '24%' }}>Staff Name &amp; Email</th>
+                <th style={{ width: '15%' }}>Role &amp; Permissions</th>
+                <th style={{ width: '13%' }}>Department</th>
+                <th style={{ width: '12%' }}>Doctor Reg No</th>
+                <th style={{ width: '10%' }}>Status</th>
+                <th style={{ width: '14%' }}>Password OTP Perm</th>
+                <th style={{ width: '12%' }} className="text-end">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -100,7 +131,7 @@ export default function Index({ users }: Props) {
                   <td data-label="Department">
                     <span className="small">{u.department || 'General'}</span>
                   </td>
-                  <td data-label="Doctor Reg No (TMC)">
+                  <td data-label="Doctor Reg No">
                     {u.doctor_reg_no ? (
                       <span className="badge bg-light text-dark border font-monospace">
                         {u.doctor_reg_no}
@@ -115,6 +146,30 @@ export default function Index({ users }: Props) {
                     ) : (
                       <span className="badge badge-returned_for_correction">Deactivated</span>
                     )}
+                  </td>
+                  <td data-label="Password OTP Perm">
+                    <div className="d-flex flex-wrap align-items-center gap-1">
+                      <span
+                        className={`badge ${
+                          u.password_change_enabled
+                            ? 'bg-success-subtle text-success border border-success-subtle'
+                            : 'bg-light text-muted border'
+                        }`}
+                        style={{ fontSize: '10.5px' }}
+                      >
+                        {u.password_change_enabled ? 'Activated' : 'Not Activated'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleTogglePasswordPermission(u)}
+                        className={`btn btn-sm py-0 px-2 ${
+                          u.password_change_enabled ? 'btn-outline-warning' : 'btn-outline-primary'
+                        }`}
+                        style={{ fontSize: '11px', borderRadius: '6px' }}
+                      >
+                        {u.password_change_enabled ? 'Revoke' : 'Activate'}
+                      </button>
+                    </div>
                   </td>
                   <td className="text-end" data-label="Actions">
                     {u.id !== currentUser?.id ? (
@@ -229,18 +284,31 @@ export default function Index({ users }: Props) {
                   )}
                 </div>
 
-                <div className="mb-3">
-                  <label className="form-label fw-semibold">Department / Unit</label>
-                  <input
-                    type="text"
-                    className={`form-control ${errors.department ? 'is-invalid' : ''}`}
-                    placeholder="e.g. General Surgery, OBGYN, OT"
-                    value={data.department}
-                    onChange={(e) => setData('department', e.target.value)}
-                  />
-                  {errors.department && <div className="invalid-feedback">{errors.department}</div>}
+                  <div className="mb-3">
+                    <label className="form-label fw-semibold">Department / Unit</label>
+                    <input
+                      type="text"
+                      className={`form-control ${errors.department ? 'is-invalid' : ''}`}
+                      placeholder="e.g. General Surgery, OBGYN, OT"
+                      value={data.department}
+                      onChange={(e) => setData('department', e.target.value)}
+                    />
+                    {errors.department && <div className="invalid-feedback">{errors.department}</div>}
+                  </div>
+
+                  <div className="form-check form-switch mb-2">
+                    <input
+                      id="new-user-pwd-perm"
+                      type="checkbox"
+                      className="form-check-input"
+                      checked={data.password_change_enabled}
+                      onChange={(e) => setData('password_change_enabled', e.target.checked)}
+                    />
+                    <label htmlFor="new-user-pwd-perm" className="form-check-label small fw-semibold">
+                      Activate Self Password Change Permission (via Email OTP)
+                    </label>
+                  </div>
                 </div>
-              </div>
               <div className="modal-footer">
                 <button
                   type="button"

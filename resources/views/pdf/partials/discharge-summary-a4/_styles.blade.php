@@ -129,6 +129,18 @@
         margin: 0 0 1px 0;
         line-height: 1.1;
     }
+    .a4-header-band--at-request .a4-header-left,
+    .a4-header-band--at-request .a4-header-right {
+        width: 19%;
+    }
+    .a4-header-band--at-request .a4-header-center {
+        width: 62%;
+    }
+    .a4-doc-title.a4-doc-title--at-request {
+        font-size: 13.5pt;
+        letter-spacing: 0.4px;
+        white-space: nowrap;
+    }
     .a4-doc-subtitle {
         font-size: 9.5pt;
         font-weight: 500;
@@ -753,6 +765,7 @@
 
     .a4-compact-1 .a4-header-band { padding-bottom: 2px; margin-bottom: 3px; }
     .a4-compact-1 .a4-doc-title { font-size: 14pt; }
+    .a4-compact-1 .a4-doc-title.a4-doc-title--at-request { font-size: 12.2pt; }
     .a4-compact-1 .a4-section-hdr { margin-top: 2.5px; margin-bottom: 1.5px; font-size: 8.8pt; }
     .a4-compact-1 .a4-val, .a4-compact-1 .a4-table td { font-size: 8.2pt; line-height: 1.2; }
     .a4-compact-1 .a4-inv-card { min-height: 30px; padding: 2px 3px; }
@@ -762,6 +775,7 @@
 
     .a4-compact-2 .a4-header-band { padding-bottom: 1.5px; margin-bottom: 2px; }
     .a4-compact-2 .a4-doc-title { font-size: 13pt; }
+    .a4-compact-2 .a4-doc-title.a4-doc-title--at-request { font-size: 11.4pt; }
     .a4-compact-2 .a4-patient-name { font-size: 10pt; }
     .a4-compact-2 .a4-diagnosis-val { font-size: 9.8pt; }
     .a4-compact-2 .a4-val, .a4-compact-2 .a4-table td, .a4-compact-2 .a4-warning-text { font-size: 7.8pt; line-height: 1.16; }

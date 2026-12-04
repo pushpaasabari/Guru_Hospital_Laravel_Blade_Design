@@ -3,6 +3,7 @@ import { Head, router } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import DayReportSectionTable, { DayRecord, DaySectionKey } from '../../Components/DayReportSectionTable';
 import { formatDate } from '../../utils/dateFormatter';
+import { DISCHARGE_SUMMARY_FORMAT_OPTIONS } from '../../utils/dischargeFormatter';
 import { downloadReportFile } from '../../utils/reportDownload';
 
 interface Props {
@@ -372,10 +373,11 @@ export default function DayReport({ sections, metrics, filters, clinicalStaff }:
                 onChange={(e) => setFormat(e.target.value)}
               >
                 <option value="">All Formats</option>
-                <option value="general">General</option>
-                <option value="cmchistn">CMCHISTN</option>
-                <option value="private">Private / TPA</option>
-                <option value="employee">Employee</option>
+                {DISCHARGE_SUMMARY_FORMAT_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.shortLabel}
+                  </option>
+                ))}
               </select>
             </div>
 

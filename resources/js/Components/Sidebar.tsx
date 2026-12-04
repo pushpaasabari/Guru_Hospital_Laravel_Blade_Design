@@ -42,7 +42,16 @@ export default function Sidebar({ collapsed = false, onToggleCollapse }: Sidebar
     return currentPath.startsWith(path);
   };
 
-  const adminPaths = ['/templates', '/clinical-staff', '/anesthesia-types', '/users', '/backups', '/audit-logs', '/downloads'];
+  const adminPaths = [
+    '/templates',
+    '/clinical-staff',
+    '/anesthesia-types',
+    '/users',
+    '/admin/email-security',
+    '/backups',
+    '/audit-logs',
+    '/downloads',
+  ];
   const isAnyAdminActive = adminPaths.some((p) => isLinkActive(p));
 
   const reportPaths = ['/reports/day', '/reports/mrd', '/reports/birth', '/reports/delivery', '/reports/surgery', '/reports/medical', '/reports/month-wise', '/reports'];
@@ -473,6 +482,17 @@ export default function Sidebar({ collapsed = false, onToggleCollapse }: Sidebar
                           </Link>
 
                           <Link
+                            href="/admin/email-security"
+                            prefetch
+                            className={`fg-sidebar-sublink ${isLinkActive('/admin/email-security') ? 'active' : ''}`}
+                            onClick={closeMobile}
+                            title="Email Credentials & Password Security Settings"
+                          >
+                            <i className="bi bi-shield-lock text-primary"></i>
+                            <span>Email &amp; Password</span>
+                          </Link>
+
+                          <Link
                             href="/backups"
                             prefetch
                             className={`fg-sidebar-sublink ${isLinkActive('/backups') ? 'active' : ''}`}
@@ -515,10 +535,22 @@ export default function Sidebar({ collapsed = false, onToggleCollapse }: Sidebar
                 </div>
               </div>
             )}
+            {/* Account Security */}
+            <div className="fg-sidebar-section-label mt-3">Account</div>
+            <Link
+              href="/settings/password"
+              prefetch
+              className={`fg-sidebar-link ${isLinkActive('/settings/password') ? 'active' : ''}`}
+              onClick={closeMobile}
+              title="Password Change Settings & Active Sessions"
+            >
+              <i className="bi bi-key text-primary"></i>
+              <span>Password Settings</span>
+            </Link>
           </div>
         </div>
 
-        {/* Sidebar Footer: Staff User Card & Inline Logout */}
+        {/* Sidebar Footer: Staff User Card, Password Settings & Inline Logout */}
         {user && (
           <div className="fg-sidebar-footer">
             <div className="fg-sidebar-user-card" title={`${user.name} (${user.role?.replace(/_/g, ' ')})`}>
@@ -541,16 +573,28 @@ export default function Sidebar({ collapsed = false, onToggleCollapse }: Sidebar
                   </div>
                 )}
               </div>
-              <form onSubmit={handleLogout} className="m-0 p-0 flex-shrink-0">
-                <button
-                  type="submit"
-                  className="fg-sidebar-logout-icon-btn"
-                  title="Sign Out"
-                  aria-label="Sign Out"
+              <div className="d-flex align-items-center gap-1 flex-shrink-0">
+                <Link
+                  href="/settings/password"
+                  prefetch
+                  className={`fg-sidebar-settings-icon-btn ${isLinkActive('/settings/password') ? 'active' : ''}`}
+                  title="Password Change & Session Settings"
+                  aria-label="Password Change & Session Settings"
+                  onClick={closeMobile}
                 >
-                  <i className="bi bi-box-arrow-right"></i>
-                </button>
-              </form>
+                  <i className="bi bi-key-fill"></i>
+                </Link>
+                <form onSubmit={handleLogout} className="m-0 p-0 flex-shrink-0">
+                  <button
+                    type="submit"
+                    className="fg-sidebar-logout-icon-btn"
+                    title="Sign Out"
+                    aria-label="Sign Out"
+                  >
+                    <i className="bi bi-box-arrow-right"></i>
+                  </button>
+                </form>
+              </div>
             </div>
           </div>
         )}

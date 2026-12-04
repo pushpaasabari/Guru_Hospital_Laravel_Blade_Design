@@ -292,7 +292,7 @@
                     <td class="col-mrd">
                         <div class="mono" style="color: #0f5c63; font-size: 11.5px;">{{ $item->resolved_mrd_no ?: '—' }}</div>
                         @if($item->format)
-                            <div class="meta-line" style="text-transform: uppercase;">{{ $item->format }}</div>
+                            <div class="meta-line" style="text-transform: uppercase;">{{ \App\Models\Admission::formatDisplayLabel($item->format) }}</div>
                         @endif
                     </td>
                     <td class="col-patient">

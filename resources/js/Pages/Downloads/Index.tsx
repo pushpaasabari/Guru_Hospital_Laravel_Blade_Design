@@ -6,6 +6,7 @@ import {
   buildOperativeNotesExportUrl,
   ClinicalExamExportFilters,
 } from '../../Components/ActionDropdown';
+import { DISCHARGE_SUMMARY_FORMAT_OPTIONS } from '../../utils/dischargeFormatter';
 
 interface Props {
   stats: {
@@ -367,10 +368,11 @@ export default function DownloadsIndex({ stats, consultants }: Props) {
                 onChange={(e) => setFormat(e.target.value)}
               >
                 <option value="">All Formats</option>
-                <option value="general">General</option>
-                <option value="cmchistn">CMCHISTN</option>
-                <option value="private">Private</option>
-                <option value="employee">Employee</option>
+                {DISCHARGE_SUMMARY_FORMAT_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.shortLabel}
+                  </option>
+                ))}
               </select>
             </div>
 

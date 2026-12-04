@@ -12,6 +12,25 @@ use Illuminate\Http\Request;
 
 class Admission extends Model
 {
+    public const FORMAT_GENERAL = 'general';
+    public const FORMAT_CMCHISTN = 'cmchistn';
+    public const FORMAT_PRIVATE = 'private';
+    public const FORMAT_EMPLOYEE = 'employee';
+    public const FORMAT_AT_REQUEST = 'discharge_at_request';
+
+    /**
+     * Supported Discharge Summary formats.
+     *
+     * @var array<int, string>
+     */
+    public const FORMATS = [
+        self::FORMAT_GENERAL,
+        self::FORMAT_CMCHISTN,
+        self::FORMAT_PRIVATE,
+        self::FORMAT_EMPLOYEE,
+        self::FORMAT_AT_REQUEST,
+    ];
+
     protected $fillable = [
         'patient_name', 'attender_name', 'attender_relation', 'uhid', 'ip_no', 'picme_no', 'vhn_name', 'phc', 'age', 'sex', 'address', 'address_line1', 'address_line2', 'address_line3', 'contact',
         'admission_at', 'procedure_at', 'discharge_at', 'consultant',
@@ -691,6 +710,52 @@ class Admission extends Model
     public function isInsurance(): bool
     {
         return strtolower(trim((string) $this->payment_mode)) === 'insurance';
+    }
+
+    /**
+     * Determine whether this admission uses the Discharge At Request format.
+     */
+    public function isDischargeAtRequest(): bool
+    {
+        return strtolower(trim((string) $this->format)) === self::FORMAT_AT_REQUEST;
+    }
+
+    /**
+     * Resolve the main heading rendered on page 1 of the Discharge Summary.
+     */
+    public function getDischargeSummaryTitleAttribute(): string
+    {
+        return $this->isDischargeAtRequest()
+            ? 'DISCHARGE SUMMARY - AT REQUEST'
+            : 'DISCHARGE SUMMARY';
+    }
+
+    /**
+     * Resolve a concise human-readable label for a Discharge Summary format code.
+     */
+    public static function formatDisplayLabel(?string $format): string
+    {
+        return match (strtolower(trim((string) $format))) {
+            self::FORMAT_CMCHISTN => 'CMCHISTN',
+            self::FORMAT_PRIVATE => 'Private',
+            self::FORMAT_EMPLOYEE => 'Employee',
+            self::FORMAT_AT_REQUEST => 'Discharge At Request',
+            default => 'General',
+        };
+    }
+
+    /**
+     * Resolve the scheme subtitle shown under the Discharge Summary header.
+     */
+    public static function formatSchemeLabel(?string $format): string
+    {
+        return match (strtolower(trim((string) $format))) {
+            self::FORMAT_CMCHISTN => 'CMCHISTN Government Health Insurance Scheme',
+            self::FORMAT_PRIVATE => 'Private Insurance / TPA Scheme',
+            self::FORMAT_EMPLOYEE => 'Hospital Employee Healthcare Scheme',
+            self::FORMAT_AT_REQUEST => 'Patient Requested Discharge Record',
+            default => 'General Discharge Record',
+        };
     }
 
     /**

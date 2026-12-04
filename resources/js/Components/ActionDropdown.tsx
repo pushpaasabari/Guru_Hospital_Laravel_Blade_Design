@@ -269,8 +269,15 @@ export function buildDocumentPreviewMenuItems(admissionId: number): ActionDropdo
   ];
 }
 
-export function buildEditStageMenuItems(admissionId: number): ActionDropdownItem[] {
-  return [
+export function buildEditStageMenuItems(
+  admissionId: number,
+  headerLabel?: string
+): ActionDropdownItem[] {
+  const items: ActionDropdownItem[] = [];
+  if (headerLabel) {
+    items.push({ type: 'header', label: headerLabel });
+  }
+  items.push(
     {
       type: 'inertia',
       label: '1. Admission Details',
@@ -300,8 +307,9 @@ export function buildEditStageMenuItems(admissionId: number): ActionDropdownItem
       label: '5. Discharge Summary',
       href: `/admissions/${admissionId}/discharge`,
       iconClass: 'bi bi-clipboard2-check text-success',
-    },
-  ];
+    }
+  );
+  return items;
 }
 
 export function buildPdfDownloadMenuItems(
@@ -360,15 +368,13 @@ export function buildPdfDownloadMenuItems(
 
 export interface AdmissionRowActionOptions {
   isArchive: boolean;
-  canEdit: boolean;
   canDownloadPdf: boolean;
-  isEditableStatus: boolean;
   onCopyIntimation?: () => void;
 }
 
 /**
- * Build a unified per-row action menu combining Preview/Review, PDF downloads,
- * stage editing shortcuts, and document history into one dropdown.
+ * Build a per-row Actions menu combining Preview/Review, PDF downloads,
+ * copy intimation, and document history (kept separate from the Edit dropdown).
  */
 export function buildAdmissionRowActionMenuItems(
   admissionId: number,
@@ -392,14 +398,6 @@ export function buildAdmissionRowActionMenuItems(
     items.push(
       { type: 'divider' },
       ...buildPdfDownloadMenuItems(admissionId, 'Download PDFs & Message', options.onCopyIntimation)
-    );
-  }
-
-  if (options.canEdit && (options.isArchive || options.isEditableStatus)) {
-    items.push(
-      { type: 'divider' },
-      { type: 'header', label: 'Edit Clinical Workflow' },
-      ...buildEditStageMenuItems(admissionId)
     );
   }
 

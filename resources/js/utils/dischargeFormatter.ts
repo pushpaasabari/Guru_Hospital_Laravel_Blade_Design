@@ -1225,3 +1225,77 @@ export function formatPaymentSummary(admission: any): string {
   return parts.length > 0 ? `Insurance — ${parts.join(' | ')}` : 'Insurance';
 }
 
+export type DischargeSummaryFormat =
+  | 'general'
+  | 'cmchistn'
+  | 'private'
+  | 'employee'
+  | 'discharge_at_request';
+
+export interface DischargeSummaryFormatOption {
+  value: DischargeSummaryFormat;
+  label: string;
+  shortLabel: string;
+  schemeLabel: string;
+}
+
+export const DISCHARGE_SUMMARY_FORMAT_OPTIONS: ReadonlyArray<DischargeSummaryFormatOption> = [
+  {
+    value: 'general',
+    label: 'General (Standard Cash / TPA)',
+    shortLabel: 'General',
+    schemeLabel: 'General Discharge Record',
+  },
+  {
+    value: 'cmchistn',
+    label: 'CMCHISTN Government Scheme',
+    shortLabel: 'CMCHISTN',
+    schemeLabel: 'CMCHISTN Government Health Insurance Scheme',
+  },
+  {
+    value: 'private',
+    label: 'Private Insurance',
+    shortLabel: 'Private',
+    schemeLabel: 'Private Insurance / TPA Scheme',
+  },
+  {
+    value: 'employee',
+    label: 'Hospital Employee',
+    shortLabel: 'Employee',
+    schemeLabel: 'Hospital Employee Healthcare Scheme',
+  },
+  {
+    value: 'discharge_at_request',
+    label: 'Discharge At Request',
+    shortLabel: 'Discharge At Request',
+    schemeLabel: 'Patient Requested Discharge Record',
+  },
+];
+
+const FORMAT_OPTION_BY_VALUE: Record<string, DischargeSummaryFormatOption> = Object.fromEntries(
+  DISCHARGE_SUMMARY_FORMAT_OPTIONS.map((option) => [option.value, option])
+);
+
+export function getDischargeSummaryTitle(format?: string | null): string {
+  return (format || '').trim().toLowerCase() === 'discharge_at_request'
+    ? 'DISCHARGE SUMMARY - AT REQUEST'
+    : 'DISCHARGE SUMMARY';
+}
+
+export function getDischargeSummarySchemeLabel(format?: string | null): string {
+  const key = (format || '').trim().toLowerCase();
+  return FORMAT_OPTION_BY_VALUE[key]?.schemeLabel ?? 'General Discharge Record';
+}
+
+export function formatSummaryFormatShortLabel(format?: string | null): string {
+  const key = (format || '').trim().toLowerCase();
+  if (!key) return 'General';
+  return FORMAT_OPTION_BY_VALUE[key]?.shortLabel ?? format!.replace(/_/g, ' ');
+}
+
+export function formatSummaryFormatLongLabel(format?: string | null): string {
+  const key = (format || '').trim().toLowerCase();
+  if (!key) return 'General (Standard Cash / TPA)';
+  return FORMAT_OPTION_BY_VALUE[key]?.label ?? format!.replace(/_/g, ' ');
+}
+

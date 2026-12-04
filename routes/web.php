@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AdmissionController;
+use App\Http\Controllers\Admin\EmailSecuritySettingsController;
 use App\Http\Controllers\AnesthesiaTypeController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\AuthController;
@@ -12,6 +13,7 @@ use App\Http\Controllers\DocumentApprovalController;
 use App\Http\Controllers\DocumentPackController;
 use App\Http\Controllers\DownloadsController;
 use App\Http\Controllers\FollowUpScheduleController;
+use App\Http\Controllers\PasswordSettingsController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\TemplateController;
 use App\Http\Controllers\UserController;
@@ -120,6 +122,32 @@ Route::middleware('auth')->group(function () {
     Route::get('/users', [UserController::class, 'index'])->name('users.index');
     Route::post('/users', [UserController::class, 'store'])->name('users.store');
     Route::patch('/users/{user}/toggle', [UserController::class, 'toggleActive'])->name('users.toggle');
+    Route::patch('/users/{user}/toggle-password-permission', [UserController::class, 'togglePasswordPermission'])
+        ->name('users.toggle-password-permission');
+
+    // Administrator Email Credentials & Password Security Settings
+    Route::get('/admin/email-security', [EmailSecuritySettingsController::class, 'index'])
+        ->name('admin.email-security.index');
+    Route::put('/admin/email-security', [EmailSecuritySettingsController::class, 'update'])
+        ->name('admin.email-security.update');
+    Route::post('/admin/email-security/test-email', [EmailSecuritySettingsController::class, 'testEmail'])
+        ->middleware('throttle:6,5')
+        ->name('admin.email-security.test');
+    Route::post('/admin/email-security/activate-all-staff', [EmailSecuritySettingsController::class, 'activateAllStaff'])
+        ->name('admin.email-security.activate-all');
+
+    // Account Password Change Settings (Email OTP + Session Logout Control)
+    Route::get('/settings/password', [PasswordSettingsController::class, 'show'])
+        ->name('password.settings');
+    Route::post('/settings/password/send-otp', [PasswordSettingsController::class, 'sendOtp'])
+        ->middleware('throttle:5,5')
+        ->name('password.settings.send-otp');
+    Route::post('/settings/password', [PasswordSettingsController::class, 'updatePassword'])
+        ->middleware('throttle:10,5')
+        ->name('password.settings.update');
+    Route::post('/settings/password/logout-other-sessions', [PasswordSettingsController::class, 'logoutOtherSessions'])
+        ->middleware('throttle:10,5')
+        ->name('password.settings.logout-other-sessions');
 
     // Database Backups & Google Drive Auto-Sync (Admins)
     Route::get('/backups', [DatabaseBackupController::class, 'index'])->name('backups.index');

@@ -10,7 +10,11 @@ import DigitalDischargeSummaryPreview, {
   DigitalSummaryPayload,
 } from '../../Components/DigitalDischargeSummaryPreview';
 import { resolveMrdNo } from '../../utils/inputNormalizers';
-import { formatPaymentSummary } from '../../utils/dischargeFormatter';
+import {
+  DischargeSummaryFormat,
+  formatPaymentSummary,
+  formatSummaryFormatShortLabel,
+} from '../../utils/dischargeFormatter';
 import { isNaturalDeliveryCase } from '../../utils/deliveryMode';
 import {
   formatBabyBirthTime,
@@ -95,7 +99,7 @@ interface Admission {
   policy_holder_relation?: string;
   policy_validity?: string;
   status: string;
-  format: 'general' | 'cmchistn' | 'employee' | 'private';
+  format: DischargeSummaryFormat;
   surgery_type: 'delivery' | 'other' | 'medical';
   procedure_name?: string;
   procedure_done?: string;
@@ -270,7 +274,7 @@ export default function Pack({
                 </span>
               </div>
               <div className="text-muted small">
-                Format: <strong className="text-uppercase text-dark">{admission.format}</strong> &bull;{' '}
+                Format: <strong className="text-uppercase text-dark">{formatSummaryFormatShortLabel(admission.format)}</strong> &bull;{' '}
                 Workflow:{' '}
                 <strong className="text-dark">
                   {admission.surgery_type === 'delivery'

@@ -1766,6 +1766,7 @@ body {
   letter-spacing: 0.04em;
 }
 
+.fg-sidebar-settings-icon-btn,
 .fg-sidebar-logout-icon-btn {
   width: 32px;
   height: 32px;
@@ -1781,6 +1782,18 @@ body {
   transition: all 0.15s ease;
   padding: 0;
   flex-shrink: 0;
+  text-decoration: none;
+}
+
+.fg-sidebar-settings-icon-btn {
+  color: #0f5c63;
+}
+
+.fg-sidebar-settings-icon-btn:hover,
+.fg-sidebar-settings-icon-btn.active {
+  background: #ecfeff;
+  border-color: #99f6e4;
+  color: #0f5c63;
 }
 
 .fg-sidebar-logout-icon-btn:hover {
@@ -1934,6 +1947,7 @@ body {
     display: none !important;
   }
 
+  .fg-app-shell.sidebar-collapsed .fg-sidebar-settings-icon-btn,
   .fg-app-shell.sidebar-collapsed .fg-sidebar-logout-icon-btn {
     width: 36px;
     height: 36px;
@@ -2287,6 +2301,21 @@ input[style*="text-transform: uppercase"]::placeholder {
   letter-spacing: 0.8px;
   margin: 0 0 2px 0;
   line-height: 1.1;
+}
+
+.a4-preview-sheet .a4-header-band--at-request .a4-header-left,
+.a4-preview-sheet .a4-header-band--at-request .a4-header-right {
+  width: 19%;
+}
+
+.a4-preview-sheet .a4-header-band--at-request .a4-header-center {
+  width: 62%;
+}
+
+.a4-preview-sheet .a4-doc-title.a4-doc-title--at-request {
+  font-size: 13.5pt;
+  letter-spacing: 0.4px;
+  white-space: nowrap;
 }
 
 .a4-preview-sheet .a4-doc-subtitle {
@@ -2835,6 +2864,11 @@ input[style*="text-transform: uppercase"]::placeholder {
 
   .a4-preview-sheet .a4-doc-title {
     font-size: 13pt;
+  }
+
+  .a4-preview-sheet .a4-doc-title.a4-doc-title--at-request {
+    font-size: 11.5pt;
+    white-space: normal;
   }
 
   .a4-preview-sheet .a4-patient-top,

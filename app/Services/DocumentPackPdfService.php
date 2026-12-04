@@ -51,12 +51,14 @@ class DocumentPackPdfService
             'summary',
             '1',
         ], true)) {
+            $dsTitle = $admission->isDischargeAtRequest() ? 'Discharge Summary - At Request' : 'Discharge Summary';
+
             return [
                 'type' => self::TYPE_DISCHARGE_SUMMARY_A4,
                 'view' => 'pdf.discharge-summary-a4',
-                'title' => 'Discharge Summary',
+                'title' => $dsTitle,
                 'fileName' => "{$safeUhid}_{$safeName}_Discharge_Summary.pdf",
-                'headerTitle' => "GURU HOSPITAL — Discharge Summary (IP: {$admission->ip_no})",
+                'headerTitle' => "GURU HOSPITAL — {$dsTitle} (IP: {$admission->ip_no})",
             ];
         }
 

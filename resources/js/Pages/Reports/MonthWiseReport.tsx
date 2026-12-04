@@ -3,6 +3,7 @@ import { Head, Link, router } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import Pagination from '../../Components/Pagination';
 import { formatDate } from '../../utils/dateFormatter';
+import { formatSummaryFormatShortLabel } from '../../utils/dischargeFormatter';
 
 interface MonthlyStat {
   month_num: number;
@@ -446,7 +447,7 @@ export default function MonthWiseReport({
                     </td>
                     <td data-label="Format & Workflow">
                       <span className="badge bg-light text-dark border text-uppercase me-1" style={{ fontSize: '10px' }}>
-                        {item.format}
+                        {formatSummaryFormatShortLabel(item.format)}
                       </span>
                       <span
                         className={`badge ${

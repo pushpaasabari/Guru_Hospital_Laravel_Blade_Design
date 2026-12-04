@@ -4,10 +4,15 @@ import ActionDropdown, {
   buildAdmissionRowActionMenuItems,
   buildClinicalExamExportMenuItems,
   buildClinicalExamExportUrl,
+  buildEditStageMenuItems,
 } from './ActionDropdown';
 import DischargeIntimationModal from './DischargeIntimationModal';
 import Pagination from './Pagination';
 import { formatDate, parseWallClockParts } from '../utils/dateFormatter';
+import {
+  DISCHARGE_SUMMARY_FORMAT_OPTIONS,
+  formatSummaryFormatShortLabel,
+} from '../utils/dischargeFormatter';
 import { resolveMrdNo } from '../utils/inputNormalizers';
 
 export interface AdmissionItem {
@@ -244,6 +249,7 @@ export default function AdmissionsDataTable({
           item.procedure_name?.toLowerCase().includes(q) ||
           item.status?.toLowerCase().includes(q) ||
           item.format?.toLowerCase().includes(q) ||
+          formatSummaryFormatShortLabel(item.format).toLowerCase().includes(q) ||
           item.surgery_type?.toLowerCase().includes(q)
         );
       });
@@ -371,6 +377,52 @@ export default function AdmissionsDataTable({
     }
     return [1, '...', currentPage - 1, currentPage, currentPage + 1, '...', totalPages];
   }, [currentPage, totalPages]);
+
+  const renderRowActionDropdowns = (item: AdmissionItem) => {
+    const canShowEdit = Boolean(auth.user?.can_edit);
+
+    return (
+      <div className="d-inline-flex align-items-center justify-content-end gap-1 flex-nowrap">
+        {canShowEdit && (
+          <ActionDropdown
+            toggleTitle="Edit admission & clinical stages"
+            toggleClassName="btn btn-sm btn-outline-primary dropdown-toggle d-inline-flex align-items-center gap-1"
+            toggleStyle={{
+              borderRadius: '8px',
+              whiteSpace: 'nowrap',
+            }}
+            groupClassName="d-inline-block"
+            triggerLabel={
+              <>
+                <i className="bi bi-pencil"></i>
+                <span>Edit</span>
+              </>
+            }
+            fontSize="12px"
+            minMenuWidth={210}
+            items={buildEditStageMenuItems(item.id, 'Edit Clinical Stage')}
+          />
+        )}
+        <ActionDropdown
+          toggleTitle="Admission & dossier actions"
+          toggleClassName="btn btn-sm btn-outline-secondary dropdown-toggle d-inline-flex align-items-center gap-1"
+          toggleStyle={{
+            borderRadius: '8px',
+            whiteSpace: 'nowrap',
+          }}
+          groupClassName="d-inline-block"
+          triggerLabel={<span>Actions</span>}
+          fontSize="12px"
+          minMenuWidth={240}
+          items={buildAdmissionRowActionMenuItems(item.id, {
+            isArchive,
+            canDownloadPdf: item.status === 'approved' || item.status === 'generated',
+            onCopyIntimation: () => setIntimationAdmission(item),
+          })}
+        />
+      </div>
+    );
+  };
 
   return (
     <div className="card shadow-sm border-0" style={{ borderRadius: '20px' }}>
@@ -539,10 +591,11 @@ export default function AdmissionsDataTable({
               style={{ width: '130px', borderRadius: '8px', fontSize: '12.5px' }}
             >
               <option value="all">All Formats</option>
-              <option value="general">General</option>
-              <option value="cmchistn">CMCHISTN</option>
-              <option value="employee">Employee</option>
-              <option value="private">Private</option>
+              {DISCHARGE_SUMMARY_FORMAT_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.shortLabel}
+                </option>
+              ))}
             </select>
 
             {/* Doctor / Consultant Filter */}
@@ -768,7 +821,7 @@ export default function AdmissionsDataTable({
                       IP: {item.ip_no}
                     </span>
                     <span className="badge bg-light text-dark border text-uppercase" style={{ fontSize: '10px' }}>
-                      {item.format}
+                      {formatSummaryFormatShortLabel(item.format)}
                     </span>
                     <span
                       className={`badge ${
@@ -814,21 +867,7 @@ export default function AdmissionsDataTable({
                     >
                       <i className="bi bi-eye me-1"></i> {isArchive ? 'Preview' : 'Review'}
                     </Link>
-                    <ActionDropdown
-                      toggleTitle="Admission & dossier actions"
-                      toggleClassName="btn btn-sm btn-outline-secondary dropdown-toggle d-inline-flex align-items-center gap-1"
-                      groupClassName="d-inline-block"
-                      triggerLabel={<span>Actions</span>}
-                      fontSize="12px"
-                      minMenuWidth={240}
-                      items={buildAdmissionRowActionMenuItems(item.id, {
-                        isArchive,
-                        canEdit: Boolean(auth.user?.can_edit),
-                        canDownloadPdf: item.status === 'approved' || item.status === 'generated',
-                        isEditableStatus: item.status === 'draft' || item.status === 'returned_for_correction',
-                        onCopyIntimation: () => setIntimationAdmission(item),
-                      })}
-                    />
+                    {renderRowActionDropdowns(item)}
                   </div>
                 </div>
               </div>
@@ -844,7 +883,7 @@ export default function AdmissionsDataTable({
             <tr>
               <th
                 onClick={() => handleSort('patient_name')}
-                style={{ cursor: 'pointer', userSelect: 'none', width: '27%' }}
+                style={{ cursor: 'pointer', userSelect: 'none', width: '23%' }}
                 className={sortField === 'patient_name' ? 'bg-primary-subtle text-primary' : ''}
               >
                 <div className="d-flex align-items-center justify-content-between gap-1">
@@ -866,7 +905,7 @@ export default function AdmissionsDataTable({
 
               <th
                 onClick={() => handleSort('consultant')}
-                style={{ cursor: 'pointer', userSelect: 'none', width: '20%' }}
+                style={{ cursor: 'pointer', userSelect: 'none', width: '19%' }}
                 className={sortField === 'consultant' ? 'bg-primary-subtle text-primary' : ''}
               >
                 <div className="d-flex align-items-center justify-content-between gap-1">
@@ -897,7 +936,7 @@ export default function AdmissionsDataTable({
                 </div>
               </th>
 
-              <th className="text-end pe-3" style={{ width: '11%', userSelect: 'none' }}>
+              <th className="text-end pe-3" style={{ width: '16%', userSelect: 'none', whiteSpace: 'nowrap' }}>
                 Actions
               </th>
             </tr>
@@ -1014,7 +1053,7 @@ export default function AdmissionsDataTable({
                     <td>
                       <div className="d-flex flex-wrap align-items-center gap-1">
                         <span className="badge bg-light text-dark border text-uppercase" style={{ fontSize: '9.5px' }}>
-                          {item.format}
+                          {formatSummaryFormatShortLabel(item.format)}
                         </span>
                         <span
                           className={`badge ${
@@ -1052,26 +1091,8 @@ export default function AdmissionsDataTable({
                     </td>
 
                     {/* Actions */}
-                    <td className="text-end pe-3" data-label="Actions">
-                      <ActionDropdown
-                        toggleTitle="Admission & dossier actions"
-                        toggleClassName="btn btn-sm btn-outline-secondary dropdown-toggle d-inline-flex align-items-center gap-1"
-                        toggleStyle={{
-                          borderRadius: '8px',
-                          whiteSpace: 'nowrap',
-                        }}
-                        groupClassName="d-inline-block"
-                        triggerLabel={<span>Actions</span>}
-                        fontSize="12px"
-                        minMenuWidth={240}
-                        items={buildAdmissionRowActionMenuItems(item.id, {
-                          isArchive,
-                          canEdit: Boolean(auth.user?.can_edit),
-                          canDownloadPdf: item.status === 'approved' || item.status === 'generated',
-                          isEditableStatus: item.status === 'draft' || item.status === 'returned_for_correction',
-                          onCopyIntimation: () => setIntimationAdmission(item),
-                        })}
-                      />
+                    <td className="text-end pe-3" data-label="Actions" style={{ whiteSpace: 'nowrap' }}>
+                      {renderRowActionDropdowns(item)}
                     </td>
                   </tr>
                 );

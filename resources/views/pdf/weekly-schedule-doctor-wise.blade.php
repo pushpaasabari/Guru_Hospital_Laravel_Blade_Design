@@ -401,7 +401,7 @@
                                 </div>
                                 <div class="meta-line">
                                     {{ strtoupper((string) ($ev['surgery_type'] ?? '')) }}
-                                    @if(!empty($ev['format'])) &bull; {{ strtoupper((string) $ev['format']) }} @endif
+                                    @if(!empty($ev['format'])) &bull; {{ strtoupper(\App\Models\Admission::formatDisplayLabel((string) $ev['format'])) }} @endif
                                 </div>
                             </td>
                             <td>

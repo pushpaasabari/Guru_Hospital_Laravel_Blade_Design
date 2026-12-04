@@ -1,9 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { router } from '@inertiajs/react';
-import ActionDropdown, { ActionDropdownItem } from './ActionDropdown';
+import { router, usePage } from '@inertiajs/react';
+import ActionDropdown, { ActionDropdownItem, buildEditStageMenuItems } from './ActionDropdown';
 import DataTablePaginationFooter, { DataTableSortIcon } from './DataTablePaginationFooter';
 import { formatDate, parseWallClockParts } from '../utils/dateFormatter';
-import { formatPaymentSummary } from '../utils/dischargeFormatter';
+import {
+  DISCHARGE_SUMMARY_FORMAT_OPTIONS,
+  formatPaymentSummary,
+  formatSummaryFormatShortLabel,
+} from '../utils/dischargeFormatter';
 import { resolveMrdNo } from '../utils/inputNormalizers';
 
 export interface MrdRecord {
@@ -159,6 +163,8 @@ export default function MrdDataTable({
   onFiltersChange,
   onExportCsv,
 }: Props) {
+  const { auth } = usePage<{ auth?: { user?: { can_edit?: boolean } } }>().props;
+  const canEdit = Boolean(auth?.user?.can_edit ?? true);
   const [categoryTab, setCategoryTab] = useState<CategoryTabKey>(() =>
     resolveInitialCategoryTab(initialFilters)
   );
@@ -356,6 +362,7 @@ export default function MrdDataTable({
           item.consultant,
           item.department,
           item.format,
+          formatSummaryFormatShortLabel(item.format),
           paymentText,
           item.handover_name,
           item.floor_incharge_name,
@@ -505,22 +512,30 @@ export default function MrdDataTable({
     { type: 'divider' },
     {
       type: 'inertia',
+      label: 'Audit Trail & Revisions',
+      href: `/documents/${item.id}/history`,
+      iconClass: 'bi bi-clock-history text-dark',
+    },
+  ];
+
+  const buildRowEditMenuItems = (item: MrdRecord): ActionDropdownItem[] => [
+    { type: 'header', label: 'Quick MRD Edit' },
+    {
+      type: 'inertia',
       label: 'Edit MRD & Sign-Off (Stage 5)',
       href: `/admissions/${item.id}/discharge`,
       iconClass: 'bi bi-clipboard2-check text-success',
+      className: 'fw-semibold',
     },
     {
       type: 'inertia',
       label: 'Edit Admission / ICD-10 (Stage 1)',
       href: `/admissions/${item.id}/edit`,
-      iconClass: 'bi bi-pencil text-secondary',
+      iconClass: 'bi bi-pencil text-primary',
+      className: 'fw-semibold',
     },
-    {
-      type: 'inertia',
-      label: 'Audit Trail & Revisions',
-      href: `/documents/${item.id}/history`,
-      iconClass: 'bi bi-clock-history text-dark',
-    },
+    { type: 'divider' },
+    ...buildEditStageMenuItems(item.id, 'All Clinical Stages'),
   ];
 
   const rowOffset = pageSize === -1 ? 0 : (safeCurrentPage - 1) * pageSize;
@@ -673,10 +688,11 @@ export default function MrdDataTable({
               aria-label="Filter by Format"
             >
               <option value="all">All Formats</option>
-              <option value="general">General</option>
-              <option value="cmchistn">CMCHISTN</option>
-              <option value="private">Private</option>
-              <option value="employee">Employee</option>
+              {DISCHARGE_SUMMARY_FORMAT_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.shortLabel}
+                </option>
+              ))}
             </select>
 
             <select
@@ -848,7 +864,7 @@ export default function MrdDataTable({
               </th>
               <th
                 onClick={() => handleSort('patient_name')}
-                style={{ cursor: 'pointer', userSelect: 'none', width: '12.5%' }}
+                style={{ cursor: 'pointer', userSelect: 'none', width: '11.5%' }}
                 className={sortField === 'patient_name' ? 'bg-primary-subtle text-primary' : ''}
               >
                 <div className="d-flex align-items-center justify-content-between gap-1">
@@ -898,7 +914,7 @@ export default function MrdDataTable({
               </th>
               <th
                 onClick={() => handleSort('mrd_sign')}
-                style={{ cursor: 'pointer', userSelect: 'none', width: '10%' }}
+                style={{ cursor: 'pointer', userSelect: 'none', width: '9%' }}
                 className={sortField === 'mrd_sign' ? 'bg-primary-subtle text-primary' : ''}
               >
                 <div className="d-flex align-items-center justify-content-between gap-1">
@@ -916,7 +932,7 @@ export default function MrdDataTable({
                   <DataTableSortIcon active={sortField === 'status'} direction={sortDirection} />
                 </div>
               </th>
-              <th className="text-end no-print" style={{ width: '10%', userSelect: 'none' }}>
+              <th className="text-end no-print" style={{ width: '12%', userSelect: 'none', whiteSpace: 'nowrap' }}>
                 Actions
               </th>
             </tr>
@@ -966,7 +982,7 @@ export default function MrdDataTable({
                           className="badge bg-light text-secondary border text-uppercase mt-1"
                           style={{ fontSize: '9.5px', padding: '2px 5px' }}
                         >
-                          {item.format}
+                          {formatSummaryFormatShortLabel(item.format)}
                         </span>
                       )}
                     </td>
@@ -1072,21 +1088,45 @@ export default function MrdDataTable({
                       </span>
                     </td>
 
-                    <td className="text-end no-print" data-label="Actions">
-                      <ActionDropdown
-                        toggleTitle="MRD & dossier actions"
-                        toggleClassName="btn btn-sm btn-outline-secondary dropdown-toggle d-inline-flex align-items-center gap-1"
-                        toggleStyle={{
-                          borderRadius: '8px',
-                          fontSize: '11px',
-                          padding: '3px 7px',
-                          whiteSpace: 'nowrap',
-                        }}
-                        groupClassName="d-inline-block"
-                        triggerLabel={<span>Actions</span>}
-                        fontSize="12px"
-                        items={buildRowActionMenuItems(item)}
-                      />
+                    <td className="text-end no-print" data-label="Actions" style={{ whiteSpace: 'nowrap' }}>
+                      <div className="d-inline-flex align-items-center justify-content-end gap-1 flex-nowrap">
+                        {canEdit && (
+                          <ActionDropdown
+                            toggleTitle="Edit MRD & clinical stages"
+                            toggleClassName="btn btn-sm btn-outline-primary dropdown-toggle d-inline-flex align-items-center gap-1"
+                            toggleStyle={{
+                              borderRadius: '8px',
+                              fontSize: '11px',
+                              padding: '3px 7px',
+                              whiteSpace: 'nowrap',
+                            }}
+                            groupClassName="d-inline-block"
+                            triggerLabel={
+                              <>
+                                <i className="bi bi-pencil"></i>
+                                <span>Edit</span>
+                              </>
+                            }
+                            fontSize="12px"
+                            minMenuWidth={240}
+                            items={buildRowEditMenuItems(item)}
+                          />
+                        )}
+                        <ActionDropdown
+                          toggleTitle="MRD & dossier actions"
+                          toggleClassName="btn btn-sm btn-outline-secondary dropdown-toggle d-inline-flex align-items-center gap-1"
+                          toggleStyle={{
+                            borderRadius: '8px',
+                            fontSize: '11px',
+                            padding: '3px 7px',
+                            whiteSpace: 'nowrap',
+                          }}
+                          groupClassName="d-inline-block"
+                          triggerLabel={<span>Actions</span>}
+                          fontSize="12px"
+                          items={buildRowActionMenuItems(item)}
+                        />
+                      </div>
                     </td>
                   </tr>
                 );

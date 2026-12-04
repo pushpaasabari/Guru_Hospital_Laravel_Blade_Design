@@ -4,12 +4,9 @@
     $treatmentRows = $admission->formatted_treatment_course;
     $pastHist = $sections['past_history'];
     $insItems = $admission->insurance_details_list;
-    $schemeLabel = match ($admission->format) {
-        'cmchistn' => 'CMCHISTN Government Health Insurance Scheme',
-        'private' => 'Private Insurance / TPA Scheme',
-        'employee' => 'Hospital Employee Healthcare Scheme',
-        default => 'General Discharge Record',
-    };
+    $isAtRequest = $admission->isDischargeAtRequest();
+    $docTitle = $admission->discharge_summary_title;
+    $schemeLabel = \App\Models\Admission::formatSchemeLabel($admission->format);
     $deptSubtitle = collect([$admission->department ?: null, $schemeLabel])->filter()->implode(' | ');
 @endphp
 
@@ -20,7 +17,7 @@
         @endif
 
         {{-- 1. Document Header: Centered Uppercase Title & Clean Hairline Border (No Background) --}}
-        <div class="a4-header-band">
+        <div class="a4-header-band {{ $isAtRequest ? 'a4-header-band--at-request' : '' }}">
             <table class="a4-header-table">
                 <tr>
                     <td class="a4-header-left">
@@ -30,7 +27,7 @@
                         </div>
                     </td>
                     <td class="a4-header-center">
-                        <h1 class="a4-doc-title">DISCHARGE SUMMARY</h1>
+                        <h1 class="a4-doc-title {{ $isAtRequest ? 'a4-doc-title--at-request' : '' }}">{{ $docTitle }}</h1>
                         @if($deptSubtitle)
                             <div class="a4-doc-subtitle">{{ $deptSubtitle }}</div>
                         @endif

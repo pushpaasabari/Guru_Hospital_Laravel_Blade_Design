@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link } from '@inertiajs/react';
+import { formatSummaryFormatShortLabel } from '../utils/dischargeFormatter';
 
 export interface AdmissionStageNavProps {
   currentStage: 'admission' | 'clinical' | 'surgery' | 'test-reports' | 'discharge';
@@ -128,7 +129,7 @@ export default function AdmissionStageNav({ currentStage, admission }: Admission
                   )}
                   <span>&bull;</span>
                   <span className="badge bg-secondary-subtle text-secondary text-uppercase">
-                    {admission.format || 'General'}
+                    {formatSummaryFormatShortLabel(admission.format)}
                   </span>
                   <span className="badge bg-info-subtle text-info text-uppercase">
                     {admission.surgery_type === 'delivery'

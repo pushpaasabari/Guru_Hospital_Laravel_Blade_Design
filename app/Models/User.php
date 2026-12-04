@@ -6,6 +6,7 @@ use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Str;
 
 class User extends Authenticatable
 {
@@ -25,6 +26,9 @@ class User extends Authenticatable
         'doctor_reg_no',
         'department',
         'is_active',
+        'password_change_enabled',
+        'password_changed_at',
+        'session_version',
     ];
 
     /**
@@ -48,6 +52,9 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_active' => 'boolean',
+            'password_change_enabled' => 'boolean',
+            'password_changed_at' => 'datetime',
+            'session_version' => 'integer',
         ];
     }
 
@@ -107,5 +114,33 @@ class User extends Authenticatable
     public function canViewAuditLogs(): bool
     {
         return $this->isAdmin() || $this->isAuditor();
+    }
+
+    /**
+     * Determine whether Administration has activated password-change permission
+     * both globally and for this user account.
+     */
+    public function canChangeOwnPassword(?EmailSecuritySetting $setting = null): bool
+    {
+        if (!$this->is_active) {
+            return false;
+        }
+
+        $resolvedSetting = $setting ?? EmailSecuritySetting::current();
+
+        return (bool) $resolvedSetting->allow_password_change && (bool) $this->password_change_enabled;
+    }
+
+    /**
+     * Invalidate all existing sessions and remember tokens by rotating session_version.
+     */
+    public function rotateSessionVersion(): int
+    {
+        $nextVersion = max(1, (int) ($this->session_version ?? 1)) + 1;
+        $this->session_version = $nextVersion;
+        $this->setRememberToken(Str::random(60));
+        $this->save();
+
+        return $nextVersion;
     }
 }
