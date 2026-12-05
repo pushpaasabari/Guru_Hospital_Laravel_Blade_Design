@@ -403,8 +403,46 @@
         font-size: 9.8pt;
         line-height: 1.16;
     }
-    .a4-inv-unit {
+    /* 6. Investigations Unified Matrix Table */
+    .a4-inv-matrix-table {
+        margin-bottom: 4px;
+    }
+    .a4-inv-matrix-table th {
+        background: #F4F9F9;
+        padding: 2.5px 6px;
+        font-size: 7.8pt;
+    }
+    .a4-inv-matrix-table td {
+        padding: 2.2px 6px;
+        font-size: 8.8pt;
+        line-height: 1.18;
+        vertical-align: middle;
+    }
+    .a4-inv-matrix-table tr.a4-inv-group-row td {
+        background: #EDF5F6;
+        color: #0F5C63;
+        font-size: 7.4pt;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.35px;
+        padding: 2px 6px;
+    }
+    .a4-inv-param-cell {
+        font-weight: 600;
+        color: #1B2A2F;
+        text-transform: uppercase;
         font-size: 8.2pt;
+    }
+    .a4-inv-val-cell {
+        font-weight: 700;
+        color: #0F5C63;
+    }
+    .a4-inv-val {
+        color: #0F5C63;
+        font-weight: 700;
+    }
+    .a4-inv-unit {
+        font-size: 7.5pt;
         font-weight: 500;
         color: #475569;
     }
@@ -747,12 +785,15 @@
     .a4-density-spacing .a4-diagnosis-card,
     .a4-density-spacing .a4-inv-grid,
     .a4-density-spacing .a4-inv-grid-5,
+    .a4-density-spacing .a4-inv-matrix-table,
     .a4-density-spacing .a4-table,
     .a4-density-spacing .a4-outlined-card,
     .a4-density-spacing .a4-clinical-row,
     .a4-density-spacing .a4-clinical-block { margin-bottom: 2.5px; }
     .a4-density-spacing .a4-inv-grid-5 { gap: 3px; }
     .a4-density-spacing .a4-inv-card { padding: 3px 4px; min-height: 34px; }
+    .a4-density-spacing .a4-inv-matrix-table th,
+    .a4-density-spacing .a4-inv-matrix-table td { padding: 1.8px 5px; }
     .a4-density-spacing .a4-patient-cell,
     .a4-density-spacing .a4-grid-cell,
     .a4-density-spacing .a4-clinical-col,
@@ -771,6 +812,8 @@
     .a4-compact-1 .a4-inv-card { min-height: 30px; padding: 2px 3px; }
     .a4-compact-1 .a4-inv-card-hdr { font-size: 6.8pt; }
     .a4-compact-1 .a4-inv-card-val { font-size: 9pt; }
+    .a4-compact-1 .a4-inv-matrix-table th { font-size: 7.2pt; padding: 1.5px 4.5px; }
+    .a4-compact-1 .a4-inv-matrix-table td { font-size: 8pt; padding: 1.5px 4.5px; }
     .a4-compact-1 .a4-sig-space { height: 13mm; }
 
     .a4-compact-2 .a4-header-band { padding-bottom: 1.5px; margin-bottom: 2px; }
@@ -782,6 +825,8 @@
     .a4-compact-2 .a4-inv-card { min-height: 26px; padding: 1.5px 2.5px; }
     .a4-compact-2 .a4-inv-card-hdr { font-size: 6.4pt; }
     .a4-compact-2 .a4-inv-card-val { font-size: 8.4pt; }
+    .a4-compact-2 .a4-inv-matrix-table th { font-size: 6.8pt; padding: 1.2px 4px; }
+    .a4-compact-2 .a4-inv-matrix-table td { font-size: 7.5pt; padding: 1.2px 4px; }
     .a4-compact-2 .a4-sig-space { height: 10mm; }
 </style>
 

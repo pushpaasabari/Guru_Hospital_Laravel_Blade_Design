@@ -2567,6 +2567,56 @@ input[style*="text-transform: uppercase"]::placeholder {
   vertical-align: top;
 }
 
+.a4-preview-sheet .a4-inv-matrix-table {
+  margin-bottom: 7px;
+}
+
+.a4-preview-sheet .a4-inv-matrix-table th {
+  background: #F4F9F9;
+  padding: 4px 8px;
+  font-size: 7.8pt;
+}
+
+.a4-preview-sheet .a4-inv-matrix-table td {
+  padding: 3.5px 8px;
+  font-size: 8.8pt;
+  line-height: 1.22;
+  vertical-align: middle;
+}
+
+.a4-preview-sheet .a4-inv-matrix-table tr.a4-inv-group-row td {
+  background: #EDF5F6;
+  color: #0F5C63;
+  font-size: 7.4pt;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.35px;
+  padding: 3px 8px;
+}
+
+.a4-preview-sheet .a4-inv-param-cell {
+  font-weight: 600;
+  color: #1B2A2F;
+  text-transform: uppercase;
+  font-size: 8.2pt;
+}
+
+.a4-preview-sheet .a4-inv-val-cell {
+  font-weight: 700;
+  color: #0F5C63;
+}
+
+.a4-preview-sheet .a4-inv-val {
+  color: #0F5C63;
+  font-weight: 700;
+}
+
+.a4-preview-sheet .a4-inv-unit {
+  font-size: 7.5pt;
+  font-weight: 500;
+  color: #475569;
+}
+
 .a4-preview-sheet .a4-outlined-card {
   border: 0.75pt solid #D5E0E2;
   padding: 6px 9px;
@@ -2952,6 +3002,12 @@ input[style*="text-transform: uppercase"]::placeholder {
     min-width: 0;
     font-size: 8.2pt;
     word-break: break-word;
+  }
+
+  .a4-preview-sheet .a4-inv-matrix-table th,
+  .a4-preview-sheet .a4-inv-matrix-table td {
+    padding: 3px 5px;
+    font-size: 7.8pt;
   }
 
   .a4-preview-sheet .a4-sig-line {

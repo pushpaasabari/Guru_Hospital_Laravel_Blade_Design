@@ -23,6 +23,7 @@ class DocumentPackController extends Controller
         $sections = $admission->formatted_clinical_sections;
         $investigations = $admission->formatted_investigations;
         $investigationRows = DischargeSummaryFormatter::groupInvestigationsForGrid($investigations);
+        $investigationGroups = DischargeSummaryFormatter::groupInvestigationsForMatrix($investigations);
 
         $digitalSummary = [
             'resolved_mrd_no' => $admission->resolved_mrd_no,
@@ -35,6 +36,7 @@ class DocumentPackController extends Controller
             'insurance_details' => $admission->insurance_details_list,
             'clinical_sections' => $sections,
             'investigation_rows' => $investigationRows,
+            'investigation_groups' => $investigationGroups,
             'surgery_performed' => DischargeSummaryFormatter::formatSurgeryPerformed($admission),
             'procedure_note_html' => DischargeSummaryFormatter::formatProcedureNoteHtml($admission->procedure_note),
             'postoperative_orders' => $admission->formatted_postoperative_orders,

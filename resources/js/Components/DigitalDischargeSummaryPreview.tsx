@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  InvestigationMatrixGroup,
   formatAdviceAndReview,
   formatConditionOnDischarge,
   formatInvestigations,
@@ -12,7 +13,7 @@ import {
   getDischargeSummarySchemeLabel,
   getDischargeSummaryTitle,
   getInsuranceDetailsList,
-  groupInvestigationsForGrid,
+  groupInvestigationsForMatrix,
 } from '../utils/dischargeFormatter';
 import { resolveMrdNo } from '../utils/inputNormalizers';
 import { isNaturalDeliveryCase } from '../utils/deliveryMode';
@@ -45,6 +46,7 @@ export interface DigitalSummaryPayload {
       normal_range?: string;
     }>
   >;
+  investigation_groups?: InvestigationMatrixGroup[];
   surgery_performed?: string;
   postoperative_orders?: Array<{
     sno: number;
@@ -219,9 +221,39 @@ export default function DigitalDischargeSummaryPreview({
   const hasHpi = isFilled(rawHpi);
   const hasExam = isFilled(admission.examination);
 
-  const invRows =
-    digitalSummary?.investigation_rows ??
-    groupInvestigationsForGrid(formatInvestigations(admission.investigations, admission));
+  const invGroups: InvestigationMatrixGroup[] =
+    digitalSummary?.investigation_groups ??
+    groupInvestigationsForMatrix(
+      digitalSummary?.investigation_rows
+        ? digitalSummary.investigation_rows.flat()
+        : formatInvestigations(admission.investigations, admission)
+    );
+
+  const renderInvPairCells = (
+    inv?: { label: string; value: string; unit?: string } | null
+  ) => {
+    if (!inv) {
+      return (
+        <>
+          <td className="a4-inv-param-cell">&nbsp;</td>
+          <td className="a4-inv-val-cell">&nbsp;</td>
+        </>
+      );
+    }
+
+    const valStr = String(inv.value ?? '');
+    const showUnit = Boolean(inv.unit && !valStr.includes(inv.unit));
+
+    return (
+      <>
+        <td className="a4-inv-param-cell">{inv.label}</td>
+        <td className="a4-inv-val-cell">
+          <span className="a4-inv-val">{inv.value}</span>
+          {showUnit && <span className="a4-inv-unit"> ({inv.unit})</span>}
+        </td>
+      </>
+    );
+  };
 
   const findingsItems = parseFindingsList(admission.findings);
 
@@ -596,29 +628,35 @@ export default function DigitalDischargeSummaryPreview({
           </div>
         )}
 
-        {/* 6. Investigations (3 Standardized Equal-Size Card Rows) */}
-        {invRows.length > 0 && (
+        {/* 6. Investigations (Unified Matrix Table: Grouped Categories without Normal Range) */}
+        {invGroups.length > 0 && (
           <>
             <div className="a4-section-hdr">Investigations</div>
-            <div className="a4-inv-grid-5">
-              {invRows.map((rowCards, rowIdx) =>
-                rowCards.map((inv, cardIdx) => (
-                  <div
-                    key={`${rowIdx}-${cardIdx}`}
-                    className="a4-inv-card"
-                    style={rowIdx > 0 && cardIdx === 0 ? { gridColumnStart: 1 } : undefined}
-                  >
-                    <div className="a4-inv-card-hdr">
-                      <span className="a4-inv-card-name">{inv.label}</span>
-                      {inv.unit && !String(inv.value).includes(inv.unit) && (
-                        <span className="a4-inv-card-unit"> ({inv.unit})</span>
-                      )}
-                    </div>
-                    <div className="a4-inv-card-val">{inv.value}</div>
-                  </div>
-                ))
-              )}
-            </div>
+            <table className="a4-table a4-inv-matrix-table">
+              <thead>
+                <tr>
+                  <th style={{ width: '24%' }}>Parameter</th>
+                  <th style={{ width: '26%' }}>Result</th>
+                  <th style={{ width: '24%' }}>Parameter</th>
+                  <th style={{ width: '26%' }}>Result</th>
+                </tr>
+              </thead>
+              <tbody>
+                {invGroups.map((group, gIdx) => (
+                  <React.Fragment key={`${group.title}-${gIdx}`}>
+                    <tr className="a4-inv-group-row">
+                      <td colSpan={4}>{group.title}</td>
+                    </tr>
+                    {group.rows.map((pair, rIdx) => (
+                      <tr key={`${group.title}-${gIdx}-${rIdx}`}>
+                        {renderInvPairCells(pair.left)}
+                        {renderInvPairCells(pair.right)}
+                      </tr>
+                    ))}
+                  </React.Fragment>
+                ))}
+              </tbody>
+            </table>
           </>
         )}
 

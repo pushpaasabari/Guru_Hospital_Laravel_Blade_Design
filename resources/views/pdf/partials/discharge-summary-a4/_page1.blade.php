@@ -183,27 +183,51 @@
             </div>
         @endif
 
-        {{-- 6. Investigations (Row 1: Vitals BP/Pulse/SpO2, BG, HB | Row 2: Biochem/Renal/RBS + ECG | Row 3: Viral Screening) --}}
+        {{-- 6. Investigations (Unified Matrix Table: Grouped Categories without Normal Range) --}}
         @php
-            $invRows = \App\Services\DischargeSummaryFormatter::groupInvestigationsForGrid($investigations);
+            $invGroups = \App\Services\DischargeSummaryFormatter::groupInvestigationsForMatrix($investigations);
         @endphp
-        @if(!empty($invRows))
+        @if(!empty($invGroups))
             <div class="a4-block" data-overflow-movable="page1">
                 <div class="a4-section-hdr">Investigations</div>
-                <div class="a4-inv-grid-5">
-                    @foreach($invRows as $rowIdx => $rowCards)
-                        @foreach($rowCards as $cardIdx => $inv)
-                            <div class="a4-inv-card" @if($rowIdx > 0 && $cardIdx === 0) style="grid-column-start: 1;" @endif>
-                                <div class="a4-inv-card-hdr">
-                                    <span class="a4-inv-card-name">{{ $inv['label'] }}</span>@if(!empty($inv['unit']) && !str_contains((string)$inv['value'], $inv['unit'])) <span class="a4-inv-card-unit">({{ $inv['unit'] }})</span>@endif
-                                </div>
-                                <div class="a4-inv-card-val">
-                                    {{ $inv['value'] }}
-                                </div>
-                            </div>
+                <table class="a4-table a4-inv-matrix-table">
+                    <thead>
+                        <tr>
+                            <th style="width: 24%;">Parameter</th>
+                            <th style="width: 26%;">Result</th>
+                            <th style="width: 24%;">Parameter</th>
+                            <th style="width: 26%;">Result</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($invGroups as $group)
+                            <tr class="a4-inv-group-row">
+                                <td colspan="4">{{ $group['title'] }}</td>
+                            </tr>
+                            @foreach($group['rows'] as $pair)
+                                @php
+                                    $left = $pair['left'];
+                                    $right = $pair['right'];
+                                @endphp
+                                <tr>
+                                    <td class="a4-inv-param-cell">{{ $left['label'] }}</td>
+                                    <td class="a4-inv-val-cell">
+                                        <span class="a4-inv-val">{{ $left['value'] }}</span>@if(!empty($left['unit']) && !str_contains((string)$left['value'], $left['unit'])) <span class="a4-inv-unit">({{ $left['unit'] }})</span>@endif
+                                    </td>
+                                    @if($right)
+                                        <td class="a4-inv-param-cell">{{ $right['label'] }}</td>
+                                        <td class="a4-inv-val-cell">
+                                            <span class="a4-inv-val">{{ $right['value'] }}</span>@if(!empty($right['unit']) && !str_contains((string)$right['value'], $right['unit'])) <span class="a4-inv-unit">({{ $right['unit'] }})</span>@endif
+                                        </td>
+                                    @else
+                                        <td class="a4-inv-param-cell">&nbsp;</td>
+                                        <td class="a4-inv-val-cell">&nbsp;</td>
+                                    @endif
+                                </tr>
+                            @endforeach
                         @endforeach
-                    @endforeach
-                </div>
+                    </tbody>
+                </table>
             </div>
         @endif
 

@@ -148,14 +148,17 @@ class DigitalDischargeSummaryRefinementsTest extends TestCase
 
         $html = view('pdf.partials.discharge-summary-a4._page1', ['admission' => $admission])->render();
 
-        // 5-card grid structure
-        $this->assertStringContainsString('a4-inv-grid-5', $html);
-        $this->assertStringContainsString('a4-inv-card', $html);
+        // Unified Matrix table structure without Normal Range
+        $this->assertStringContainsString('a4-inv-matrix-table', $html);
+        $this->assertStringContainsString('a4-inv-group-row', $html);
+        $this->assertStringContainsString('Parameter', $html);
+        $this->assertStringContainsString('Result', $html);
         $this->assertStringContainsString('HB', $html);
         $this->assertStringContainsString('(g/dL)', $html);
         $this->assertStringContainsString('12.9', $html);
 
-        // Normal reference ranges removed from discharge summary investigations
+        // Normal reference ranges omitted from discharge summary investigations
+        $this->assertStringNotContainsString('Normal Range', $html);
         $this->assertStringNotContainsString('Ref: 12.0 - 16.0', $html);
     }
 
@@ -522,9 +525,16 @@ class DigitalDischargeSummaryRefinementsTest extends TestCase
         $this->assertSame(['HCV', 'HIV', 'VDRL', 'HBSAG'], array_column($rows[2], 'label'));
         $this->assertSame(['TSH'], array_column($rows[3], 'label'));
 
+        $matrixGroups = \App\Services\DischargeSummaryFormatter::groupInvestigationsForMatrix($admission->formatted_investigations);
+        $this->assertCount(4, $matrixGroups);
+        $this->assertSame('Vitals & Haematology', $matrixGroups[0]['title']);
+        $this->assertSame('Biochemistry & ECG', $matrixGroups[1]['title']);
+        $this->assertSame('Viral Screening', $matrixGroups[2]['title']);
+        $this->assertSame('Additional Investigations', $matrixGroups[3]['title']);
+
         $stylesHtml = view('pdf.partials.discharge-summary-a4._styles')->render();
-        $this->assertStringContainsString('repeat(5, minmax(0, 1fr))', $stylesHtml);
-        $this->assertStringContainsString('grid-auto-rows: 1fr;', $stylesHtml);
+        $this->assertStringContainsString('.a4-inv-matrix-table', $stylesHtml);
+        $this->assertStringContainsString('tr.a4-inv-group-row', $stylesHtml);
 
         $page1Html = view('pdf.partials.discharge-summary-a4._page1', ['admission' => $admission])->render();
         $this->assertLessThan(strpos($page1Html, 'UREA'), strpos($page1Html, 'RBS'));

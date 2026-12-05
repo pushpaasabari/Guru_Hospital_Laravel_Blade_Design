@@ -592,7 +592,19 @@ export function formatInvestigations(
   return items;
 }
 
-export function groupInvestigationsForGrid(investigations: FormattedInvestigation[]): FormattedInvestigation[][] {
+export interface InvestigationMatrixRow {
+  left: FormattedInvestigation;
+  right: FormattedInvestigation | null;
+}
+
+export interface InvestigationMatrixGroup {
+  title: string;
+  rows: InvestigationMatrixRow[];
+}
+
+function partitionInvestigations(
+  investigations: FormattedInvestigation[]
+): Array<{ title: string; items: FormattedInvestigation[] }> {
   const valid = investigations.filter((inv) => {
     const val = String(inv.value ?? '').trim();
     return val !== '' && val !== '—' && val !== '-' && !/^(nil|none)$/i.test(val);
@@ -600,24 +612,64 @@ export function groupInvestigationsForGrid(investigations: FormattedInvestigatio
 
   if (valid.length === 0) return [];
 
-  const row1Labels = new Set(['BP', 'PULSE', 'SPO2', 'BLOOD GROUP', 'HB']);
-  const row2Labels = new Set(['RBS', 'UREA', 'CREATININE', 'URIC ACID', 'ECG']);
-  const row3Labels = new Set(['HCV', 'HIV', 'VDRL', 'HBSAG']);
+  const categories: Array<{ title: string; labels: Set<string> }> = [
+    { title: 'Vitals & Haematology', labels: new Set(['BP', 'PULSE', 'SPO2', 'BLOOD GROUP', 'HB']) },
+    { title: 'Biochemistry & ECG', labels: new Set(['RBS', 'UREA', 'CREATININE', 'URIC ACID', 'ECG']) },
+    { title: 'Viral Screening', labels: new Set(['HCV', 'HIV', 'VDRL', 'HBSAG']) },
+  ];
 
-  const row1 = valid.filter((i) => row1Labels.has(i.label));
-  const row2 = valid.filter((i) => row2Labels.has(i.label));
-  const row3 = valid.filter((i) => row3Labels.has(i.label));
-  const extra = valid.filter((i) => !row1Labels.has(i.label) && !row2Labels.has(i.label) && !row3Labels.has(i.label));
+  const coreSet = new Set<string>();
+  categories.forEach((cat) => cat.labels.forEach((lbl) => coreSet.add(lbl)));
 
-  const rows: FormattedInvestigation[][] = [];
-  if (row1.length > 0) rows.push(row1);
-  if (row2.length > 0) rows.push(row2);
-  if (row3.length > 0) rows.push(row3);
-  for (let i = 0; i < extra.length; i += 5) {
-    rows.push(extra.slice(i, i + 5));
+  const sections: Array<{ title: string; items: FormattedInvestigation[] }> = [];
+  categories.forEach(({ title, labels }) => {
+    const items = valid.filter((i) => labels.has(i.label));
+    if (items.length > 0) sections.push({ title, items });
+  });
+
+  const extra = valid.filter((i) => !coreSet.has(i.label));
+  if (extra.length > 0) {
+    sections.push({ title: 'Additional Investigations', items: extra });
   }
 
+  return sections;
+}
+
+export function groupInvestigationsForGrid(investigations: FormattedInvestigation[]): FormattedInvestigation[][] {
+  const sections = partitionInvestigations(investigations);
+  if (sections.length === 0) return [];
+
+  const rows: FormattedInvestigation[][] = [];
+  sections.forEach((section) => {
+    if (section.title === 'Additional Investigations') {
+      for (let i = 0; i < section.items.length; i += 5) {
+        rows.push(section.items.slice(i, i + 5));
+      }
+    } else {
+      rows.push(section.items);
+    }
+  });
+
   return rows;
+}
+
+export function groupInvestigationsForMatrix(investigations: FormattedInvestigation[]): InvestigationMatrixGroup[] {
+  const sections = partitionInvestigations(investigations);
+  if (sections.length === 0) return [];
+
+  return sections.map((section) => {
+    const rows: InvestigationMatrixRow[] = [];
+    for (let i = 0; i < section.items.length; i += 2) {
+      rows.push({
+        left: section.items[i],
+        right: section.items[i + 1] ?? null,
+      });
+    }
+    return {
+      title: section.title,
+      rows,
+    };
+  });
 }
 
 export function formatConditionOnDischarge(text?: string | null): FormattedCondition {

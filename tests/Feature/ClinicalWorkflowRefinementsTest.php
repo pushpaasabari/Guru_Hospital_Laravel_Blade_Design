@@ -139,12 +139,17 @@ class ClinicalWorkflowRefinementsTest extends TestCase
 
         $pdfHtml = view('pdf.discharge-summary-a4', ['admission' => $admission])->render();
 
-        // Must use 5-card grid container
-        $this->assertStringContainsString('a4-inv-grid-5', $pdfHtml);
-        $this->assertStringContainsString('a4-inv-card', $pdfHtml);
+        // Must render Unified Matrix Table grouped without Normal Range column
+        $this->assertStringContainsString('a4-inv-matrix-table', $pdfHtml);
+        $this->assertStringContainsString('a4-inv-group-row', $pdfHtml);
+        $this->assertStringContainsString('Vitals &amp; Haematology', $pdfHtml);
+        $this->assertStringContainsString('Biochemistry &amp; ECG', $pdfHtml);
+        $this->assertStringContainsString('Viral Screening', $pdfHtml);
+        $this->assertStringContainsString('Additional Investigations', $pdfHtml);
         $this->assertStringContainsString('O POSITIVE', $pdfHtml);
         $this->assertStringContainsString('13.0', $pdfHtml);
-        // Reference values are removed from discharge summary investigations
+        // Reference / normal range columns are omitted from discharge summary investigations
+        $this->assertStringNotContainsString('Normal Range', $pdfHtml);
         $this->assertStringNotContainsString('Ref: 12.0 - 16.0', $pdfHtml);
         $this->assertStringNotContainsString('Ref: Compatible', $pdfHtml);
     }
@@ -234,7 +239,7 @@ class ClinicalWorkflowRefinementsTest extends TestCase
         $this->assertStringNotContainsString('Payment Mode</span>', $pdfHtml);
 
         // Investigations block should not be rendered
-        $this->assertStringNotContainsString('<div class="a4-inv-grid-5">', $pdfHtml);
+        $this->assertStringNotContainsString('<table class="a4-table a4-inv-matrix-table">', $pdfHtml);
 
         // Stent card should not be rendered
         $this->assertStringNotContainsString('<div class="a4-stent-card">', $pdfHtml);

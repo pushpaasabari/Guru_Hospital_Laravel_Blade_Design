@@ -814,6 +814,46 @@ class DischargeSummaryFormatter
     }
 
     /**
+     * Filter out empty investigation items and partition into standardized clinical categories.
+     *
+     * @param array<int, array{label: string, value: string, unit: string, normal_range: string, reference: string}> $investigations
+     * @return array<int, array{title: string, items: array<int, array{label: string, value: string, unit: string, normal_range: string, reference: string}>}>
+     */
+    private static function partitionInvestigations(array $investigations): array
+    {
+        $valid = collect($investigations)->reject(function ($inv) {
+            $val = trim((string) ($inv['value'] ?? ''));
+            return $val === '' || $val === '—' || $val === '-' || strcasecmp($val, 'nil') === 0 || strcasecmp($val, 'none') === 0;
+        })->values();
+
+        if ($valid->isEmpty()) {
+            return [];
+        }
+
+        $categories = [
+            'Vitals & Haematology' => ['BP', 'PULSE', 'SPO2', 'BLOOD GROUP', 'HB'],
+            'Biochemistry & ECG' => ['RBS', 'UREA', 'CREATININE', 'URIC ACID', 'ECG'],
+            'Viral Screening' => ['HCV', 'HIV', 'VDRL', 'HBSAG'],
+        ];
+        $coreSet = array_merge(...array_values($categories));
+
+        $sections = [];
+        foreach ($categories as $title => $labels) {
+            $items = $valid->filter(fn ($i) => in_array($i['label'], $labels, true))->values()->all();
+            if (!empty($items)) {
+                $sections[] = ['title' => $title, 'items' => $items];
+            }
+        }
+
+        $extra = $valid->reject(fn ($i) => in_array($i['label'], $coreSet, true))->values()->all();
+        if (!empty($extra)) {
+            $sections[] = ['title' => 'Additional Investigations', 'items' => $extra];
+        }
+
+        return $sections;
+    }
+
+    /**
      * Filter out empty investigation items and group them into standardized clinical rows:
      * Row 1: Vital Signs (BP, PULSE, SPO2), BLOOD GROUP, HB
      * Row 2: Biochemistry / Renal / Blood Sugar (RBS, UREA, CREATININE, URIC ACID), ECG
@@ -825,42 +865,54 @@ class DischargeSummaryFormatter
      */
     public static function groupInvestigationsForGrid(array $investigations): array
     {
-        $valid = collect($investigations)->reject(function ($inv) {
-            $val = trim((string) ($inv['value'] ?? ''));
-            return $val === '' || $val === '—' || $val === '-' || strcasecmp($val, 'nil') === 0 || strcasecmp($val, 'none') === 0;
-        })->values();
-
-        if ($valid->isEmpty()) {
+        $sections = self::partitionInvestigations($investigations);
+        if (empty($sections)) {
             return [];
         }
 
-        $row1Labels = ['BP', 'PULSE', 'SPO2', 'BLOOD GROUP', 'HB'];
-        $row2Labels = ['RBS', 'UREA', 'CREATININE', 'URIC ACID', 'ECG'];
-        $row3Labels = ['HCV', 'HIV', 'VDRL', 'HBSAG'];
-
-        $row1 = $valid->filter(fn ($i) => in_array($i['label'], $row1Labels, true))->values()->all();
-        $row2 = $valid->filter(fn ($i) => in_array($i['label'], $row2Labels, true))->values()->all();
-        $row3 = $valid->filter(fn ($i) => in_array($i['label'], $row3Labels, true))->values()->all();
-        $coreSet = array_merge($row1Labels, $row2Labels, $row3Labels);
-        $extra = $valid->reject(fn ($i) => in_array($i['label'], $coreSet, true))->values()->all();
-
         $rows = [];
-        if (!empty($row1)) {
-            $rows[] = $row1;
-        }
-        if (!empty($row2)) {
-            $rows[] = $row2;
-        }
-        if (!empty($row3)) {
-            $rows[] = $row3;
-        }
-        if (!empty($extra)) {
-            foreach (array_chunk($extra, 5) as $chunk) {
-                $rows[] = $chunk;
+        foreach ($sections as $section) {
+            if ($section['title'] === 'Additional Investigations') {
+                foreach (array_chunk($section['items'], 5) as $chunk) {
+                    $rows[] = $chunk;
+                }
+            } else {
+                $rows[] = $section['items'];
             }
         }
 
         return $rows;
+    }
+
+    /**
+     * Group investigations into category bands with 2-up (Parameter | Result) paired matrix rows.
+     *
+     * @param array<int, array{label: string, value: string, unit: string, normal_range: string, reference: string}> $investigations
+     * @return array<int, array{title: string, rows: array<int, array{left: array, right: array|null}>}>
+     */
+    public static function groupInvestigationsForMatrix(array $investigations): array
+    {
+        $sections = self::partitionInvestigations($investigations);
+        if (empty($sections)) {
+            return [];
+        }
+
+        $groups = [];
+        foreach ($sections as $section) {
+            $pairs = [];
+            foreach (array_chunk($section['items'], 2) as $pair) {
+                $pairs[] = [
+                    'left' => $pair[0],
+                    'right' => $pair[1] ?? null,
+                ];
+            }
+            $groups[] = [
+                'title' => $section['title'],
+                'rows' => $pairs,
+            ];
+        }
+
+        return $groups;
     }
 
     /**
