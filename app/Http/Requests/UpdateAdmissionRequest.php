@@ -52,7 +52,7 @@ class UpdateAdmissionRequest extends FormRequest
 
             // Workflow Configurations
             'format' => ['required', Rule::in(Admission::FORMATS)],
-            'surgery_type' => ['required', Rule::in(['delivery', 'other', 'medical'])],
+            'surgery_type' => ['required', Rule::in(Admission::WORKFLOWS)],
             'diagnosis' => ['required', 'string', 'max:3000'],
 
             // Clinical Summary

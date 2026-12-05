@@ -182,7 +182,8 @@ class ReportController extends Controller
             'babies_count' => $deliveries->flatMap->newborns->count(),
             'census_deliveries_count' => $censusDeliveries->count(),
             'census_babies_count' => $censusDeliveries->flatMap->newborns->count(),
-            'medical_count' => $allMatches->where('surgery_type', 'medical')->count(),
+            'medical_count' => $allMatches->where('surgery_type', Admission::WORKFLOW_MEDICAL)->count(),
+            'observation_count' => $allMatches->where('surgery_type', Admission::WORKFLOW_OBSERVATION)->count(),
             'discharges_count' => $dischargesList->count(),
         ];
 
@@ -999,9 +1000,10 @@ class ReportController extends Controller
                 return $a->admission_at && Carbon::parse($a->admission_at)->month === $m;
             });
 
-            $deliveries = $subset->where('surgery_type', 'delivery')->count();
-            $surgeries = $subset->where('surgery_type', 'other')->count();
-            $medical = $subset->where('surgery_type', 'medical')->count();
+            $deliveries = $subset->where('surgery_type', Admission::WORKFLOW_DELIVERY)->count();
+            $surgeries = $subset->where('surgery_type', Admission::WORKFLOW_SURGICAL)->count();
+            $medical = $subset->where('surgery_type', Admission::WORKFLOW_MEDICAL)->count();
+            $observation = $subset->where('surgery_type', Admission::WORKFLOW_OBSERVATION)->count();
             $discharged = $subset->filter(fn($a) => !empty($a->discharge_at))->count();
             $insurance = $subset->filter(fn($a) => !empty($a->payment_mode) && $a->payment_mode !== 'cash' && $a->payment_mode !== 'self')->count();
             $cash = $subset->filter(fn($a) => empty($a->payment_mode) || $a->payment_mode === 'cash' || $a->payment_mode === 'self')->count();
@@ -1013,6 +1015,7 @@ class ReportController extends Controller
                 'deliveries_count' => $deliveries,
                 'surgeries_count' => $surgeries,
                 'medical_count' => $medical,
+                'observation_count' => $observation,
                 'discharged_count' => $discharged,
                 'insurance_count' => $insurance,
                 'cash_count' => $cash,
@@ -1023,9 +1026,10 @@ class ReportController extends Controller
         $yearSummary = [
             'year' => $year,
             'total_admissions' => $yearAdmissions->count(),
-            'total_deliveries' => $yearAdmissions->where('surgery_type', 'delivery')->count(),
-            'total_surgeries' => $yearAdmissions->where('surgery_type', 'other')->count(),
-            'total_medical' => $yearAdmissions->where('surgery_type', 'medical')->count(),
+            'total_deliveries' => $yearAdmissions->where('surgery_type', Admission::WORKFLOW_DELIVERY)->count(),
+            'total_surgeries' => $yearAdmissions->where('surgery_type', Admission::WORKFLOW_SURGICAL)->count(),
+            'total_medical' => $yearAdmissions->where('surgery_type', Admission::WORKFLOW_MEDICAL)->count(),
+            'total_observation' => $yearAdmissions->where('surgery_type', Admission::WORKFLOW_OBSERVATION)->count(),
             'total_discharged' => $yearAdmissions->filter(fn($a) => !empty($a->discharge_at))->count(),
         ];
 
@@ -1379,8 +1383,11 @@ class ReportController extends Controller
                         $adm->procedure_done ?: $adm->procedure_name,
                         $adm->incision ? 'Incision: ' . $adm->incision : null,
                     ]);
-                    if (empty($procParts) && $adm->surgery_type === 'medical') {
-                        $procParts[] = 'Medical Management' . ($adm->diagnosis ? ' (' . $adm->diagnosis . ')' : '');
+                    if (empty($procParts)) {
+                        $fallbackProc = Admission::workflowFallbackProcedureLabel($adm, '');
+                        if ($fallbackProc !== '') {
+                            $procParts[] = $fallbackProc;
+                        }
                     }
 
                     $isNatDel = $adm->isNaturalDelivery();

@@ -268,11 +268,11 @@ class FollowUpScheduleService
             );
         }
 
-        // 2. Suture Removal schedule (and Review if medical case uses the shared date picker)
+        // 2. Suture Removal schedule (and Review if medical/observation case uses the shared date picker)
         $recordedSutureIso = null;
         if ($admission->suture_removal_date) {
             $recordedSutureIso = Carbon::parse($admission->suture_removal_date)->format('Y-m-d');
-            if ($admission->surgery_type === 'medical' && !$mentionsSuture) {
+            if ($admission->isNonSurgical() && !$mentionsSuture) {
                 $this->appendEventIfUnique(
                     $events,
                     $seen,

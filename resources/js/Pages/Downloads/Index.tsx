@@ -6,7 +6,10 @@ import {
   buildOperativeNotesExportUrl,
   ClinicalExamExportFilters,
 } from '../../Components/ActionDropdown';
-import { DISCHARGE_SUMMARY_FORMAT_OPTIONS } from '../../utils/dischargeFormatter';
+import {
+  CLINICAL_WORKFLOW_OPTIONS,
+  DISCHARGE_SUMMARY_FORMAT_OPTIONS,
+} from '../../utils/dischargeFormatter';
 
 interface Props {
   stats: {
@@ -354,9 +357,11 @@ export default function DownloadsIndex({ stats, consultants }: Props) {
                 onChange={(e) => setSurgeryType(e.target.value)}
               >
                 <option value="">All Workflows</option>
-                <option value="delivery">Delivery</option>
-                <option value="other">Surgical</option>
-                <option value="medical">Medical Case</option>
+                {CLINICAL_WORKFLOW_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
               </select>
             </div>
 

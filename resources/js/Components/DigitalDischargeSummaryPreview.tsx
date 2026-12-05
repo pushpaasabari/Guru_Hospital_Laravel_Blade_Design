@@ -8,6 +8,7 @@ import {
   formatSummaryFormatShortLabel,
   formatSurgeryPerformed,
   formatSurgicalAdvice,
+  getClinicalWorkflowOption,
   getDischargeSummarySchemeLabel,
   getDischargeSummaryTitle,
   getInsuranceDetailsList,
@@ -356,13 +357,7 @@ export default function DigitalDischargeSummaryPreview({
   const stamp = digitalSummary?.doctor_stamp_details;
 
   const caseTypeLabel =
-    admission.surgery_type === 'delivery'
-      ? 'Obstetric / Delivery'
-      : admission.surgery_type === 'other'
-      ? 'Surgical'
-      : admission.surgery_type === 'medical'
-      ? 'Medical'
-      : '—';
+    getClinicalWorkflowOption(admission.surgery_type)?.caseTypeLabel ?? '—';
 
   const footerPatientMeta = `${admission.patient_name || '—'}  |  IP No: ${admission.ip_no || '—'}  |  UHID: ${admission.uhid || '—'}`;
 

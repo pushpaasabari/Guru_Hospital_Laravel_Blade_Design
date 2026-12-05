@@ -1299,3 +1299,68 @@ export function formatSummaryFormatLongLabel(format?: string | null): string {
   return FORMAT_OPTION_BY_VALUE[key]?.label ?? format!.replace(/_/g, ' ');
 }
 
+export type ClinicalWorkflowType = 'delivery' | 'other' | 'medical' | 'observation';
+
+export interface ClinicalWorkflowOption {
+  value: ClinicalWorkflowType;
+  formLabel: string;
+  label: string;
+  shortLabel: string;
+  caseTypeLabel: string;
+  badgeClass: string;
+  iconClass: string;
+}
+
+export const CLINICAL_WORKFLOW_OPTIONS: ReadonlyArray<ClinicalWorkflowOption> = [
+  {
+    value: 'delivery',
+    formLabel: 'Delivery / Obstetric',
+    label: 'Delivery / Obstetric',
+    shortLabel: 'Delivery',
+    caseTypeLabel: 'Obstetric / Delivery',
+    badgeClass: 'bg-success-subtle text-success border border-success-subtle',
+    iconClass: 'bi-heart-pulse-fill',
+  },
+  {
+    value: 'other',
+    formLabel: 'Other Surgery / Non-Obstetric',
+    label: 'Surgical',
+    shortLabel: 'Other Surgery',
+    caseTypeLabel: 'Surgical',
+    badgeClass: 'bg-primary-subtle text-primary border border-primary-subtle',
+    iconClass: 'bi-scissors',
+  },
+  {
+    value: 'medical',
+    formLabel: 'Medical Case (Non-Surgical)',
+    label: 'Medical Case',
+    shortLabel: 'Medical',
+    caseTypeLabel: 'Medical',
+    badgeClass: 'bg-info-subtle text-info border border-info-subtle',
+    iconClass: 'bi-capsule',
+  },
+  {
+    value: 'observation',
+    formLabel: 'Observation',
+    label: 'Observation',
+    shortLabel: 'Observation',
+    caseTypeLabel: 'Observation',
+    badgeClass: 'bg-warning-subtle text-warning-emphasis border border-warning-subtle',
+    iconClass: 'bi-eye',
+  },
+];
+
+const WORKFLOW_OPTION_BY_VALUE: Record<string, ClinicalWorkflowOption> = Object.fromEntries(
+  CLINICAL_WORKFLOW_OPTIONS.map((option) => [option.value, option])
+);
+
+export function getClinicalWorkflowOption(workflow?: string | null): ClinicalWorkflowOption | undefined {
+  const key = (workflow || '').trim().toLowerCase();
+  return WORKFLOW_OPTION_BY_VALUE[key];
+}
+
+export function isNonSurgicalWorkflow(workflow?: string | null): boolean {
+  const key = (workflow || '').trim().toLowerCase();
+  return key === 'medical' || key === 'observation';
+}
+

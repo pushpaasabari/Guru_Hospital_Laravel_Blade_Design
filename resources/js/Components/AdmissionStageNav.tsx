@@ -1,6 +1,10 @@
 import React from 'react';
 import { Link } from '@inertiajs/react';
-import { formatSummaryFormatShortLabel } from '../utils/dischargeFormatter';
+import {
+  formatSummaryFormatShortLabel,
+  getClinicalWorkflowOption,
+  isNonSurgicalWorkflow,
+} from '../utils/dischargeFormatter';
 
 export interface AdmissionStageNavProps {
   currentStage: 'admission' | 'clinical' | 'surgery' | 'test-reports' | 'discharge';
@@ -26,6 +30,10 @@ export interface AdmissionStageNavProps {
 }
 
 export default function AdmissionStageNav({ currentStage, admission }: AdmissionStageNavProps) {
+  const isNonSurgical = isNonSurgicalWorkflow(admission?.surgery_type);
+  const isObservation = admission?.surgery_type === 'observation';
+  const workflowMeta = getClinicalWorkflowOption(admission?.surgery_type);
+
   const stages = [
     {
       id: 'admission',
@@ -54,13 +62,13 @@ export default function AdmissionStageNav({ currentStage, admission }: Admission
     {
       id: 'surgery',
       step: 4,
-      name: admission?.surgery_type === 'medical' ? 'Clinical Notes' : 'Labour / Surgery',
-      subtitle: admission?.surgery_type === 'medical' ? 'Bedside & Treatment' : 'OT Team & Notes',
+      name: isNonSurgical ? 'Clinical Notes' : 'Labour / Surgery',
+      subtitle: isObservation ? 'Observation & Monitoring' : isNonSurgical ? 'Bedside & Treatment' : 'OT Team & Notes',
       href: admission ? `/admissions/${admission.id}/surgery` : undefined,
       isCompleted: Boolean(
         admission?.procedure_name ||
         admission?.surgery_type === 'delivery' ||
-        admission?.surgery_type === 'medical'
+        isNonSurgical
       ),
     },
     {
@@ -132,11 +140,7 @@ export default function AdmissionStageNav({ currentStage, admission }: Admission
                     {formatSummaryFormatShortLabel(admission.format)}
                   </span>
                   <span className="badge bg-info-subtle text-info text-uppercase">
-                    {admission.surgery_type === 'delivery'
-                      ? 'Delivery / Obstetric'
-                      : admission.surgery_type === 'medical'
-                      ? 'Medical Case'
-                      : 'Other Surgery'}
+                    {workflowMeta?.label ?? 'Other Surgery'}
                   </span>
                 </div>
               </div>

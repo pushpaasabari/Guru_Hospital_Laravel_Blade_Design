@@ -144,6 +144,8 @@ function WorkflowBadge({ type }: { type: string }) {
       ? { label: 'Delivery', cls: 'bg-success-subtle text-success border border-success-subtle' }
       : type === 'medical'
       ? { label: 'Medical Case', cls: 'bg-info-subtle text-info-emphasis border border-info-subtle' }
+      : type === 'observation'
+      ? { label: 'Observation', cls: 'bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle' }
       : { label: 'Surgical OT', cls: 'bg-warning-subtle text-warning-emphasis border border-warning-subtle' };
   return <span className={`badge ${cfg.cls}`}>{cfg.label}</span>;
 }
@@ -223,6 +225,8 @@ function ProcedureAndTeamBlock({ item }: { item: DayRecord }) {
     item.procedure_name ||
     (item.surgery_type === 'medical'
       ? `Medical Management${item.diagnosis ? `: ${item.diagnosis}` : ''}`
+      : item.surgery_type === 'observation'
+      ? `Observation${item.diagnosis ? `: ${item.diagnosis}` : ''}`
       : '—');
 
   return (

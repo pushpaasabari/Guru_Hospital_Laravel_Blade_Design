@@ -109,7 +109,7 @@
             <div class="a4-grid-cell">
                 <span class="a4-lbl">Ward / Room &amp; Case Type</span>
                 <span class="a4-val">
-                    {{ match ($admission->surgery_type) { 'delivery' => 'Obstetric / Delivery', 'other' => 'Surgical', 'medical' => 'Medical', default => '—' } }}@if($admission->ward_room_no) &bull; {{ $admission->ward_room_no }}@endif
+                    {{ \App\Models\Admission::workflowDisplayLabel($admission->surgery_type) }}@if($admission->ward_room_no) &bull; {{ $admission->ward_room_no }}@endif
                 </span>
             </div>
             @if(!empty(trim((string)$admission->payment_mode)) && trim((string)$admission->payment_mode) !== '—')

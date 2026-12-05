@@ -13,7 +13,10 @@ import {
 import AdmissionStageNav from '../../Components/AdmissionStageNav';
 import PatientNameInput from '../../Components/PatientNameInput';
 import PaymentInsuranceFields, { normalizePaymentMode } from '../../Components/PaymentInsuranceFields';
-import { DISCHARGE_SUMMARY_FORMAT_OPTIONS } from '../../utils/dischargeFormatter';
+import {
+  CLINICAL_WORKFLOW_OPTIONS,
+  DISCHARGE_SUMMARY_FORMAT_OPTIONS,
+} from '../../utils/dischargeFormatter';
 
 interface AdmissionData {
   id: number;
@@ -374,11 +377,16 @@ export default function AdmissionsEdit({ admission, clinicalStaff = [] }: Props)
                   required
                 >
                   <option value="">Select</option>
-                  <option value="delivery" disabled={!isFemale}>
-                    Delivery / Obstetric {!isFemale ? '— (Female patients only)' : ''}
-                  </option>
-                  <option value="other">Other Surgery / Non-Obstetric</option>
-                  <option value="medical">Medical Case (Non-Surgical)</option>
+                  {CLINICAL_WORKFLOW_OPTIONS.map((opt) => (
+                    <option
+                      key={opt.value}
+                      value={opt.value}
+                      disabled={opt.value === 'delivery' && !isFemale}
+                    >
+                      {opt.formLabel}
+                      {opt.value === 'delivery' && !isFemale ? ' — (Female patients only)' : ''}
+                    </option>
+                  ))}
                 </select>
                 {errors.surgery_type && <div className="invalid-feedback">{errors.surgery_type}</div>}
               </div>

@@ -35,9 +35,7 @@
                 @php
                     $isDelivery = $item->surgery_type === 'delivery' || $item->newborns->isNotEmpty();
                     $procLabel = $item->procedure_done
-                        ?: ($item->procedure_name ?: ($item->surgery_type === 'medical'
-                            ? 'Medical Management' . ($item->diagnosis ? ': ' . $item->diagnosis : '')
-                            : '—'));
+                        ?: ($item->procedure_name ?: \App\Models\Admission::workflowFallbackProcedureLabel($item));
                     $mrdNo = $item->resolved_mrd_no ?: \App\Models\Admission::defaultMrdNo($item->ip_no);
                     $paySummary = $item->payment_summary ?: 'Cash / General';
                     $stayLabel = $sectionKey === 'inpatients'

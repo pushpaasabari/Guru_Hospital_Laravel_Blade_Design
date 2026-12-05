@@ -238,7 +238,7 @@
             <div class="kpi-val">
                 {{ $metrics['deliveries_count'] ?? 0 }} Del ({{ $metrics['babies_count'] ?? 0 }} Babies)
                 <span style="font-size: 11px; font-weight: 400; color: #64748b;">
-                    &bull; {{ $metrics['surgeries_count'] ?? 0 }} OT &bull; {{ $metrics['medical_count'] ?? 0 }} Med
+                    &bull; {{ $metrics['surgeries_count'] ?? 0 }} OT &bull; {{ $metrics['medical_count'] ?? 0 }} Med @if(($metrics['observation_count'] ?? 0) > 0) &bull; {{ $metrics['observation_count'] }} Obs @endif
                 </span>
             </div>
         </div>

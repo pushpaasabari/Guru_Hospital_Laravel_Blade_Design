@@ -3,7 +3,11 @@ import { Head, Link, router } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import Pagination from '../../Components/Pagination';
 import { formatDate } from '../../utils/dateFormatter';
-import { formatSummaryFormatShortLabel } from '../../utils/dischargeFormatter';
+import {
+  CLINICAL_WORKFLOW_OPTIONS,
+  formatSummaryFormatShortLabel,
+  getClinicalWorkflowOption,
+} from '../../utils/dischargeFormatter';
 
 interface MonthlyStat {
   month_num: number;
@@ -12,6 +16,7 @@ interface MonthlyStat {
   deliveries_count: number;
   surgeries_count: number;
   medical_count: number;
+  observation_count?: number;
   discharged_count: number;
   insurance_count: number;
   cash_count: number;
@@ -42,6 +47,7 @@ interface Props {
     total_deliveries: number;
     total_surgeries: number;
     total_medical: number;
+    total_observation?: number;
     total_discharged: number;
   };
   admissions: {
@@ -229,7 +235,7 @@ export default function MonthWiseReport({
               {yearSummary.total_medical}
             </div>
             <div className="text-muted small mt-1" style={{ fontSize: '11.5px' }}>
-              Non-surgical management
+              Non-surgical{yearSummary.total_observation ? ` • ${yearSummary.total_observation} observation` : ' management'}
             </div>
           </div>
         </div>
@@ -389,9 +395,11 @@ export default function MonthWiseReport({
               onChange={(e) => setSurgeryType(e.target.value)}
             >
               <option value="">All Types</option>
-              <option value="delivery">Delivery</option>
-              <option value="other">Other Surgery</option>
-              <option value="medical">Medical</option>
+              {CLINICAL_WORKFLOW_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.shortLabel}
+                </option>
+              ))}
             </select>
             <button type="submit" className="btn btn-sm btn-primary" style={{ borderRadius: '8px' }}>
               <i className="bi bi-search"></i>
@@ -451,19 +459,12 @@ export default function MonthWiseReport({
                       </span>
                       <span
                         className={`badge ${
-                          item.surgery_type === 'delivery'
-                            ? 'bg-success-subtle text-success border border-success-subtle'
-                            : item.surgery_type === 'medical'
-                              ? 'bg-info-subtle text-info border border-info-subtle'
-                              : 'bg-primary-subtle text-primary border border-primary-subtle'
+                          getClinicalWorkflowOption(item.surgery_type)?.badgeClass ??
+                          'bg-primary-subtle text-primary border border-primary-subtle'
                         }`}
                         style={{ fontSize: '10px' }}
                       >
-                        {item.surgery_type === 'delivery'
-                          ? 'Delivery'
-                          : item.surgery_type === 'medical'
-                            ? 'Medical'
-                            : 'Other Surgery'}
+                        {getClinicalWorkflowOption(item.surgery_type)?.shortLabel ?? 'Other Surgery'}
                       </span>
                     </td>
                     <td data-label="Consultant & Ward">

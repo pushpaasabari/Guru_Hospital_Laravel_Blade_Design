@@ -10,8 +10,10 @@ import DischargeIntimationModal from './DischargeIntimationModal';
 import Pagination from './Pagination';
 import { formatDate, parseWallClockParts } from '../utils/dateFormatter';
 import {
+  CLINICAL_WORKFLOW_OPTIONS,
   DISCHARGE_SUMMARY_FORMAT_OPTIONS,
   formatSummaryFormatShortLabel,
+  getClinicalWorkflowOption,
 } from '../utils/dischargeFormatter';
 import { resolveMrdNo } from '../utils/inputNormalizers';
 
@@ -575,9 +577,11 @@ export default function AdmissionsDataTable({
               style={{ width: '135px', borderRadius: '8px', fontSize: '12.5px' }}
             >
               <option value="all">All Workflows</option>
-              <option value="delivery">Delivery</option>
-              <option value="other">Other Surgery</option>
-              <option value="medical">Medical Case</option>
+              {CLINICAL_WORKFLOW_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.shortLabel}
+                </option>
+              ))}
             </select>
 
             {/* Format Filter */}
@@ -825,19 +829,14 @@ export default function AdmissionsDataTable({
                     </span>
                     <span
                       className={`badge ${
-                        item.surgery_type === 'delivery'
-                          ? 'bg-success-subtle text-success border border-success-subtle'
-                          : item.surgery_type === 'medical'
-                          ? 'bg-info-subtle text-info border border-info-subtle'
-                          : 'bg-primary-subtle text-primary border border-primary-subtle'
+                        getClinicalWorkflowOption(item.surgery_type)?.badgeClass ??
+                        'bg-primary-subtle text-primary border border-primary-subtle'
                       }`}
                       style={{ fontSize: '10px' }}
                     >
                       {item.surgery_type === 'delivery'
                         ? `Delivery (${item.newborns?.length || 0})`
-                        : item.surgery_type === 'medical'
-                        ? 'Medical'
-                        : 'Surgical'}
+                        : getClinicalWorkflowOption(item.surgery_type)?.caseTypeLabel ?? 'Surgical'}
                     </span>
                   </div>
 
@@ -1057,11 +1056,8 @@ export default function AdmissionsDataTable({
                         </span>
                         <span
                           className={`badge ${
-                            item.surgery_type === 'delivery'
-                              ? 'bg-success-subtle text-success border border-success-subtle'
-                              : item.surgery_type === 'medical'
-                              ? 'bg-info-subtle text-info border border-info-subtle'
-                              : 'bg-primary-subtle text-primary border border-primary-subtle'
+                            getClinicalWorkflowOption(item.surgery_type)?.badgeClass ??
+                            'bg-primary-subtle text-primary border border-primary-subtle'
                           }`}
                           style={{ fontSize: '9.5px' }}
                         >
@@ -1070,13 +1066,14 @@ export default function AdmissionsDataTable({
                               <i className="bi bi-heart-pulse-fill me-1"></i>
                               Delivery ({item.newborns?.length || 0})
                             </>
-                          ) : item.surgery_type === 'medical' ? (
-                            <>
-                              <i className="bi bi-capsule me-1"></i>Medical
-                            </>
                           ) : (
                             <>
-                              <i className="bi bi-scissors me-1"></i>Surgical
+                              <i
+                                className={`bi ${
+                                  getClinicalWorkflowOption(item.surgery_type)?.iconClass ?? 'bi-scissors'
+                                } me-1`}
+                              ></i>
+                              {getClinicalWorkflowOption(item.surgery_type)?.caseTypeLabel ?? 'Surgical'}
                             </>
                           )}
                         </span>

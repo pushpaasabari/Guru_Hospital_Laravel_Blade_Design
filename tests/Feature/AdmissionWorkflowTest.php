@@ -943,5 +943,91 @@ class AdmissionWorkflowTest extends TestCase
         $csv = $csvResp->streamedContent();
         $this->assertStringContainsString('Delivered By: DR. AMBIKA M.S (O&G)', $csv);
     }
+
+    public function test_observation_workflow_can_be_created_updated_and_rendered_across_pdf_and_reports(): void
+    {
+        $response = $this->actingAs($this->nurse)->post(route('admissions.store'), [
+            'patient_name' => 'Mr. Arvindhan',
+            'uhid' => 'UHID-OBS-01',
+            'ip_no' => 'IP-OBS-01',
+            'age' => '42',
+            'sex' => 'Male',
+            'address_line1' => '12 Main Road',
+            'contact' => '9876543210',
+            'admission_at' => '2026-12-05T09:00',
+            'format' => 'general',
+            'surgery_type' => 'observation',
+            'diagnosis' => 'Acute Febrile Illness Under Observation',
+            'suture_removal_date' => '2026-12-12',
+        ]);
+
+        $admission = Admission::where('ip_no', 'IP-OBS-01')->first();
+        $this->assertNotNull($admission);
+        $response->assertRedirect(route('admissions.clinical', $admission));
+
+        $this->assertSame('observation', $admission->surgery_type);
+        $this->assertTrue($admission->isObservation());
+        $this->assertTrue($admission->isNonSurgical());
+        $this->assertFalse($admission->isSurgical());
+        $this->assertFalse($admission->isMedical());
+
+        // Switching an admission to observation via update works cleanly for any sex
+        $this->actingAs($this->nurse)
+            ->put(route('admissions.update', $admission), [
+                'patient_name' => 'Mrs. Meenakshi',
+                'uhid' => 'UHID-OBS-01',
+                'ip_no' => 'IP-OBS-01',
+                'age' => '38',
+                'sex' => 'Female',
+                'address_line1' => '12 Main Road',
+                'contact' => '9876543210',
+                'admission_at' => '2026-12-05T09:00',
+                'format' => 'general',
+                'surgery_type' => 'observation',
+                'diagnosis' => 'Viral Syndrome Under Observation',
+                'next_step' => 'stay',
+            ])
+            ->assertRedirect(route('admissions.edit', $admission))
+            ->assertSessionHasNoErrors();
+
+        $admission->refresh();
+        $this->assertSame('observation', $admission->surgery_type);
+
+        // A4 Discharge Summary displays "Observation" workflow label
+        $a4Html = view('pdf.discharge-summary-a4', ['admission' => $admission])->render();
+        $this->assertStringContainsString('Observation', $a4Html);
+
+        // Day Report counts observation cases and exports clean fallback text
+        $dayResponse = $this->actingAs($this->nurse)->get('/reports/day?date=2026-12-05&surgery_type=observation');
+        $dayResponse->assertOk();
+        $dayResponse->assertInertia(fn ($page) => $page
+            ->where('metrics.observation_count', 1)
+        );
+
+        $csvResp = $this->actingAs($this->nurse)->get('/reports/day?date=2026-12-05&surgery_type=observation&export=csv');
+        $csvResp->assertOk();
+        $csv = $csvResp->streamedContent();
+        $this->assertStringContainsString('OBSERVATION', $csv);
+        $this->assertStringContainsString('Observation: VIRAL SYNDROME UNDER OBSERVATION', $csv);
+
+        // Month-Wise Report tracks annual/monthly observation count
+        $monthResponse = $this->actingAs($this->nurse)->get('/reports/month-wise?year=2026&surgery_type=observation');
+        $monthResponse->assertOk();
+        $monthResponse->assertInertia(fn ($page) => $page
+            ->where('yearSummary.total_observation', 1)
+        );
+
+        // Follow-up service maps date picker on non-surgical observation cases to review (not suture removal)
+        $admission->suture_removal_date = '2026-12-12';
+        $admission->save();
+
+        $calendar = app(\App\Services\FollowUpScheduleService::class)->buildCalendarData([
+            'month' => '2026-12',
+            'surgery_type' => 'observation',
+        ]);
+        $obsEvent = collect($calendar['events'])->firstWhere('admission_id', $admission->id);
+        $this->assertNotNull($obsEvent);
+        $this->assertSame(\App\Services\FollowUpScheduleService::TYPE_REVIEW, $obsEvent['type']);
+    }
 }
 

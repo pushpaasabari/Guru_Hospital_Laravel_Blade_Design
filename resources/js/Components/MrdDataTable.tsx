@@ -4,6 +4,7 @@ import ActionDropdown, { ActionDropdownItem, buildEditStageMenuItems } from './A
 import DataTablePaginationFooter, { DataTableSortIcon } from './DataTablePaginationFooter';
 import { formatDate, parseWallClockParts } from '../utils/dateFormatter';
 import {
+  CLINICAL_WORKFLOW_OPTIONS,
   DISCHARGE_SUMMARY_FORMAT_OPTIONS,
   formatPaymentSummary,
   formatSummaryFormatShortLabel,
@@ -672,9 +673,11 @@ export default function MrdDataTable({
               aria-label="Filter by Workflow"
             >
               <option value="all">All Workflows</option>
-              <option value="delivery">Delivery</option>
-              <option value="other">Surgical</option>
-              <option value="medical">Medical Case</option>
+              {CLINICAL_WORKFLOW_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
             </select>
 
             <select

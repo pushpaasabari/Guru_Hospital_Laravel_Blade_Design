@@ -3,6 +3,7 @@ import { Head, Link, useForm } from '@inertiajs/react';
 import AppLayout from '@/Layouts/AppLayout';
 import AdmissionStageNav from '@/Components/AdmissionStageNav';
 import ActionDropdown from '@/Components/ActionDropdown';
+import { isNonSurgicalWorkflow } from '@/utils/dischargeFormatter';
 import { handleClinicalDelimitedInputChange, toUpperCaseValue } from '@/utils/inputNormalizers';
 import {
   CLINICAL_EXAM_PRESET_GROUPS,
@@ -39,7 +40,7 @@ interface Props {
 
 export default function AdmissionsClinical({ admission }: Props) {
   const isDelivery = admission.surgery_type === 'delivery';
-  const isMedical = admission.surgery_type === 'medical';
+  const isMedicalOrObservation = isNonSurgicalWorkflow(admission.surgery_type);
   const clinicalContextText = `${admission.department || ''} ${admission.diagnosis || ''} ${
     admission.procedure_name || ''
   } ${admission.clinical_history || ''} ${admission.examination || ''}`;
@@ -58,7 +59,7 @@ export default function AdmissionsClinical({ admission }: Props) {
     ? 'obstetric_normal'
     : isGynaecCase
       ? 'gynaec_baseline'
-      : isMedical
+      : isMedicalOrObservation
         ? 'medical_baseline'
         : 'urology_surgical';
 

@@ -10,6 +10,7 @@ import QuickAddDropdownModal, {
   SavedDropdownOption,
 } from '../../Components/QuickAddDropdownModal';
 import { defaultMrdFromIp, resolveMrdNo, toUpperCaseValue } from '../../utils/inputNormalizers';
+import { isNonSurgicalWorkflow } from '../../utils/dischargeFormatter';
 
 interface AdmissionData {
   id: number;
@@ -397,7 +398,7 @@ export default function AdmissionsDischarge({
         </div>
         <div className="d-flex gap-2">
           <Link href={`/admissions/${admission.id}/surgery`} className="btn btn-outline-secondary">
-            <i className="bi bi-arrow-left me-1"></i> Back to Stage 4: {admission.surgery_type === 'medical' ? 'Clinical Notes' : 'Labour / Surgery'}
+            <i className="bi bi-arrow-left me-1"></i> Back to Stage 4: {isNonSurgicalWorkflow(admission.surgery_type) ? 'Clinical Notes' : 'Labour / Surgery'}
           </Link>
           <Link href={`/admissions/${admission.id}/documents/preview`} className="btn btn-outline-secondary">
             <i className="bi bi-file-earmark-text me-1"></i> Preview Documents
@@ -878,7 +879,7 @@ export default function AdmissionsDischarge({
         {/* Action Bar */}
         <div className="d-flex justify-content-between align-items-center pb-5">
           <Link href={`/admissions/${admission.id}/surgery`} className="btn btn-outline-secondary">
-            <i className="bi bi-arrow-left me-1"></i> Back to Stage 3: {admission.surgery_type === 'medical' ? 'Clinical Notes' : 'Labour / Surgery'}
+            <i className="bi bi-arrow-left me-1"></i> Back to Stage 4: {isNonSurgicalWorkflow(admission.surgery_type) ? 'Clinical Notes' : 'Labour / Surgery'}
           </Link>
           <div className="d-flex flex-wrap gap-2">
             <button

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import { downloadReportFile } from '../../utils/reportDownload';
+import { CLINICAL_WORKFLOW_OPTIONS } from '../../utils/dischargeFormatter';
 
 export type ScheduleType = 'stent_removal' | 'review' | 'suture_removal';
 
@@ -943,9 +944,11 @@ export default function ScheduleCalendar({ calendar }: Props) {
                 onChange={(e) => navigateWith({ surgery_type: e.target.value })}
               >
                 <option value="">All Workflows</option>
-                <option value="other">Surgical</option>
-                <option value="delivery">Obstetric / Delivery</option>
-                <option value="medical">Medical Case</option>
+                {CLINICAL_WORKFLOW_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
               </select>
             </div>
 

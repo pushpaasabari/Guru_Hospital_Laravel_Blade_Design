@@ -3,7 +3,10 @@ import { Head, router } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import DayReportSectionTable, { DayRecord, DaySectionKey } from '../../Components/DayReportSectionTable';
 import { formatDate } from '../../utils/dateFormatter';
-import { DISCHARGE_SUMMARY_FORMAT_OPTIONS } from '../../utils/dischargeFormatter';
+import {
+  CLINICAL_WORKFLOW_OPTIONS,
+  DISCHARGE_SUMMARY_FORMAT_OPTIONS,
+} from '../../utils/dischargeFormatter';
 import { downloadReportFile } from '../../utils/reportDownload';
 
 interface Props {
@@ -32,6 +35,7 @@ interface Props {
     census_deliveries_count?: number;
     census_babies_count?: number;
     medical_count: number;
+    observation_count?: number;
     discharges_count: number;
   };
   filters: {
@@ -313,7 +317,7 @@ export default function DayReport({ sections, metrics, filters, clinicalStaff }:
               </span>
             </div>
             <div className="text-muted small mt-1" style={{ fontSize: '11.5px' }}>
-              {metrics.surgeries_count} Surgical OT &bull; {metrics.medical_count} Medical
+              {metrics.surgeries_count} Surgical OT &bull; {metrics.medical_count} Medical &bull; {metrics.observation_count ?? 0} Observation
             </div>
           </div>
         </div>
@@ -359,9 +363,11 @@ export default function DayReport({ sections, metrics, filters, clinicalStaff }:
                 onChange={(e) => setSurgeryType(e.target.value)}
               >
                 <option value="">All Workflows</option>
-                <option value="delivery">Delivery</option>
-                <option value="other">Surgical</option>
-                <option value="medical">Medical Case</option>
+                {CLINICAL_WORKFLOW_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
               </select>
             </div>
 

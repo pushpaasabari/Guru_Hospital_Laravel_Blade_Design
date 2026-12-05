@@ -5,6 +5,7 @@ import StaffSelect, { ClinicalStaffMember } from '../../Components/StaffSelect';
 import { toUpperCaseValue } from '../../utils/inputNormalizers';
 import { joinMultiValues, parseMultiValues } from '../../utils/multiSelect';
 import { getClinicalTeamLabels, isNaturalDeliveryCase } from '../../utils/deliveryMode';
+import { isNonSurgicalWorkflow } from '../../utils/dischargeFormatter';
 import AnesthesiaSelect, { AnesthesiaTypeItem } from '../../Components/AnesthesiaSelect';
 import QuickAddTeamModal, { QuickAddModalConfig } from '../../Components/QuickAddTeamModal';
 import QuickAddDropdownModal, {
@@ -151,7 +152,8 @@ export default function AdmissionsSurgery({
   postopOrderGroups = [],
 }: Props) {
   const isDelivery = admission.surgery_type === 'delivery';
-  const isMedical = admission.surgery_type === 'medical';
+  const isObservation = admission.surgery_type === 'observation';
+  const isNonSurgical = isNonSurgicalWorkflow(admission.surgery_type);
 
   const initialNewborns: Newborn[] =
     admission.newborns && admission.newborns.length > 0
@@ -595,24 +597,32 @@ export default function AdmissionsSurgery({
 
   return (
     <AppLayout>
-      <Head title={`Stage 4: ${isMedical ? 'Clinical Notes' : 'Labour / Surgery'} — ${admission.patient_name}`} />
+      <Head title={`Stage 4: ${isNonSurgical ? 'Clinical Notes' : 'Labour / Surgery'} — ${admission.patient_name}`} />
 
       {/* 5-Stage Navigation Header */}
       <AdmissionStageNav currentStage="surgery" admission={admission} />
 
-      {isMedical && (
+      {isNonSurgical && (
         <div className="alert alert-info d-flex flex-wrap align-items-center justify-content-between mb-4 border-0 shadow-sm p-3">
           <div className="d-flex align-items-center gap-2">
             <i className="bi bi-info-circle-fill fs-5 text-info"></i>
             <div>
-              <strong>Medical Case (Non-Surgical):</strong> This patient is admitted for medical / conservative management. Operation theatre notes and newborn details are optional. You may record bedside notes or proceed directly to Stage 4.
+              {isObservation ? (
+                <>
+                  <strong>Observation Case (Non-Surgical):</strong> This patient is admitted for clinical observation and monitoring. Operation theatre notes and newborn details are optional. You may record observation notes or proceed directly to Stage 5.
+                </>
+              ) : (
+                <>
+                  <strong>Medical Case (Non-Surgical):</strong> This patient is admitted for medical / conservative management. Operation theatre notes and newborn details are optional. You may record bedside notes or proceed directly to Stage 5.
+                </>
+              )}
             </div>
           </div>
           <Link
             href={`/admissions/${admission.id}/discharge`}
             className="btn btn-sm btn-info text-white text-nowrap fw-semibold mt-2 mt-md-0"
           >
-            Skip to Stage 4: Discharge Summary <i className="bi bi-arrow-right ms-1"></i>
+            Skip to Stage 5: Discharge Summary <i className="bi bi-arrow-right ms-1"></i>
           </Link>
         </div>
       )}
@@ -641,10 +651,12 @@ export default function AdmissionsSurgery({
       <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
         <div>
           <h1 className="h3 fw-bold mb-1 text-dark" style={{ letterSpacing: '-0.02em' }}>
-            Stage 4: {isMedical ? 'Clinical & Bedside Notes' : 'Labour / LSCS / Surgery Notes'}
+            Stage 4: {isObservation ? 'Observation & Monitoring Notes' : isNonSurgical ? 'Clinical & Bedside Notes' : 'Labour / LSCS / Surgery Notes'}
           </h1>
           <p className="text-muted mb-0">
-            {isMedical
+            {isObservation
+              ? 'Record clinical observation findings, monitoring notes, or treating clinician details.'
+              : isNonSurgical
               ? 'Record any bedside procedures, conservative management notes, or clinical team details.'
               : 'Record Operation Theatre notes, surgical team members, procedure details, and newborn birth records.'}
           </p>

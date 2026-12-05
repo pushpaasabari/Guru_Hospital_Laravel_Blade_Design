@@ -31,6 +31,23 @@ class Admission extends Model
         self::FORMAT_AT_REQUEST,
     ];
 
+    public const WORKFLOW_DELIVERY = 'delivery';
+    public const WORKFLOW_SURGICAL = 'other';
+    public const WORKFLOW_MEDICAL = 'medical';
+    public const WORKFLOW_OBSERVATION = 'observation';
+
+    /**
+     * Supported Surgery / Clinical Workflow options.
+     *
+     * @var array<int, string>
+     */
+    public const WORKFLOWS = [
+        self::WORKFLOW_DELIVERY,
+        self::WORKFLOW_SURGICAL,
+        self::WORKFLOW_MEDICAL,
+        self::WORKFLOW_OBSERVATION,
+    ];
+
     protected $fillable = [
         'patient_name', 'attender_name', 'attender_relation', 'uhid', 'ip_no', 'picme_no', 'vhn_name', 'phc', 'age', 'sex', 'address', 'address_line1', 'address_line2', 'address_line3', 'contact',
         'admission_at', 'procedure_at', 'discharge_at', 'consultant',
@@ -457,12 +474,50 @@ class Admission extends Model
 
     public function isMedical(): bool
     {
-        return $this->surgery_type === 'medical';
+        return $this->surgery_type === self::WORKFLOW_MEDICAL;
+    }
+
+    public function isObservation(): bool
+    {
+        return $this->surgery_type === self::WORKFLOW_OBSERVATION;
+    }
+
+    public function isNonSurgical(): bool
+    {
+        return in_array($this->surgery_type, [self::WORKFLOW_MEDICAL, self::WORKFLOW_OBSERVATION], true);
     }
 
     public function isSurgical(): bool
     {
-        return $this->surgery_type === 'other';
+        return $this->surgery_type === self::WORKFLOW_SURGICAL;
+    }
+
+    public static function workflowDisplayLabel(?string $workflow): string
+    {
+        return match ($workflow) {
+            self::WORKFLOW_DELIVERY => 'Obstetric / Delivery',
+            self::WORKFLOW_SURGICAL => 'Surgical',
+            self::WORKFLOW_MEDICAL => 'Medical',
+            self::WORKFLOW_OBSERVATION => 'Observation',
+            default => '—',
+        };
+    }
+
+    public static function workflowFallbackProcedureLabel(?self $admission, string $default = '—'): string
+    {
+        if (!$admission) {
+            return $default;
+        }
+
+        if ($admission->isMedical()) {
+            return 'Medical Management' . ($admission->diagnosis ? ': ' . $admission->diagnosis : '');
+        }
+
+        if ($admission->isObservation()) {
+            return 'Observation' . ($admission->diagnosis ? ': ' . $admission->diagnosis : '');
+        }
+
+        return $default;
     }
 
     public function isDraft(): bool

@@ -11,9 +11,11 @@ import DigitalDischargeSummaryPreview, {
 } from '../../Components/DigitalDischargeSummaryPreview';
 import { resolveMrdNo } from '../../utils/inputNormalizers';
 import {
+  ClinicalWorkflowType,
   DischargeSummaryFormat,
   formatPaymentSummary,
   formatSummaryFormatShortLabel,
+  getClinicalWorkflowOption,
 } from '../../utils/dischargeFormatter';
 import { isNaturalDeliveryCase } from '../../utils/deliveryMode';
 import {
@@ -100,7 +102,7 @@ interface Admission {
   policy_validity?: string;
   status: string;
   format: DischargeSummaryFormat;
-  surgery_type: 'delivery' | 'other' | 'medical';
+  surgery_type: ClinicalWorkflowType;
   procedure_name?: string;
   procedure_done?: string;
   surgeon?: string;
@@ -279,9 +281,7 @@ export default function Pack({
                 <strong className="text-dark">
                   {admission.surgery_type === 'delivery'
                     ? `Delivery / Obstetric (${admission.newborns?.length || 0} baby)`
-                    : admission.surgery_type === 'medical'
-                    ? 'Medical Case (Non-Surgical)'
-                    : 'Other Surgery'}
+                    : getClinicalWorkflowOption(admission.surgery_type)?.formLabel ?? 'Other Surgery'}
                 </strong>{' '}
                 &bull; Consultant:{' '}
                 <strong className="text-dark">{admission.consultant || 'Not recorded'}</strong>
