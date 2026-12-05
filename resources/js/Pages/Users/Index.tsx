@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
+import StaffUserProfileFields from '../../Components/StaffUserProfileFields';
 
 interface User {
   id: number;
@@ -21,163 +22,10 @@ interface Props {
   };
 }
 
-const ROLE_OPTIONS = [
-  { value: 'doctor', label: 'Doctor / Clinician (Can Review & Approve)' },
-  { value: 'nursing_staff', label: 'Nursing Staff (Can Enter & Draft)' },
-  { value: 'ot_staff', label: 'OT Staff (Can Enter OT Notes)' },
-  { value: 'mrd_staff', label: 'MRD Staff (Medical Records Archive)' },
-  { value: 'administrator', label: 'Administrator (Full Access)' },
-  { value: 'auditor', label: 'Auditor (Read-Only Quality Audit)' },
-] as const;
-
-interface StaffUserProfileFieldsProps {
-  idPrefix: string;
-  values: {
-    name: string;
-    email: string;
-    password?: string;
-    role: string;
-    doctor_reg_no: string;
-    department: string;
-    password_change_enabled: boolean;
-  };
-  errors: Record<string, string | undefined>;
-  onChange: (field: any, value: any) => void;
-  includePassword?: boolean;
-  lockRole?: boolean;
-}
-
-function StaffUserProfileFields({
-  idPrefix,
-  values,
-  errors,
-  onChange,
-  includePassword = false,
-  lockRole = false,
-}: StaffUserProfileFieldsProps) {
-  return (
-    <>
-      <div className="mb-3">
-        <label className="form-label required fw-semibold">Full Name</label>
-        <input
-          type="text"
-          className={`form-control ${errors.name ? 'is-invalid' : ''}`}
-          placeholder="e.g. Dr. Ramesh Kumar MS"
-          value={values.name}
-          onChange={(e) => onChange('name', e.target.value)}
-          required
-        />
-        {errors.name && <div className="invalid-feedback">{errors.name}</div>}
-      </div>
-
-      <div className="mb-3">
-        <label className="form-label required fw-semibold">Hospital Email Address</label>
-        <input
-          type="email"
-          className={`form-control ${errors.email ? 'is-invalid' : ''}`}
-          placeholder="e.g. ramesh@guruhospital.local"
-          value={values.email}
-          onChange={(e) => onChange('email', e.target.value)}
-          required
-        />
-        {errors.email && <div className="invalid-feedback">{errors.email}</div>}
-      </div>
-
-      {includePassword && (
-        <div className="mb-3">
-          <label className="form-label required fw-semibold">Password</label>
-          <input
-            type="password"
-            className={`form-control ${errors.password ? 'is-invalid' : ''}`}
-            minLength={8}
-            value={values.password ?? ''}
-            onChange={(e) => onChange('password', e.target.value)}
-            required
-          />
-          {errors.password && <div className="invalid-feedback">{errors.password}</div>}
-        </div>
-      )}
-
-      <div className="mb-3">
-        <label className="form-label required fw-semibold">Hospital Role</label>
-        <select
-          className={`form-select ${errors.role ? 'is-invalid' : ''}`}
-          value={values.role}
-          onChange={(e) => onChange('role', e.target.value)}
-          disabled={lockRole}
-          required
-        >
-          {ROLE_OPTIONS.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-        {lockRole && (
-          <div className="form-text text-muted">
-            Your own Administrator role cannot be changed from this screen.
-          </div>
-        )}
-        {errors.role && <div className="invalid-feedback">{errors.role}</div>}
-      </div>
-
-      <div className="mb-3">
-        <label className="form-label fw-semibold">
-          Doctor Medical Council Reg No (if Doctor)
-        </label>
-        <input
-          type="text"
-          className={`form-control ${errors.doctor_reg_no ? 'is-invalid' : ''}`}
-          placeholder="e.g. TNMC-89241"
-          value={values.doctor_reg_no}
-          onChange={(e) => onChange('doctor_reg_no', e.target.value)}
-        />
-        {errors.doctor_reg_no && <div className="invalid-feedback">{errors.doctor_reg_no}</div>}
-      </div>
-
-      <div className="mb-3">
-        <label className="form-label fw-semibold">Department / Unit</label>
-        <input
-          type="text"
-          className={`form-control ${errors.department ? 'is-invalid' : ''}`}
-          placeholder="e.g. General Surgery, OBGYN, OT"
-          value={values.department}
-          onChange={(e) => onChange('department', e.target.value)}
-        />
-        {errors.department && <div className="invalid-feedback">{errors.department}</div>}
-      </div>
-
-      <div className="form-check form-switch mb-2">
-        <input
-          id={`${idPrefix}-pwd-perm`}
-          type="checkbox"
-          className="form-check-input"
-          checked={values.password_change_enabled}
-          onChange={(e) => onChange('password_change_enabled', e.target.checked)}
-        />
-        <label htmlFor={`${idPrefix}-pwd-perm`} className="form-check-label small fw-semibold">
-          Activate Self Password Change Permission (via Email OTP)
-        </label>
-      </div>
-    </>
-  );
-}
-
 export default function Index({ users, emailSecurity }: Props) {
   const { auth } = usePage<{ auth: { user: any } }>().props;
   const currentUser = auth.user;
-  const [modalOpen, setModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
-
-  const { data, setData, post, processing, reset, errors } = useForm({
-    name: '',
-    email: '',
-    password: '',
-    role: 'doctor',
-    doctor_reg_no: '',
-    department: '',
-    password_change_enabled: false,
-  });
 
   const editForm = useForm({
     name: '',
@@ -187,16 +35,6 @@ export default function Index({ users, emailSecurity }: Props) {
     department: '',
     password_change_enabled: false,
   });
-
-  const handleCreateUser = (e: React.FormEvent) => {
-    e.preventDefault();
-    post('/users', {
-      onSuccess: () => {
-        reset();
-        setModalOpen(false);
-      },
-    });
-  };
 
   const handleOpenEditModal = (user: User) => {
     editForm.clearErrors();
@@ -258,13 +96,9 @@ export default function Index({ users, emailSecurity }: Props) {
           <Link href="/admin/email-security" className="btn btn-outline-secondary">
             <i className="bi bi-shield-lock me-1"></i> Email &amp; Password Settings
           </Link>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => setModalOpen(true)}
-          >
-            <i className="bi bi-person-plus-fill me-1"></i> Add Hospital Staff User
-          </button>
+          <Link href="/users/create" className="btn btn-primary">
+            <i className="bi bi-person-plus-fill me-1"></i> Create Admin / Staff User
+          </Link>
         </div>
       </div>
 
@@ -380,51 +214,6 @@ export default function Index({ users, emailSecurity }: Props) {
           </table>
         </div>
       </div>
-
-      {/* Create User Modal */}
-      {modalOpen && (
-        <div
-          className="modal fade show d-block"
-          tabIndex={-1}
-          style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}
-        >
-          <div className="modal-dialog modal-dialog-centered">
-            <form onSubmit={handleCreateUser} className="modal-content border-0 shadow-lg">
-              <div className="modal-header">
-                <h5 className="modal-title fw-bold" style={{ letterSpacing: '-0.01em' }}>
-                  Add Hospital Staff User
-                </h5>
-                <button
-                  type="button"
-                  className="btn-close"
-                  onClick={() => setModalOpen(false)}
-                ></button>
-              </div>
-              <div className="modal-body p-4">
-                <StaffUserProfileFields
-                  idPrefix="new-user"
-                  values={data}
-                  errors={errors}
-                  onChange={setData}
-                  includePassword
-                />
-              </div>
-              <div className="modal-footer">
-                <button
-                  type="button"
-                  className="btn btn-outline-secondary"
-                  onClick={() => setModalOpen(false)}
-                >
-                  Cancel
-                </button>
-                <button type="submit" className="btn btn-primary" disabled={processing}>
-                  {processing ? 'Creating...' : 'Create User Account'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
 
       {/* Edit User Modal */}
       {editingUser && (

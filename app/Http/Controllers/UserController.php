@@ -27,10 +27,7 @@ class UserController extends Controller
 
     public function index(Request $request): Response
     {
-        $user = $request->user();
-        if (!$user->isAdmin()) {
-            abort(403, 'Unauthorized access to user management.');
-        }
+        $this->ensureAdmin($request);
 
         $users = User::orderBy('name')->get();
         $emailSecurity = EmailSecuritySetting::current()->toSafeArray();
@@ -38,12 +35,23 @@ class UserController extends Controller
         return Inertia::render('Users/Index', compact('users', 'emailSecurity'));
     }
 
+    public function create(Request $request): Response
+    {
+        $this->ensureAdmin($request);
+
+        $requestedRole = strtolower(SecurityInputSanitizer::cleanText($request->query('role', '')));
+        $defaultRole = in_array($requestedRole, self::ALLOWED_ROLES, true)
+            ? $requestedRole
+            : 'administrator';
+
+        $emailSecurity = EmailSecuritySetting::current()->toSafeArray();
+
+        return Inertia::render('Users/Create', compact('defaultRole', 'emailSecurity'));
+    }
+
     public function store(Request $request): RedirectResponse
     {
-        $currentUser = $request->user();
-        if (!$currentUser->isAdmin()) {
-            abort(403, 'Unauthorized action.');
-        }
+        $currentUser = $this->ensureAdmin($request);
 
         $validated = $this->sanitizeAndValidateProfile($request, requirePassword: true);
         $validated['password'] = Hash::make($validated['password']);
@@ -64,10 +72,7 @@ class UserController extends Controller
 
     public function update(Request $request, User $user): RedirectResponse
     {
-        $currentUser = $request->user();
-        if (!$currentUser->isAdmin()) {
-            abort(403, 'Unauthorized action.');
-        }
+        $currentUser = $this->ensureAdmin($request);
 
         $validated = $this->sanitizeAndValidateProfile($request, editingUser: $user);
 
@@ -151,12 +156,19 @@ class UserController extends Controller
         return $request->validate($rules);
     }
 
+    private function ensureAdmin(Request $request): User
+    {
+        $user = $request->user();
+        if (!$user || !$user->isAdmin()) {
+            abort(403, 'Unauthorized access to user management.');
+        }
+
+        return $user;
+    }
+
     public function togglePasswordPermission(Request $request, User $user): RedirectResponse
     {
-        $currentUser = $request->user();
-        if (!$currentUser->isAdmin()) {
-            abort(403, 'Unauthorized action.');
-        }
+        $currentUser = $this->ensureAdmin($request);
 
         $user->password_change_enabled = !$user->password_change_enabled;
         $user->save();
@@ -176,10 +188,7 @@ class UserController extends Controller
 
     public function toggleActive(Request $request, User $user): RedirectResponse
     {
-        $currentUser = $request->user();
-        if (!$currentUser->isAdmin()) {
-            abort(403, 'Unauthorized action.');
-        }
+        $currentUser = $this->ensureAdmin($request);
 
         if ($user->id === $currentUser->id) {
             return redirect()->route('users.index')

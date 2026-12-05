@@ -136,6 +136,46 @@ class SecurityAndRoleAccessTest extends TestCase
         ]);
     }
 
+    public function test_admin_can_open_create_user_form_and_create_new_administrator(): void
+    {
+        $this->actingAs($this->nurse)->get(route('users.create'))->assertForbidden();
+        $this->actingAs($this->nurse)->post(route('users.store'), [])->assertForbidden();
+
+        $this->actingAs($this->admin)
+            ->get(route('users.create'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Users/Create')
+                ->where('defaultRole', 'administrator')
+            );
+
+        $this->actingAs($this->admin)
+            ->get(route('users.create', ['role' => 'doctor']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Users/Create')
+                ->where('defaultRole', 'doctor')
+            );
+
+        $response = $this->actingAs($this->admin)->post(route('users.store'), [
+            'name' => '  <b>Second Hospital Admin</b>  ',
+            'email' => '  Second.Admin@GuruHospital.COM  ',
+            'password' => 'StrongAdmin2026!',
+            'role' => 'administrator',
+            'department' => 'Administration',
+            'password_change_enabled' => true,
+        ]);
+
+        $response->assertRedirect(route('users.index'));
+        $this->assertDatabaseHas('users', [
+            'name' => 'Second Hospital Admin',
+            'email' => 'second.admin@guruhospital.com',
+            'role' => 'administrator',
+            'is_active' => 1,
+            'password_change_enabled' => 1,
+        ]);
+    }
+
     public function test_authenticated_user_can_view_dashboard(): void
     {
         $response = $this->actingAs($this->nurse)->get(route('dashboard', ['per_page' => 25]));
@@ -194,6 +234,11 @@ class SecurityAndRoleAccessTest extends TestCase
             ->get(route('users.index'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page->component('Users/Index'));
+
+        $this->actingAs($this->admin)
+            ->get(route('users.create'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('Users/Create'));
 
         $this->actingAs($this->admin)
             ->get(route('audit.index'))

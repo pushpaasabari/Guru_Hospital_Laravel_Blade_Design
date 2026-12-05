@@ -473,12 +473,23 @@ export default function Sidebar({ collapsed = false, onToggleCollapse }: Sidebar
                           <Link
                             href="/users"
                             prefetch
-                            className={`fg-sidebar-sublink ${isLinkActive('/users') ? 'active' : ''}`}
+                            className={`fg-sidebar-sublink ${isLinkActive('/users', true) ? 'active' : ''}`}
                             onClick={closeMobile}
                             title="Staff Users Management"
                           >
                             <i className="bi bi-people icon-users"></i>
                             <span>Staff Users</span>
+                          </Link>
+
+                          <Link
+                            href="/users/create"
+                            prefetch
+                            className={`fg-sidebar-sublink ${isLinkActive('/users/create', true) ? 'active' : ''}`}
+                            onClick={closeMobile}
+                            title="Create Admin / Staff User"
+                          >
+                            <i className="bi bi-person-plus text-primary"></i>
+                            <span>Create User</span>
                           </Link>
 
                           <Link
