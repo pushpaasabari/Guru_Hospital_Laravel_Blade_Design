@@ -49,12 +49,52 @@ class FollowUpScheduleController extends Controller
         $filters['view'] = 'week';
         $calendar = $this->scheduleService->buildCalendarData($filters);
 
-        $format = strtolower(trim((string) $request->input('format', $request->input('export', 'pdf'))));
-        if (!in_array($format, ['pdf', 'image', 'csv'], true)) {
-            $format = 'pdf';
-        }
+        $format = $this->resolveExportFormat($request);
 
         return $this->handleWeeklyExport($calendar, $format, $pdfService);
+    }
+
+    /**
+     * Export a single selected day's Doctor-Wise Follow-Up Schedule as PDF, PNG Image, or CSV.
+     */
+    public function dailyExport(Request $request, DocumentPackPdfService $pdfService): Response|StreamedResponse
+    {
+        $this->authorize('viewAny', Admission::class);
+
+        $filters = $request->only(['date', 'type', 'doctor', 'surgery_type', 'search']);
+        $daily = $this->scheduleService->buildDailyScheduleData($filters);
+        $format = $this->resolveExportFormat($request);
+
+        $doctorSlug = !empty($daily['filters']['doctor'])
+            ? '_' . preg_replace('/[^a-zA-Z0-9_-]+/', '_', (string) $daily['filters']['doctor'])
+            : '';
+
+        if ($format === 'csv') {
+            $filename = "daily_doctor_schedule_{$daily['dateFilenameSlug']}{$doctorSlug}_" . date('Y-m-d_His') . '.csv';
+            return $this->exportScheduleCsv($daily['doctorGroups'], $filename);
+        }
+
+        $filenameBase = "daily_doctor_schedule_{$daily['dateFilenameSlug']}{$doctorSlug}";
+        $title = "GURU HOSPITAL — One-Day Follow-Up Schedule ({$daily['dateLabel']})";
+
+        return $this->streamPlaywrightSchedule(
+            'pdf.daily-schedule-doctor-wise',
+            [
+                'daily' => $daily,
+                'doctorGroups' => $daily['doctorGroups'],
+                'summary' => $daily['summary'],
+            ],
+            $filenameBase,
+            $title,
+            $format,
+            $pdfService
+        );
+    }
+
+    protected function resolveExportFormat(Request $request): string
+    {
+        $format = strtolower(trim((string) $request->input('format', $request->input('export', 'pdf'))));
+        return in_array($format, ['pdf', 'image', 'csv'], true) ? $format : 'pdf';
     }
 
     protected function handleWeeklyExport(
@@ -62,34 +102,56 @@ class FollowUpScheduleController extends Controller
         string $format,
         DocumentPackPdfService $pdfService
     ): Response|StreamedResponse {
-        if ($format === 'csv') {
-            return $this->exportWeeklyCsv($calendar);
-        }
-
-        $isPdf = $format === 'pdf';
-        $ext = $isPdf ? 'pdf' : 'png';
-        $contentType = $isPdf ? 'application/pdf' : 'image/png';
-
         $doctorSlug = !empty($calendar['filters']['doctor'])
             ? '_' . preg_replace('/[^a-zA-Z0-9_-]+/', '_', (string) $calendar['filters']['doctor'])
             : '';
-        $filename = "weekly_doctor_schedule_{$calendar['weekFilenameSlug']}{$doctorSlug}_" . date('Y-m-d_His') . ".{$ext}";
+
+        if ($format === 'csv') {
+            $filename = "weekly_doctor_schedule_{$calendar['weekFilenameSlug']}{$doctorSlug}_" . date('Y-m-d_His') . '.csv';
+            return $this->exportScheduleCsv($calendar['doctorGroups'], $filename);
+        }
+
+        $filenameBase = "weekly_doctor_schedule_{$calendar['weekFilenameSlug']}{$doctorSlug}";
+        $title = "GURU HOSPITAL — Weekly Doctor-Wise Schedule ({$calendar['weekLabel']})";
+
+        return $this->streamPlaywrightSchedule(
+            'pdf.weekly-schedule-doctor-wise',
+            [
+                'calendar' => $calendar,
+                'doctorGroups' => $calendar['doctorGroups'],
+                'weekDays' => $calendar['weekDays'],
+                'weekSummary' => $calendar['weekSummary'],
+            ],
+            $filenameBase,
+            $title,
+            $format,
+            $pdfService
+        );
+    }
+
+    protected function streamPlaywrightSchedule(
+        string $view,
+        array $viewData,
+        string $filenameBase,
+        string $title,
+        string $format,
+        DocumentPackPdfService $pdfService
+    ): Response {
+        $isPdf = $format === 'pdf';
+        $ext = $isPdf ? 'pdf' : 'png';
+        $contentType = $isPdf ? 'application/pdf' : 'image/png';
+        $filename = "{$filenameBase}_" . date('Y-m-d_His') . ".{$ext}";
 
         $logoPath = public_path('images/guru-hospital-logo.png');
         $logoDataUri = is_file($logoPath)
             ? 'data:image/png;base64,' . base64_encode((string) file_get_contents($logoPath))
             : null;
 
-        $html = view('pdf.weekly-schedule-doctor-wise', [
-            'calendar' => $calendar,
-            'doctorGroups' => $calendar['doctorGroups'],
-            'weekDays' => $calendar['weekDays'],
-            'weekSummary' => $calendar['weekSummary'],
+        $html = view($view, array_merge($viewData, [
             'logoDataUri' => $logoDataUri,
             'isPdf' => $isPdf,
-        ])->render();
+        ]))->render();
 
-        $title = "GURU HOSPITAL — Weekly Doctor-Wise Schedule ({$calendar['weekLabel']})";
         $bytes = $isPdf
             ? $pdfService->generateReportPdfWithPlaywright($html, $title)
             : $pdfService->generateReportImageWithPlaywright($html, $title);
@@ -104,11 +166,14 @@ class FollowUpScheduleController extends Controller
         ]);
     }
 
-    protected function exportWeeklyCsv(array $calendar): StreamedResponse
+    /**
+     * Stream doctor-grouped schedule rows as UTF-8 CSV.
+     *
+     * @param  array<int, array<string, mixed>>  $doctorGroups
+     */
+    protected function exportScheduleCsv(array $doctorGroups, string $filename): StreamedResponse
     {
-        $filename = "weekly_doctor_schedule_{$calendar['weekFilenameSlug']}_" . date('Y-m-d_His') . '.csv';
-
-        return response()->streamDownload(function () use ($calendar) {
+        return response()->streamDownload(function () use ($doctorGroups) {
             $handle = fopen('php://output', 'w');
             // UTF-8 BOM for clean Excel compatibility
             fwrite($handle, "\xEF\xBB\xBF");
@@ -134,7 +199,7 @@ class FollowUpScheduleController extends Controller
                 'Follow-Up Note',
             ]);
 
-            foreach ($calendar['doctorGroups'] as $group) {
+            foreach ($doctorGroups as $group) {
                 foreach ($group['events'] as $ev) {
                     $statusFlag = !empty($ev['is_today']) ? 'Today' : 'Scheduled';
 

@@ -503,7 +503,7 @@ class ReportController extends Controller
     /**
      * 1. Birth Report
      */
-    public function birth(Request $request)
+    public function birth(Request $request, DocumentPackPdfService $pdfService)
     {
         $query = Admission::query()
             ->where(function ($q) {
@@ -591,6 +591,35 @@ class ReportController extends Controller
             'lscs_count' => $lscsCount,
             'normal_count' => $normalCount,
         ];
+
+        $exportFormat = strtolower(trim((string) $request->input('export', '')));
+        if (in_array($exportFormat, ['pdf', 'image'], true)) {
+            $periodLabel = ($dateFrom || $dateTo)
+                ? trim(($dateFrom ? Carbon::parse($dateFrom)->format('d.m.Y') : 'Start') . ' to ' . ($dateTo ? Carbon::parse($dateTo)->format('d.m.Y') : 'End'))
+                : 'All Dates';
+
+            return $this->streamPlaywrightReport(
+                'pdf.birth-report-image',
+                [
+                    'deliveries' => $allDeliveries,
+                    'metrics' => $metrics,
+                    'filters' => [
+                        'search' => trim((string) $request->input('search', '')),
+                        'delivery_type' => trim((string) $request->input('delivery_type', '')),
+                        'doctor' => trim((string) $request->input('doctor', '')),
+                        'baby_sex' => trim((string) $request->input('baby_sex', '')),
+                        'date_from' => $dateFrom ?? '',
+                        'date_to' => $dateTo ?? '',
+                        'all_dates' => $allDates,
+                    ],
+                    'periodLabel' => $periodLabel,
+                ],
+                'birth_report',
+                "GURU HOSPITAL — Birth Report ({$periodLabel})",
+                $exportFormat,
+                $pdfService
+            );
+        }
 
         $perPage = (int) $request->input('per_page', 25);
         if ($perPage < 5 || $perPage > 200)

@@ -81,9 +81,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/admissions/{admission}/history', [DocumentPackController::class, 'history'])->name('documents.history');
     Route::get('/documents/{admission}/history', [DocumentPackController::class, 'history']);
 
-    // Follow-Up Schedule Calendar & Doctor-Wise Weekly Exports
+    // Follow-Up Schedule Calendar, One-Day & Doctor-Wise Weekly Exports
     Route::get('/schedule-calendar', [FollowUpScheduleController::class, 'index'])->name('schedules.calendar');
     Route::get('/schedule-calendar/weekly-export', [FollowUpScheduleController::class, 'weeklyExport'])->name('schedules.weekly-export');
+    Route::get('/schedule-calendar/daily-export', [FollowUpScheduleController::class, 'dailyExport'])->name('schedules.daily-export');
 
     // Clinical Reports
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');

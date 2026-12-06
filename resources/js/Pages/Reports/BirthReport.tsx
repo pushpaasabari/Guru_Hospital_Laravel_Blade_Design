@@ -3,6 +3,7 @@ import { Head, Link, router } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import Pagination from '../../Components/Pagination';
 import { formatDate, formatDateTime } from '../../utils/dateFormatter';
+import { downloadReportFile } from '../../utils/reportDownload';
 
 interface Newborn {
   id: number;
@@ -70,6 +71,8 @@ export default function BirthReport({ deliveries, metrics, filters, clinicalStaf
   const [deliveryType, setDeliveryType] = useState(filters.delivery_type || '');
   const [doctor, setDoctor] = useState(filters.doctor || '');
   const [babySex, setBabySex] = useState(filters.baby_sex || '');
+  const [downloading, setDownloading] = useState<'pdf' | 'image' | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
 
   useEffect(() => {
     setSearch(filters.search || '');
@@ -81,21 +84,20 @@ export default function BirthReport({ deliveries, metrics, filters, clinicalStaf
     setBabySex(filters.baby_sex || '');
   }, [filters]);
 
+  const buildFilterQuery = (overrides: Record<string, string> = {}) => ({
+    search,
+    date_from: dateFrom,
+    date_to: dateTo,
+    all_dates: allDates ? '1' : '',
+    delivery_type: deliveryType,
+    doctor,
+    baby_sex: babySex,
+    ...overrides,
+  });
+
   const handleFilter = (e: React.FormEvent) => {
     e.preventDefault();
-    router.get(
-      '/reports/birth',
-      {
-        search,
-        date_from: dateFrom,
-        date_to: dateTo,
-        all_dates: allDates ? '1' : '',
-        delivery_type: deliveryType,
-        doctor,
-        baby_sex: babySex,
-      },
-      { preserveState: true }
-    );
+    router.get('/reports/birth', buildFilterQuery(), { preserveState: true });
   };
 
   const handleShowAllDates = () => {
@@ -104,15 +106,7 @@ export default function BirthReport({ deliveries, metrics, filters, clinicalStaf
     setDateTo('');
     router.get(
       '/reports/birth',
-      {
-        search,
-        date_from: '',
-        date_to: '',
-        all_dates: '1',
-        delivery_type: deliveryType,
-        doctor,
-        baby_sex: babySex,
-      },
+      buildFilterQuery({ date_from: '', date_to: '', all_dates: '1' }),
       { preserveState: true }
     );
   };
@@ -126,18 +120,26 @@ export default function BirthReport({ deliveries, metrics, filters, clinicalStaf
     router.get('/reports/birth');
   };
 
+  const buildExportUrl = (exportType: 'pdf' | 'image' | 'csv') => {
+    const params = new URLSearchParams(buildFilterQuery({ export: exportType }));
+    return `/reports/birth?${params.toString()}`;
+  };
+
+  const handleDownloadBinary = async (type: 'pdf' | 'image') => {
+    setDownloading(type);
+    setDownloadError(null);
+    const ext = type === 'pdf' ? 'pdf' : 'png';
+    try {
+      await downloadReportFile(buildExportUrl(type), `birth_report.${ext}`);
+    } catch {
+      setDownloadError(`Unable to generate Birth Report ${type.toUpperCase()}. Please try again.`);
+    } finally {
+      setDownloading(null);
+    }
+  };
+
   const handleExportCsv = () => {
-    const params = new URLSearchParams({
-      search,
-      date_from: dateFrom,
-      date_to: dateTo,
-      all_dates: allDates ? '1' : '',
-      delivery_type: deliveryType,
-      doctor,
-      baby_sex: babySex,
-      export: 'csv',
-    });
-    window.location.href = `/reports/birth?${params.toString()}`;
+    window.location.href = buildExportUrl('csv');
   };
 
   return (
@@ -145,7 +147,7 @@ export default function BirthReport({ deliveries, metrics, filters, clinicalStaf
       <Head title="Birth Report — Guru Hospital" />
 
       {/* Header */}
-      <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+      <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 no-print">
         <div>
           <div className="d-flex align-items-center gap-2 mb-1">
             <span className="p-2 rounded-circle" style={{ background: '#fce7f3', color: '#db2777' }}>
@@ -170,6 +172,42 @@ export default function BirthReport({ deliveries, metrics, filters, clinicalStaf
           </Link>
           <button
             type="button"
+            onClick={() => handleDownloadBinary('pdf')}
+            disabled={downloading !== null}
+            className="btn btn-danger d-flex align-items-center gap-1 shadow-sm"
+            style={{ borderRadius: '10px', fontSize: '13px' }}
+          >
+            {downloading === 'pdf' ? (
+              <>
+                <span className="spinner-border spinner-border-sm me-1" role="status"></span>
+                Generating PDF...
+              </>
+            ) : (
+              <>
+                <i className="bi bi-file-earmark-pdf"></i> Download PDF
+              </>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => handleDownloadBinary('image')}
+            disabled={downloading !== null}
+            className="btn btn-primary d-flex align-items-center gap-1 shadow-sm"
+            style={{ borderRadius: '10px', fontSize: '13px' }}
+          >
+            {downloading === 'image' ? (
+              <>
+                <span className="spinner-border spinner-border-sm me-1" role="status"></span>
+                Generating Image...
+              </>
+            ) : (
+              <>
+                <i className="bi bi-file-earmark-image"></i> Download Image
+              </>
+            )}
+          </button>
+          <button
+            type="button"
             onClick={handleExportCsv}
             className="btn btn-outline-secondary d-flex align-items-center gap-1 shadow-sm"
             style={{ borderRadius: '10px', fontSize: '13px' }}
@@ -186,6 +224,21 @@ export default function BirthReport({ deliveries, metrics, filters, clinicalStaf
           </button>
         </div>
       </div>
+
+      {downloadError && (
+        <div className="alert alert-warning alert-dismissible d-flex justify-content-between align-items-center shadow-sm no-print mb-4">
+          <span>
+            <i className="bi bi-exclamation-triangle-fill me-2"></i>
+            {downloadError}
+          </span>
+          <button
+            type="button"
+            className="btn-close"
+            onClick={() => setDownloadError(null)}
+            aria-label="Close"
+          />
+        </div>
+      )}
 
       {/* 5 Summary Metric Cards */}
       <div className="row g-3 mb-4">

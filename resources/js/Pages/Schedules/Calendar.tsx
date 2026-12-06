@@ -325,6 +325,9 @@ export default function ScheduleCalendar({ calendar }: Props) {
   const [surgeryTypeFilter, setSurgeryTypeFilter] = useState<string>(calendar.filters.surgery_type || '');
   const [searchTerm, setSearchTerm] = useState<string>(calendar.filters.search || '');
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  const [dailyExportDate, setDailyExportDate] = useState<string>(
+    () => calendar.today || new Date().toISOString().slice(0, 10)
+  );
   const [mobileSelectedDate, setMobileSelectedDate] = useState<string>(() =>
     getDefaultMobileDate(calendar)
   );
@@ -394,46 +397,102 @@ export default function ScheduleCalendar({ calendar }: Props) {
     });
   };
 
+  const buildScheduleExportParams = (
+    format: 'pdf' | 'image' | 'csv',
+    periodParams: Record<string, string>,
+    doctorOverride?: string
+  ) => {
+    const params = new URLSearchParams({
+      format,
+      type: typeFilter || 'all',
+      ...periodParams,
+    });
+    const resolvedDoc = doctorOverride !== undefined ? doctorOverride : doctorFilter;
+    if (resolvedDoc) params.set('doctor', resolvedDoc);
+    if (surgeryTypeFilter) params.set('surgery_type', surgeryTypeFilter);
+    if (searchTerm.trim()) params.set('search', searchTerm.trim());
+    return params;
+  };
+
   const buildWeeklyExportUrl = (
     format: 'pdf' | 'image' | 'csv',
     weekOverride?: string,
     doctorOverride?: string
   ) => {
-    const params = new URLSearchParams();
-    params.set('format', format);
-    params.set('week', weekOverride || calendar.weekStart);
-    params.set('type', typeFilter || 'all');
-    const resolvedDoc = doctorOverride !== undefined ? doctorOverride : doctorFilter;
-    if (resolvedDoc) params.set('doctor', resolvedDoc);
-    if (surgeryTypeFilter) params.set('surgery_type', surgeryTypeFilter);
-    if (searchTerm.trim()) params.set('search', searchTerm.trim());
+    const params = buildScheduleExportParams(
+      format,
+      { week: weekOverride || calendar.weekStart },
+      doctorOverride
+    );
     return `/schedule-calendar/weekly-export?${params.toString()}`;
   };
 
-  const handleWeeklyBinaryDownload = async (
+  const buildDailyExportUrl = (
+    format: 'pdf' | 'image' | 'csv',
+    dateOverride?: string,
+    doctorOverride?: string
+  ) => {
+    const targetDate = dateOverride || dailyExportDate || calendar.today;
+    const params = buildScheduleExportParams(
+      format,
+      { date: targetDate },
+      doctorOverride
+    );
+    return `/schedule-calendar/daily-export?${params.toString()}`;
+  };
+
+  const triggerBinaryScheduleDownload = async (
+    url: string,
+    filename: string,
+    activeKey: string,
+    errorLabel: string
+  ) => {
+    setDownloadingKey(activeKey);
+    setDownloadError(null);
+    try {
+      await downloadReportFile(url, filename);
+    } catch {
+      setDownloadError(errorLabel);
+    } finally {
+      setDownloadingKey(null);
+    }
+  };
+
+  const handleWeeklyBinaryDownload = (
     format: 'pdf' | 'image',
     weekOverride?: string,
     doctorOverride?: string,
     buttonKey?: string
   ) => {
-    const activeKey =
-      buttonKey || `${format}_${weekOverride || calendar.weekStart}_${doctorOverride || 'all'}`;
-    setDownloadingKey(activeKey);
-    setDownloadError(null);
     const ext = format === 'pdf' ? 'pdf' : 'png';
     const targetWeek = weekOverride || calendar.weekStart;
-    try {
-      await downloadReportFile(
-        buildWeeklyExportUrl(format, targetWeek, doctorOverride),
-        `weekly_doctor_schedule_${targetWeek}.${ext}`
-      );
-    } catch {
-      setDownloadError(
-        `Could not generate the Weekly Doctor-Wise ${format.toUpperCase()}. Please check your session or try again.`
-      );
-    } finally {
-      setDownloadingKey(null);
-    }
+    return triggerBinaryScheduleDownload(
+      buildWeeklyExportUrl(format, targetWeek, doctorOverride),
+      `weekly_doctor_schedule_${targetWeek}.${ext}`,
+      buttonKey || `${format}_${targetWeek}_${doctorOverride || 'all'}`,
+      `Could not generate the Weekly Doctor-Wise ${format.toUpperCase()}. Please check your session or try again.`
+    );
+  };
+
+  const handleDailyBinaryDownload = (
+    format: 'pdf' | 'image',
+    dateOverride?: string,
+    doctorOverride?: string,
+    buttonKey?: string
+  ) => {
+    const ext = format === 'pdf' ? 'pdf' : 'png';
+    const targetDate = dateOverride || dailyExportDate || calendar.today;
+    return triggerBinaryScheduleDownload(
+      buildDailyExportUrl(format, targetDate, doctorOverride),
+      `daily_doctor_schedule_${targetDate}.${ext}`,
+      buttonKey || `day_${format}_${targetDate}_${doctorOverride || 'all'}`,
+      `Could not generate the One-Day ${format.toUpperCase()} for ${formatHumanDate(targetDate)}. Please check your session or try again.`
+    );
+  };
+
+  const openDayDetailModal = (dateIso: string) => {
+    setDailyExportDate(dateIso);
+    setSelectedDay(dateIso);
   };
 
   const handleExportCsv = () => {
@@ -563,6 +622,64 @@ export default function ScheduleCalendar({ calendar }: Props) {
               style={{ borderRadius: '10px', fontSize: '13px' }}
             >
               <i className="bi bi-printer"></i> Print
+            </button>
+          </div>
+
+          <div
+            className="fg-mobile-wrap-group d-flex flex-wrap align-items-center justify-content-xl-end gap-2 bg-light border rounded-3 px-2 py-1"
+            title="Generate doctor-wise follow-up PDF or PNG Image for a single date"
+          >
+            <span className="small fw-semibold text-dark d-inline-flex align-items-center gap-1 px-1">
+              <i className="bi bi-calendar-day text-primary"></i>
+              <span>One Day:</span>
+            </span>
+            <input
+              type="date"
+              className="form-control form-control-sm"
+              style={{ width: 'auto' }}
+              value={dailyExportDate}
+              onChange={(e) => setDailyExportDate(e.target.value)}
+              aria-label="Select date for one-day export"
+            />
+            <button
+              type="button"
+              onClick={() =>
+                handleDailyBinaryDownload('pdf', dailyExportDate, doctorFilter, 'top_day_pdf')
+              }
+              disabled={downloadingKey !== null || !dailyExportDate}
+              className="btn btn-sm btn-outline-danger d-flex align-items-center justify-content-center gap-1"
+              style={{ borderRadius: '8px', fontSize: '12.5px' }}
+            >
+              {downloadingKey === 'top_day_pdf' ? (
+                <>
+                  <span className="spinner-border spinner-border-sm me-1" role="status"></span>
+                  Day PDF...
+                </>
+              ) : (
+                <>
+                  <i className="bi bi-file-earmark-pdf"></i> One-Day PDF
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                handleDailyBinaryDownload('image', dailyExportDate, doctorFilter, 'top_day_img')
+              }
+              disabled={downloadingKey !== null || !dailyExportDate}
+              className="btn btn-sm btn-outline-primary d-flex align-items-center justify-content-center gap-1"
+              style={{ borderRadius: '8px', fontSize: '12.5px' }}
+            >
+              {downloadingKey === 'top_day_img' ? (
+                <>
+                  <span className="spinner-border spinner-border-sm me-1" role="status"></span>
+                  Day Image...
+                </>
+              ) : (
+                <>
+                  <i className="bi bi-file-earmark-image"></i> One-Day Image
+                </>
+              )}
             </button>
           </div>
         </div>
@@ -1020,6 +1137,7 @@ export default function ScheduleCalendar({ calendar }: Props) {
                         type="button"
                         onClick={() => {
                           setMobileSelectedDate(day.date);
+                          setDailyExportDate(day.date);
                           setMobileAgendaScope('day');
                         }}
                         className={`fg-cal-mobile-day ${
@@ -1066,6 +1184,42 @@ export default function ScheduleCalendar({ calendar }: Props) {
                     </button>
                   </div>
                   <div className="fg-mobile-wrap-group">
+                    <button
+                      type="button"
+                      className="btn btn-danger btn-sm"
+                      disabled={downloadingKey !== null}
+                      onClick={() =>
+                        handleDailyBinaryDownload(
+                          'pdf',
+                          mobileSelectedDate,
+                          doctorFilter,
+                          `mob_day_pdf_${mobileSelectedDate}`
+                        )
+                      }
+                    >
+                      <i className="bi bi-file-earmark-pdf me-1"></i>
+                      {downloadingKey === `mob_day_pdf_${mobileSelectedDate}`
+                        ? 'Day PDF...'
+                        : 'One-Day PDF'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      disabled={downloadingKey !== null}
+                      onClick={() =>
+                        handleDailyBinaryDownload(
+                          'image',
+                          mobileSelectedDate,
+                          doctorFilter,
+                          `mob_day_img_${mobileSelectedDate}`
+                        )
+                      }
+                    >
+                      <i className="bi bi-file-earmark-image me-1"></i>
+                      {downloadingKey === `mob_day_img_${mobileSelectedDate}`
+                        ? 'Day Image...'
+                        : 'One-Day Image'}
+                    </button>
                     <button
                       type="button"
                       className="btn btn-outline-danger btn-sm"
@@ -1236,7 +1390,7 @@ export default function ScheduleCalendar({ calendar }: Props) {
                           return (
                             <td
                               key={day.date}
-                              onClick={() => setSelectedDay(day.date)}
+                              onClick={() => openDayDetailModal(day.date)}
                               style={{
                                 height: '132px',
                                 verticalAlign: 'top',
@@ -1281,7 +1435,7 @@ export default function ScheduleCalendar({ calendar }: Props) {
                                       type="button"
                                       onClick={(e) => {
                                         e.stopPropagation();
-                                        setSelectedDay(day.date);
+                                        openDayDetailModal(day.date);
                                       }}
                                       className="text-start border rounded text-truncate d-block w-100"
                                       style={{
@@ -1305,7 +1459,7 @@ export default function ScheduleCalendar({ calendar }: Props) {
                                     type="button"
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      setSelectedDay(day.date);
+                                      openDayDetailModal(day.date);
                                     }}
                                     className="btn btn-link btn-sm p-0 text-start text-primary fw-semibold text-decoration-none"
                                     style={{ fontSize: '11px' }}
@@ -1572,16 +1726,20 @@ export default function ScheduleCalendar({ calendar }: Props) {
                         suture_removal: 0,
                       };
                       return (
-                        <div
+                        <button
                           key={day.date}
-                          className="border-end p-2 text-center"
+                          type="button"
+                          onClick={() => openDayDetailModal(day.date)}
+                          className="border-0 border-end p-2 text-center"
                           style={{
+                            cursor: 'pointer',
                             background: day.isToday
                               ? '#eff6ff'
                               : dc.total > 0
                               ? '#ffffff'
                               : 'transparent',
                           }}
+                          title={`Inspect & export one-day schedule for ${day.dayShort} ${day.label}`}
                         >
                           <div className="small fw-bold text-dark">
                             {day.dayShort} {day.label}
@@ -1595,7 +1753,7 @@ export default function ScheduleCalendar({ calendar }: Props) {
                               <span className="text-muted">&mdash;</span>
                             )}
                           </div>
-                        </div>
+                        </button>
                       );
                     })}
                   </div>
@@ -1756,6 +1914,28 @@ export default function ScheduleCalendar({ calendar }: Props) {
                   </div>
                 </div>
                 <div className="d-flex flex-wrap align-items-center gap-2">
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-danger"
+                    disabled={downloadingKey !== null}
+                    onClick={() =>
+                      handleDailyBinaryDownload('pdf', selectedDay, doctorFilter, 'modal_day_pdf')
+                    }
+                  >
+                    <i className="bi bi-file-earmark-pdf me-1"></i>
+                    {downloadingKey === 'modal_day_pdf' ? 'Generating...' : 'One-Day PDF'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    disabled={downloadingKey !== null}
+                    onClick={() =>
+                      handleDailyBinaryDownload('image', selectedDay, doctorFilter, 'modal_day_img')
+                    }
+                  >
+                    <i className="bi bi-file-earmark-image me-1"></i>
+                    {downloadingKey === 'modal_day_img' ? 'Generating...' : 'One-Day Image'}
+                  </button>
                   <button
                     type="button"
                     className="btn btn-sm btn-outline-danger"

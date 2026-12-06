@@ -25,6 +25,7 @@ class FollowUpScheduleCalendarTest extends TestCase
     {
         $this->get('/schedule-calendar')->assertRedirect('/login');
         $this->get('/schedule-calendar/weekly-export')->assertRedirect('/login');
+        $this->get('/schedule-calendar/daily-export')->assertRedirect('/login');
     }
 
     public function test_calendar_extracts_stent_review_and_suture_removal_schedules_and_groups_by_doctor(): void
@@ -261,6 +262,85 @@ class FollowUpScheduleCalendarTest extends TestCase
         ]));
         $imgResp->assertOk();
         $this->assertEquals('image/png', (string) $imgResp->headers->get('content-type'));
+        $this->assertStringStartsWith("\x89PNG\r\n\x1a\n", (string) $imgResp->getContent());
+    }
+
+    public function test_one_day_follow_up_schedule_exports_csv_pdf_and_image_for_selected_day_only(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-08 10:00:00', 'Asia/Kolkata'));
+
+        $doctor = User::create([
+            'name' => 'Dr. Daily Export Lead',
+            'email' => 'daily-export@guruhospital.local',
+            'password' => bcrypt('Secret123!'),
+            'role' => 'doctor',
+            'is_active' => true,
+        ]);
+
+        // Scheduled on target day: 2026-12-09
+        Admission::create($this->admissionAttributes($doctor->id, [
+            'patient_name' => 'TARGET DAY STENT PATIENT',
+            'uhid' => 'GH-DY-01',
+            'ip_no' => '2026/7201',
+            'consultant' => 'DR. N. JAYAPRAKASH',
+            'department' => 'Urology',
+            'procedure_done' => 'URSL + DJ STENT',
+            'stent_removal_date' => '2026-12-09',
+            'status' => 'generated',
+        ]));
+
+        // Scheduled on DIFFERENT day in same week: 2026-12-10 (must be excluded from 2026-12-09 export)
+        Admission::create($this->admissionAttributes($doctor->id, [
+            'patient_name' => 'OTHER DAY SUTURE PATIENT',
+            'uhid' => 'GH-DY-02',
+            'ip_no' => '2026/7202',
+            'consultant' => 'DR. K. AMBIKA JAYAPRAKASH',
+            'department' => 'Obstetrics & Gynaecology',
+            'suture_removal_date' => '2026-12-10',
+            'status' => 'approved',
+        ]));
+
+        // CSV Export strictly for 2026-12-09
+        $csvResp = $this->actingAs($doctor)->get(route('schedules.daily-export', [
+            'date' => '2026-12-09',
+            'format' => 'csv',
+        ]));
+        $csvResp->assertOk();
+        $csv = $csvResp->streamedContent();
+        $this->assertStringContainsString('TARGET DAY STENT PATIENT', $csv);
+        $this->assertStringNotContainsString('OTHER DAY SUTURE PATIENT', $csv);
+        $this->assertStringNotContainsStringIgnoringCase('overdue', $csv);
+
+        // Daily Blade template must only contain selected day's patients and never show Overdue
+        $daily = app(\App\Services\FollowUpScheduleService::class)->buildDailyScheduleData([
+            'date' => '2026-12-09',
+        ]);
+        $dailyHtml = view('pdf.daily-schedule-doctor-wise', [
+            'daily' => $daily,
+            'doctorGroups' => $daily['doctorGroups'],
+            'summary' => $daily['summary'],
+            'isPdf' => true,
+        ])->render();
+        $this->assertStringContainsString('TARGET DAY STENT PATIENT', $dailyHtml);
+        $this->assertStringNotContainsString('OTHER DAY SUTURE PATIENT', $dailyHtml);
+        $this->assertStringNotContainsStringIgnoringCase('overdue', $dailyHtml);
+
+        // Playwright A4 Landscape PDF Export (One-Day)
+        $pdfResp = $this->actingAs($doctor)->get(route('schedules.daily-export', [
+            'date' => '2026-12-09',
+            'format' => 'pdf',
+        ]));
+        $pdfResp->assertOk();
+        $this->assertSame('application/pdf', (string) $pdfResp->headers->get('content-type'));
+        $this->assertStringStartsWith('%PDF-', (string) $pdfResp->getContent());
+
+        // Playwright PNG Image Export (One-Day)
+        $imgResp = $this->actingAs($doctor)->get(route('schedules.daily-export', [
+            'date' => '2026-12-09',
+            'format' => 'image',
+        ]));
+        $imgResp->assertOk();
+        $this->assertSame('image/png', (string) $imgResp->headers->get('content-type'));
         $this->assertStringStartsWith("\x89PNG\r\n\x1a\n", (string) $imgResp->getContent());
     }
 

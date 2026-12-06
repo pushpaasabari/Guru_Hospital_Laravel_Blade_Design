@@ -82,38 +82,17 @@ class FollowUpScheduleService
         $queryStart = $gridStart->lt($weekStart) ? $gridStart->copy() : $weekStart->copy();
         $queryEnd = $gridEnd->gt($weekEnd) ? $gridEnd->copy() : $weekEnd->copy();
 
-        $typeFilter = trim((string) ($filters['type'] ?? 'all'));
-        if (!in_array($typeFilter, ['all', self::TYPE_STENT_REMOVAL, self::TYPE_REVIEW, self::TYPE_SUTURE_REMOVAL], true)) {
-            $typeFilter = 'all';
-        }
-
+        $typeFilter = $this->normalizeTypeFilter((string) ($filters['type'] ?? 'all'));
         $doctorFilter = trim((string) ($filters['doctor'] ?? ''));
         $surgeryTypeFilter = trim((string) ($filters['surgery_type'] ?? ''));
         $searchFilter = trim((string) ($filters['search'] ?? ''));
 
-        $admissions = $this->fetchCandidateAdmissions($queryStart, $queryEnd, [
+        $allEvents = $this->collectFilteredEvents($queryStart, $queryEnd, [
+            'type' => $typeFilter,
             'doctor' => $doctorFilter,
             'surgery_type' => $surgeryTypeFilter,
             'search' => $searchFilter,
-        ]);
-
-        $allEvents = [];
-        foreach ($admissions as $admission) {
-            foreach ($this->extractEventsForAdmission($admission, $todayIso) as $event) {
-                if ($event['scheduled_date'] < $queryStart->format('Y-m-d') || $event['scheduled_date'] > $queryEnd->format('Y-m-d')) {
-                    continue;
-                }
-                if ($typeFilter !== 'all' && $event['type'] !== $typeFilter) {
-                    continue;
-                }
-                if ($doctorFilter !== '' && !$this->matchesDoctorFilter($event['doctors'], $admission, $doctorFilter)) {
-                    continue;
-                }
-                $allEvents[] = $event;
-            }
-        }
-
-        usort($allEvents, [$this, 'compareEvents']);
+        ], $todayIso);
 
         $monthStartIso = $monthStart->format('Y-m-d');
         $monthEndIso = $monthEnd->format('Y-m-d');
@@ -182,6 +161,126 @@ class FollowUpScheduleService
                 'search' => $searchFilter,
             ],
         ];
+    }
+
+    /**
+     * Build doctor-wise follow-up schedule payload for a single selected calendar date.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array<string, mixed>
+     */
+    public function buildDailyScheduleData(array $filters = []): array
+    {
+        $timezone = config('app.timezone', 'Asia/Kolkata');
+        $today = Carbon::now($timezone)->startOfDay();
+        $todayIso = $today->format('Y-m-d');
+
+        $rawDate = trim((string) ($filters['date'] ?? ''));
+        $targetDate = $this->parseDateStrict($rawDate, $timezone) ?? $today->copy();
+        $targetDateIso = $targetDate->format('Y-m-d');
+
+        $typeFilter = $this->normalizeTypeFilter((string) ($filters['type'] ?? 'all'));
+        $doctorFilter = trim((string) ($filters['doctor'] ?? ''));
+        $surgeryTypeFilter = trim((string) ($filters['surgery_type'] ?? ''));
+        $searchFilter = trim((string) ($filters['search'] ?? ''));
+
+        $dailyEvents = $this->collectFilteredEvents($targetDate, $targetDate, [
+            'type' => $typeFilter,
+            'doctor' => $doctorFilter,
+            'surgery_type' => $surgeryTypeFilter,
+            'search' => $searchFilter,
+        ], $todayIso);
+
+        $dayMeta = [
+            'date' => $targetDateIso,
+            'label' => $targetDate->format('d M'),
+            'display' => $targetDate->format('d.m.Y'),
+            'dayShort' => $targetDate->format('D'),
+            'dayFull' => $targetDate->format('l'),
+            'dayNum' => $targetDate->format('d'),
+            'isToday' => $targetDateIso === $todayIso,
+            'inCurrentMonth' => true,
+            'weekend' => $targetDate->isWeekend(),
+        ];
+
+        $doctorGroups = $this->buildWeeklyDoctorSchedule([$dayMeta], $dailyEvents);
+        $summary = $this->summarizeEvents($dailyEvents);
+
+        return [
+            'date' => $targetDateIso,
+            'dateDisplay' => $targetDate->format('d.m.Y'),
+            'dateLabel' => $targetDate->format('l, d M Y'),
+            'dateFilenameSlug' => $targetDateIso,
+            'isToday' => $targetDateIso === $todayIso,
+            'today' => $todayIso,
+            'timezone' => $timezone,
+            'day' => $dayMeta,
+            'events' => $dailyEvents,
+            'doctorGroups' => $doctorGroups,
+            'summary' => $summary,
+            'filters' => [
+                'date' => $targetDateIso,
+                'type' => $typeFilter,
+                'doctor' => $doctorFilter,
+                'surgery_type' => $surgeryTypeFilter,
+                'search' => $searchFilter,
+            ],
+        ];
+    }
+
+    protected function normalizeTypeFilter(string $rawType): string
+    {
+        $type = trim($rawType);
+        if (!in_array($type, ['all', self::TYPE_STENT_REMOVAL, self::TYPE_REVIEW, self::TYPE_SUTURE_REMOVAL], true)) {
+            return 'all';
+        }
+
+        return $type;
+    }
+
+    /**
+     * Collect, filter, and sort schedule events across the specified date window.
+     *
+     * @param  array<string, string>  $filters
+     * @return array<int, array<string, mixed>>
+     */
+    protected function collectFilteredEvents(
+        Carbon $queryStart,
+        Carbon $queryEnd,
+        array $filters,
+        string $todayIso
+    ): array {
+        $typeFilter = $this->normalizeTypeFilter((string) ($filters['type'] ?? 'all'));
+        $doctorFilter = trim((string) ($filters['doctor'] ?? ''));
+
+        $admissions = $this->fetchCandidateAdmissions($queryStart, $queryEnd, [
+            'doctor' => $doctorFilter,
+            'surgery_type' => trim((string) ($filters['surgery_type'] ?? '')),
+            'search' => trim((string) ($filters['search'] ?? '')),
+        ]);
+
+        $startIso = $queryStart->format('Y-m-d');
+        $endIso = $queryEnd->format('Y-m-d');
+        $events = [];
+
+        foreach ($admissions as $admission) {
+            foreach ($this->extractEventsForAdmission($admission, $todayIso) as $event) {
+                if ($event['scheduled_date'] < $startIso || $event['scheduled_date'] > $endIso) {
+                    continue;
+                }
+                if ($typeFilter !== 'all' && $event['type'] !== $typeFilter) {
+                    continue;
+                }
+                if ($doctorFilter !== '' && !$this->matchesDoctorFilter($event['doctors'], $admission, $doctorFilter)) {
+                    continue;
+                }
+                $events[] = $event;
+            }
+        }
+
+        usort($events, [$this, 'compareEvents']);
+
+        return $events;
     }
 
     /**
@@ -841,19 +940,23 @@ class FollowUpScheduleService
         return null;
     }
 
-    protected function parseWeekStart(string $rawWeek, string $timezone): ?Carbon
+    protected function parseDateStrict(string $rawDate, string $timezone): ?Carbon
     {
-        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawWeek)) {
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawDate)) {
             return null;
         }
 
         try {
-            return Carbon::createFromFormat('Y-m-d', $rawWeek, $timezone)
-                ->startOfDay()
-                ->startOfWeek(Carbon::MONDAY);
+            return Carbon::createFromFormat('Y-m-d', $rawDate, $timezone)->startOfDay();
         } catch (\Throwable) {
             return null;
         }
+    }
+
+    protected function parseWeekStart(string $rawWeek, string $timezone): ?Carbon
+    {
+        $parsed = $this->parseDateStrict($rawWeek, $timezone);
+        return $parsed?->startOfWeek(Carbon::MONDAY);
     }
 
     protected function parseMonthStart(string $rawMonth, string $timezone): ?Carbon

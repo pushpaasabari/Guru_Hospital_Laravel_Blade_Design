@@ -816,4 +816,60 @@ class ReportWorkflowTest extends TestCase
                 ->where('filters.month', 'all')
             );
     }
+
+    public function test_birth_report_exports_pdf_and_image(): void
+    {
+        $adm = $this->createAdmission([
+            'patient_name' => 'BIRTH PDF MOTHER',
+            'uhid' => 'GH-BIRTH-PDF-01',
+            'ip_no' => '2026/8801',
+            'surgery_type' => 'delivery',
+            'procedure_done' => 'Elective LSCS',
+            'surgeon' => 'DR. K. AMBIKA JAYAPRAKASH',
+            'pediatrician_name' => 'DR. NITHYAPRIYA',
+            'admission_at' => now()->format('Y-m-d 09:00:00'),
+            'procedure_at' => now()->format('Y-m-d 11:30:00'),
+            'status' => 'approved',
+        ]);
+
+        Newborn::create([
+            'admission_id' => $adm->id,
+            'sex' => 'Male',
+            'birth_at' => now()->format('Y-m-d 11:35:00'),
+            'birth_weight_kg' => 3.25,
+            'apgar_1_min' => '7',
+            'apgar_5_min' => '8',
+            'neonatal_care' => 'Routine newborn care',
+        ]);
+
+        $renderedHtml = view('pdf.birth-report-image', [
+            'deliveries' => Admission::with('newborns')->whereKey($adm->id)->get(),
+            'metrics' => [
+                'total_deliveries' => 1,
+                'total_babies' => 1,
+                'male_babies' => 1,
+                'female_babies' => 0,
+                'avg_weight_kg' => 3.25,
+                'lscs_count' => 1,
+                'normal_count' => 0,
+            ],
+            'filters' => [],
+            'periodLabel' => now()->format('d.m.Y'),
+            'isPdf' => true,
+        ])->render();
+
+        $this->assertStringContainsString('BIRTH PDF MOTHER', $renderedHtml);
+        $this->assertStringContainsString('3.25 kg', $renderedHtml);
+        $this->assertStringContainsString('Routine newborn care', $renderedHtml);
+
+        $pdfResp = $this->actingAs($this->user)->get('/reports/birth?export=pdf');
+        $pdfResp->assertOk();
+        $this->assertSame('application/pdf', (string) $pdfResp->headers->get('content-type'));
+        $this->assertStringStartsWith('%PDF-', (string) $pdfResp->getContent());
+
+        $imgResp = $this->actingAs($this->user)->get('/reports/birth?export=image');
+        $imgResp->assertOk();
+        $this->assertSame('image/png', (string) $imgResp->headers->get('content-type'));
+        $this->assertStringStartsWith("\x89PNG\r\n\x1a\n", (string) $imgResp->getContent());
+    }
 }
