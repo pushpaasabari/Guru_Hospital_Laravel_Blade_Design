@@ -15,7 +15,11 @@ import {
   formatSummaryFormatShortLabel,
   getClinicalWorkflowOption,
 } from '../utils/dischargeFormatter';
-import { resolveMrdNo } from '../utils/inputNormalizers';
+import {
+  getPatientNameInitial,
+  resolveMrdNo,
+  stripPatientNamePrefix,
+} from '../utils/inputNormalizers';
 
 export interface AdmissionItem {
   id: number;
@@ -302,6 +306,11 @@ export default function AdmissionsDataTable({
 
       if (valA === undefined || valA === null) valA = '';
       if (valB === undefined || valB === null) valB = '';
+
+      if (sortField === 'patient_name') {
+        valA = stripPatientNamePrefix(String(valA)) || String(valA);
+        valB = stripPatientNamePrefix(String(valB)) || String(valB);
+      }
 
       if (typeof valA === 'string') valA = valA.toLowerCase();
       if (typeof valB === 'string') valB = valB.toLowerCase();
@@ -891,7 +900,7 @@ export default function AdmissionsDataTable({
             const isFemale = item.sex?.toLowerCase() === 'female';
             const avatarBg = isFemale ? '#fce7f3' : '#e0f2fe';
             const avatarColor = isFemale ? '#db2777' : '#0284c7';
-            const initial = item.patient_name ? item.patient_name.trim().charAt(0).toUpperCase() : 'P';
+            const initial = getPatientNameInitial(item.patient_name);
             const stayDuration = getStayDuration(item.admission_at, item.discharge_at);
 
             return (
@@ -1079,7 +1088,7 @@ export default function AdmissionsDataTable({
                 const isFemale = item.sex?.toLowerCase() === 'female';
                 const avatarBg = isFemale ? '#fce7f3' : '#e0f2fe';
                 const avatarColor = isFemale ? '#db2777' : '#0284c7';
-                const initial = item.patient_name ? item.patient_name.trim().charAt(0).toUpperCase() : 'P';
+                const initial = getPatientNameInitial(item.patient_name);
                 const stayDuration = getStayDuration(item.admission_at, item.discharge_at);
 
                 return (

@@ -1,6 +1,4 @@
-import { splitPatientNamePrefix } from './inputNormalizers';
-
-const EXTRA_TITLE_PATTERN = /^(?:smt|selvi|kumari|b\/o|shri)(?:\.(?=\s*\S)|\s+)/i;
+import { hasPatientNamePrefix } from './inputNormalizers';
 
 /**
  * Discharge Intimation WhatsApp/SMS Message Generator
@@ -88,9 +86,7 @@ export function formatPatientHeader(
   const isFemale = (sex || '').toLowerCase().startsWith('f');
 
   // Check if name already begins with a salutation/title (dotted or undotted)
-  const { prefix } = splitPatientNamePrefix(formattedName);
-  const hasTitle = prefix !== '' || EXTRA_TITLE_PATTERN.test(formattedName);
-  if (!hasTitle) {
+  if (!hasPatientNamePrefix(formattedName)) {
     formattedName = isFemale ? `Mrs. ${formattedName}` : `Mr. ${formattedName}`;
   }
 

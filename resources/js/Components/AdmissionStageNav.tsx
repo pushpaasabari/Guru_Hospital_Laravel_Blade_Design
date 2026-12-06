@@ -5,6 +5,7 @@ import {
   getClinicalWorkflowOption,
   isNonSurgicalWorkflow,
 } from '../utils/dischargeFormatter';
+import { getPatientNameInitial } from '../utils/inputNormalizers';
 
 export interface AdmissionStageNavProps {
   currentStage: 'admission' | 'clinical' | 'surgery' | 'test-reports' | 'discharge';
@@ -92,7 +93,7 @@ export default function AdmissionStageNav({ currentStage, admission }: Admission
                 className="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center fw-bold flex-shrink-0"
                 style={{ width: '42px', height: '42px', fontSize: '1.1rem' }}
               >
-                {admission.patient_name ? admission.patient_name.charAt(0).toUpperCase() : 'P'}
+                {getPatientNameInitial(admission.patient_name)}
               </div>
               <div>
                 <div className="d-flex align-items-center gap-2 flex-wrap">

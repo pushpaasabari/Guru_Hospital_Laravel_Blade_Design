@@ -172,7 +172,7 @@ export const PATIENT_NAME_PREFIXES = [
 ] as const;
 
 const PREFIX_CANONICAL_MAP: Array<{ pattern: RegExp; canonical: string }> = [
-  { pattern: /^BABY\s+OF(?:\.|\s+)(.*)$/i, canonical: 'BABY OF' },
+  { pattern: /^BABY\s+OF(?:\.(?=\s*\S)|\.?\s+)(.*)$/i, canonical: 'BABY OF' },
   { pattern: /^MRS(?:\.(?=\s*\S)|\s+)(.*)$/i, canonical: 'MRS.' },
   { pattern: /^MR(?:\.(?=\s*\S)|\s+)(.*)$/i, canonical: 'MR.' },
   { pattern: /^MISS(?:\.(?=\s*\S)|\s+)(.*)$/i, canonical: 'MISS' },
@@ -181,6 +181,9 @@ const PREFIX_CANONICAL_MAP: Array<{ pattern: RegExp; canonical: string }> = [
   { pattern: /^BABY(?:\.(?=\s*\S)|\s+)(.*)$/i, canonical: 'BABY' },
   { pattern: /^DR(?:\.(?=\s*\S)|\s+)(.*)$/i, canonical: 'DR.' },
 ];
+
+const EXTRA_PATIENT_TITLE_CAPTURE_PATTERN =
+  /^(?:smt|selvi|kumari|b\/o|shri|prof)(?:\.(?=\s*\S)|\s+)(.*)$/i;
 
 /**
  * Split a full patient name into a known salutation prefix and the remaining name body.
@@ -202,6 +205,69 @@ export function splitPatientNamePrefix(fullName?: string | null): { prefix: stri
   }
 
   return { prefix: '', name: trimmed };
+}
+
+/**
+ * Determine whether a patient name already starts with any known salutation or honorific prefix.
+ */
+export function hasPatientNamePrefix(fullName?: string | null): boolean {
+  const trimmed = (fullName || '').trim();
+  if (!trimmed) {
+    return false;
+  }
+
+  return (
+    splitPatientNamePrefix(trimmed).prefix !== '' ||
+    EXTRA_PATIENT_TITLE_CAPTURE_PATTERN.test(trimmed)
+  );
+}
+
+/**
+ * Strip one or more leading salutation prefixes (e.g., "MRS.", "MR.", "BABY OF") from a patient name.
+ */
+export function stripPatientNamePrefix(fullName?: string | null): string {
+  let current = (fullName || '').trimStart();
+  if (!current) {
+    return '';
+  }
+
+  // Loop so nested salutations like "BABY OF MRS. THILAGAVATHI" resolve to "THILAGAVATHI".
+  while (current) {
+    const split = splitPatientNamePrefix(current);
+    if (split.prefix) {
+      current = split.name.replace(/^[\s.,-]+/, '');
+      continue;
+    }
+
+    const extraMatch = current.match(EXTRA_PATIENT_TITLE_CAPTURE_PATTERN);
+    if (extraMatch) {
+      current = extraMatch[1].replace(/^[\s.,-]+/, '');
+      continue;
+    }
+
+    break;
+  }
+
+  return current.trim();
+}
+
+/**
+ * Return the uppercase avatar initial for a patient name, ignoring leading salutation prefixes.
+ */
+export function getPatientNameInitial(fullName?: string | null, fallback = 'P'): string {
+  const rawTrimmed = (fullName || '').trim();
+  if (!rawTrimmed) {
+    return fallback;
+  }
+
+  const stripped = stripPatientNamePrefix(rawTrimmed);
+  const candidate = stripped || rawTrimmed;
+  const alnumMatch = candidate.match(/[A-Za-z0-9]/);
+  if (alnumMatch) {
+    return alnumMatch[0].toUpperCase();
+  }
+
+  return candidate.charAt(0).toUpperCase() || fallback;
 }
 
 /**
