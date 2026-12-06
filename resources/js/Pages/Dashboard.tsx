@@ -231,24 +231,24 @@ export default function Dashboard({ counts, monthlySummary, admissions, filters 
       <Head title="Clinical Document Workflow Dashboard — Guru Hospital" />
 
       {/* Top Greeting Header */}
-      <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+      <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
         <div>
-          <h1 className="h3 fw-bold mb-1 text-dark" style={{ letterSpacing: '-0.02em' }}>
+          <h1 className="h3 fw-bold mb-0 text-dark" style={{ letterSpacing: '-0.02em' }}>
             {greeting}
           </h1>
-          <p className="text-muted mb-0" style={{ fontSize: '13.5px' }}>
-            Here's what's happening in your organization today.
+          <p className="text-muted mb-0" style={{ fontSize: '13px' }}>
+            Here&apos;s what&apos;s happening in your organization today.
           </p>
         </div>
         {auth.user?.can_edit && (
-          <Link href="/admissions/create" className="btn btn-primary shadow-sm" style={{ borderRadius: '10px' }}>
+          <Link href="/admissions/create" className="btn btn-primary btn-sm px-3 shadow-sm" style={{ borderRadius: '10px' }}>
             <i className="bi bi-plus-circle me-1"></i> New Admission
           </Link>
         )}
       </div>
 
       {/* Month Scope Label & Selector Bar */}
-      <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+      <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
         <div className="d-flex flex-wrap align-items-center gap-2">
           <span
             className="badge bg-white text-dark border shadow-none px-3 py-2 d-inline-flex align-items-center gap-2"
@@ -300,7 +300,7 @@ export default function Dashboard({ counts, monthlySummary, admissions, filters 
             <select
               id="dashboard-month-select"
               className="form-select form-select-sm shadow-none"
-              style={{ width: 'auto', minWidth: '175px', borderRadius: '10px', fontSize: '12.5px' }}
+              style={{ width: 'auto', minWidth: '195px', borderRadius: '10px', fontSize: '12.5px' }}
               value={selectedMonth}
               onChange={(e) => handleMonthChange(e.target.value)}
               disabled={isLoadingSummary}
@@ -317,10 +317,10 @@ export default function Dashboard({ counts, monthlySummary, admissions, filters 
       </div>
 
       {/* 4 Metric Stats Cards */}
-      <div className="row g-3 mb-4">
+      <div className="row g-2 g-md-3 mb-3">
         {summaryCards.map((card) => (
           <div key={card.key} className="col-6 col-lg-3">
-            <div className="card h-100 border-0 shadow-sm p-3" style={{ borderRadius: '18px' }}>
+            <div className="card h-100 border-0 shadow-sm p-2 p-md-3" style={{ borderRadius: '16px' }}>
               <div className="d-flex align-items-center justify-content-between mb-2">
                 <span
                   className="text-muted small text-uppercase fw-semibold"

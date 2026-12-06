@@ -238,7 +238,7 @@ export default function Index({ settings, backups, stats }: Props) {
       {/* Header */}
       <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
         <div>
-          <div className="d-flex align-items-center gap-2 mb-1">
+          <div className="d-flex flex-wrap align-items-center gap-2 mb-1">
             <span className="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1">
               Admin Configuration
             </span>
@@ -317,7 +317,7 @@ export default function Index({ settings, backups, stats }: Props) {
               className="btn btn-sm btn-light border-0 text-muted"
               style={{ borderRadius: '8px', fontWeight: 500 }}
             >
-              <i className="bi bi-envelope-gear me-1"></i> SMTP Mailer Credentials
+              <i className="bi bi-envelope-at me-1"></i> SMTP Mailer Credentials
             </Link>
           </div>
           <span className="text-muted small px-2">

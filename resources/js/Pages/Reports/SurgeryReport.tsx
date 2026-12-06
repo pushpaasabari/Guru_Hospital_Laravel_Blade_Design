@@ -304,26 +304,36 @@ export default function SurgeryReport({ surgeries, metrics, filters, clinicalSta
               </select>
             </div>
 
-            <div className="col-12 d-flex flex-wrap justify-content-end gap-2 mt-2">
-              <button
-                type="button"
-                onClick={handleShowAllDates}
-                className={`btn btn-sm px-3 ${allDates ? 'btn-primary' : 'btn-outline-secondary'}`}
-                style={{ borderRadius: '8px' }}
-              >
-                All Dates
-              </button>
-              <button type="submit" className="btn btn-sm btn-primary px-3" style={{ borderRadius: '8px' }}>
-                <i className="bi bi-funnel me-1"></i> Apply Filter
-              </button>
-              <button
-                type="button"
-                onClick={handleReset}
-                className="btn btn-sm btn-light border px-3"
-                style={{ borderRadius: '8px' }}
-              >
-                Current Month / Reset
-              </button>
+            <div className="col-12 d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top border-light-subtle mt-2">
+              <div className="small text-muted">
+                <i className="bi bi-calendar3 me-1 text-primary"></i>
+                {allDates
+                  ? 'Scope: All Historical Dates'
+                  : dateFrom || dateTo
+                  ? `Range: ${dateFrom ? formatDate(dateFrom) : 'Start'} – ${dateTo ? formatDate(dateTo) : 'End'}`
+                  : 'Scope: Current Month'}
+              </div>
+              <div className="d-flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={handleShowAllDates}
+                  className={`btn btn-sm px-3 ${allDates ? 'btn-primary' : 'btn-outline-secondary'}`}
+                  style={{ borderRadius: '8px' }}
+                >
+                  All Dates
+                </button>
+                <button type="submit" className="btn btn-sm btn-primary px-3" style={{ borderRadius: '8px' }}>
+                  <i className="bi bi-funnel me-1"></i> Apply Filter
+                </button>
+                <button
+                  type="button"
+                  onClick={handleReset}
+                  className="btn btn-sm btn-light border px-3"
+                  style={{ borderRadius: '8px' }}
+                >
+                  Current Month / Reset
+                </button>
+              </div>
             </div>
           </form>
         </div>

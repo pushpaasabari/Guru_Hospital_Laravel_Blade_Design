@@ -147,7 +147,7 @@ export default function BirthReport({ deliveries, metrics, filters, clinicalStaf
       <Head title="Birth Report — Guru Hospital" />
 
       {/* Header */}
-      <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 no-print">
+      <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 no-print">
         <div>
           <div className="d-flex align-items-center gap-2 mb-1">
             <span className="p-2 rounded-circle" style={{ background: '#fce7f3', color: '#db2777' }}>
@@ -165,8 +165,8 @@ export default function BirthReport({ deliveries, metrics, filters, clinicalStaf
         <div className="d-flex flex-wrap align-items-center gap-2">
           <Link
             href="/reports/delivery"
-            className="btn btn-outline-primary d-flex align-items-center gap-1 shadow-sm"
-            style={{ borderRadius: '10px', fontSize: '13px' }}
+            className="btn btn-sm btn-outline-primary d-flex align-items-center gap-1 shadow-sm"
+            style={{ borderRadius: '9px', fontSize: '12.5px' }}
           >
             <i className="bi bi-clipboard2-heart"></i> Primi / G2–G5 / MTP / Twins
           </Link>
@@ -174,8 +174,8 @@ export default function BirthReport({ deliveries, metrics, filters, clinicalStaf
             type="button"
             onClick={() => handleDownloadBinary('pdf')}
             disabled={downloading !== null}
-            className="btn btn-danger d-flex align-items-center gap-1 shadow-sm"
-            style={{ borderRadius: '10px', fontSize: '13px' }}
+            className="btn btn-sm btn-danger d-flex align-items-center gap-1 shadow-sm"
+            style={{ borderRadius: '9px', fontSize: '12.5px' }}
           >
             {downloading === 'pdf' ? (
               <>
@@ -192,8 +192,8 @@ export default function BirthReport({ deliveries, metrics, filters, clinicalStaf
             type="button"
             onClick={() => handleDownloadBinary('image')}
             disabled={downloading !== null}
-            className="btn btn-primary d-flex align-items-center gap-1 shadow-sm"
-            style={{ borderRadius: '10px', fontSize: '13px' }}
+            className="btn btn-sm btn-primary d-flex align-items-center gap-1 shadow-sm"
+            style={{ borderRadius: '9px', fontSize: '12.5px' }}
           >
             {downloading === 'image' ? (
               <>
@@ -209,16 +209,16 @@ export default function BirthReport({ deliveries, metrics, filters, clinicalStaf
           <button
             type="button"
             onClick={handleExportCsv}
-            className="btn btn-outline-secondary d-flex align-items-center gap-1 shadow-sm"
-            style={{ borderRadius: '10px', fontSize: '13px' }}
+            className="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1 shadow-sm"
+            style={{ borderRadius: '9px', fontSize: '12.5px' }}
           >
             <i className="bi bi-download"></i> Export CSV
           </button>
           <button
             type="button"
             onClick={() => window.print()}
-            className="btn btn-light border d-flex align-items-center gap-1 shadow-sm"
-            style={{ borderRadius: '10px', fontSize: '13px' }}
+            className="btn btn-sm btn-light border d-flex align-items-center gap-1 shadow-sm"
+            style={{ borderRadius: '9px', fontSize: '12.5px' }}
           >
             <i className="bi bi-printer"></i> Print
           </button>
@@ -307,15 +307,17 @@ export default function BirthReport({ deliveries, metrics, filters, clinicalStaf
         </div>
 
         <div className="col-12 col-md-6 col-lg">
-          <div className="card h-100 border-0 shadow-sm p-3" style={{ borderRadius: '16px' }}>
-            <div className="text-muted small text-uppercase fw-semibold" style={{ fontSize: '11px' }}>
-              Avg. Birth Weight
+          <div className="card h-100 border-0 shadow-sm p-2 p-md-3 d-flex flex-row flex-md-column justify-content-between align-items-center align-items-md-start" style={{ borderRadius: '14px' }}>
+            <div>
+              <div className="text-muted small text-uppercase fw-semibold" style={{ fontSize: '11px' }}>
+                Avg. Birth Weight
+              </div>
+              <div className="text-muted small d-none d-md-block mt-1" style={{ fontSize: '11.5px' }}>
+                Newborn mean weight
+              </div>
             </div>
-            <div className="h3 fw-bold text-dark mt-2 mb-0">
+            <div className="h4 h3-md fw-bold text-dark mb-0 mt-md-2">
               {metrics.avg_weight_kg > 0 ? `${metrics.avg_weight_kg} kg` : '—'}
-            </div>
-            <div className="text-muted small mt-1" style={{ fontSize: '11.5px' }}>
-              Newborn mean weight
             </div>
           </div>
         </div>
@@ -325,7 +327,7 @@ export default function BirthReport({ deliveries, metrics, filters, clinicalStaf
       <div className="card border-0 shadow-sm mb-4" style={{ borderRadius: '16px' }}>
         <div className="card-body p-3">
           <form onSubmit={handleFilter} className="row g-2 align-items-end">
-            <div className="col-12 col-sm-6 col-md-3">
+            <div className="col-12 col-sm-6 col-md-4 col-xl-3">
               <label className="form-label small text-muted mb-1">Search Mother / UHID / IP</label>
               <input
                 type="text"
@@ -336,7 +338,7 @@ export default function BirthReport({ deliveries, metrics, filters, clinicalStaf
               />
             </div>
 
-            <div className="col-6 col-sm-3 col-md-2">
+            <div className="col-6 col-sm-3 col-md-4 col-xl-2">
               <label className="form-label small text-muted mb-1">From Date</label>
               <input
                 type="date"
@@ -349,7 +351,7 @@ export default function BirthReport({ deliveries, metrics, filters, clinicalStaf
               />
             </div>
 
-            <div className="col-6 col-sm-3 col-md-2">
+            <div className="col-6 col-sm-3 col-md-4 col-xl-2">
               <label className="form-label small text-muted mb-1">To Date</label>
               <input
                 type="date"
@@ -362,7 +364,7 @@ export default function BirthReport({ deliveries, metrics, filters, clinicalStaf
               />
             </div>
 
-            <div className="col-6 col-sm-4 col-md-2">
+            <div className="col-6 col-sm-4 col-md-6 col-xl-2">
               <label className="form-label small text-muted mb-1">Baby Gender</label>
               <select
                 className="form-select form-select-sm"
@@ -375,7 +377,7 @@ export default function BirthReport({ deliveries, metrics, filters, clinicalStaf
               </select>
             </div>
 
-            <div className="col-6 col-sm-4 col-md-3">
+            <div className="col-6 col-sm-8 col-md-6 col-xl-3">
               <label className="form-label small text-muted mb-1">Doctor / Obstetrician</label>
               <select
                 className="form-select form-select-sm"
@@ -391,26 +393,36 @@ export default function BirthReport({ deliveries, metrics, filters, clinicalStaf
               </select>
             </div>
 
-            <div className="col-12 col-sm-4 col-md-12 d-flex flex-wrap justify-content-end gap-2 mt-2">
-              <button
-                type="button"
-                onClick={handleShowAllDates}
-                className={`btn btn-sm px-3 ${allDates ? 'btn-primary' : 'btn-outline-secondary'}`}
-                style={{ borderRadius: '8px' }}
-              >
-                All Dates
-              </button>
-              <button type="submit" className="btn btn-sm btn-primary px-3" style={{ borderRadius: '8px' }}>
-                <i className="bi bi-funnel me-1"></i> Apply Filter
-              </button>
-              <button
-                type="button"
-                onClick={handleReset}
-                className="btn btn-sm btn-light border px-3"
-                style={{ borderRadius: '8px' }}
-              >
-                Current Month / Reset
-              </button>
+            <div className="col-12 d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top border-light-subtle mt-2">
+              <div className="small text-muted">
+                <i className="bi bi-calendar3 me-1 text-primary"></i>
+                {allDates
+                  ? 'Scope: All Historical Dates'
+                  : dateFrom || dateTo
+                  ? `Range: ${dateFrom ? formatDate(dateFrom) : 'Start'} – ${dateTo ? formatDate(dateTo) : 'End'}`
+                  : 'Scope: Current Month'}
+              </div>
+              <div className="d-flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={handleShowAllDates}
+                  className={`btn btn-sm px-3 ${allDates ? 'btn-primary' : 'btn-outline-secondary'}`}
+                  style={{ borderRadius: '8px' }}
+                >
+                  All Dates
+                </button>
+                <button type="submit" className="btn btn-sm btn-primary px-3" style={{ borderRadius: '8px' }}>
+                  <i className="bi bi-funnel me-1"></i> Apply Filter
+                </button>
+                <button
+                  type="button"
+                  onClick={handleReset}
+                  className="btn btn-sm btn-light border px-3"
+                  style={{ borderRadius: '8px' }}
+                >
+                  Current Month / Reset
+                </button>
+              </div>
             </div>
           </form>
         </div>

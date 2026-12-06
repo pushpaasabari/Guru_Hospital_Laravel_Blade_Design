@@ -127,7 +127,7 @@ export default function Restore({ backups, settings, stats }: Props) {
       {/* Header */}
       <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
         <div>
-          <div className="d-flex align-items-center gap-2 mb-1">
+          <div className="d-flex flex-wrap align-items-center gap-2 mb-1">
             <span className="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2 py-1">
               Disaster Recovery
             </span>

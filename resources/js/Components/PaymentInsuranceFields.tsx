@@ -150,7 +150,7 @@ export default function PaymentInsuranceFields({
 
   return (
     <>
-      <div className="col-md-4">
+      <div className="col-12 col-md-6 col-lg-4">
         <label className="form-label">{label}</label>
         <select
           className={`form-select ${errors.payment_mode ? 'is-invalid' : ''}`}

@@ -27,9 +27,9 @@
   --fg-cyan-glow: rgba(56, 189, 248, 0.10);
 
   --fg-radius-sm: 10px;
-  --fg-radius-md: 16px;
-  --fg-radius-lg: 24px;
-  --fg-radius-xl: 30px;
+  --fg-radius-md: 14px;
+  --fg-radius-lg: 20px;
+  --fg-radius-xl: 26px;
 
   --fg-shadow-card: 0 4px 20px rgba(0, 0, 0, 0.03);
   --fg-shadow-float: 0 20px 60px rgba(0, 0, 0, 0.05);
@@ -197,32 +197,40 @@ body {
 .fg-panel {
   background: var(--fg-surface, #ffffff) !important;
   border: 1px solid var(--fg-border, #e9e9e9) !important;
-  border-radius: var(--fg-radius-lg, 24px) !important;
+  border-radius: var(--fg-radius-lg, 20px) !important;
   box-shadow: var(--fg-shadow-card, 0 8px 28px rgba(20, 30, 50, 0.035)) !important;
   overflow: hidden;
-  margin-bottom: 20px;
   position: relative;
+}
+
+.fg-main-content > .card:not([class*="mb-"]):not(:last-child),
+.fg-main-content > .fg-panel:not([class*="mb-"]):not(:last-child) {
+  margin-bottom: 16px;
+}
+
+.row .card {
+  margin-bottom: 0;
 }
 
 .card-header {
   background: #ffffff !important;
   border-bottom: 1px solid var(--fg-border, #e9e9e9) !important;
   font-weight: 600;
-  font-size: 14.5px;
+  font-size: 14px;
   color: var(--fg-text, #111111);
-  padding: 18px 24px;
+  padding: 14px 18px;
 }
 
 .card-body {
-  padding: 24px;
+  padding: 18px;
 }
 
 /* ─── Metric KPI Cards ────────────────────────────────────────────────────── */
 .fg-kpi-card {
   background: #ffffff;
   border: 1px solid var(--fg-border, #e9e9e9);
-  border-radius: var(--fg-radius-md, 18px);
-  padding: 20px;
+  border-radius: var(--fg-radius-md, 14px);
+  padding: 16px;
   box-shadow: var(--fg-shadow-card, 0 8px 28px rgba(20, 30, 50, 0.035));
   transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease;
   position: relative;
@@ -273,27 +281,56 @@ body {
 
 /* ─── Buttons ─────────────────────────────────────────────────────────────── */
 .btn {
-  border-radius: 9999px !important;
-  font-size: 13.5px !important;
-  font-weight: 500 !important;
-  padding: 9px 20px !important;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease !important;
+  border-radius: 9999px;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 8px 16px;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
   display: inline-flex;
-  align-items: center !important;
-  justify-content: center !important;
-  gap: 6px !important;
-  text-decoration: none !important;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-decoration: none;
 }
 
 .btn-sm {
-  padding: 6px 14px !important;
-  font-size: 12.5px !important;
+  padding: 5px 12px;
+  font-size: 12.5px;
 }
 
 .btn-lg {
-  padding: 13px 28px !important;
-  font-size: 14.5px !important;
-  font-weight: 600 !important;
+  padding: 11px 24px;
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.btn-group {
+  display: inline-flex;
+  align-items: stretch;
+}
+
+.btn-group > .btn:not(:last-child):not(.dropdown-toggle),
+.btn-group > .btn-group:not(:last-child) > .btn {
+  border-top-right-radius: 0 !important;
+  border-bottom-right-radius: 0 !important;
+}
+
+.btn-group > .btn:nth-child(n + 3),
+.btn-group > :not(.btn-check) + .btn,
+.btn-group > .btn-group:not(:first-child) > .btn {
+  border-top-left-radius: 0 !important;
+  border-bottom-left-radius: 0 !important;
+}
+
+.btn-group > .btn + .btn,
+.btn-group > .btn + .btn-group,
+.btn-group > .btn-group + .btn {
+  margin-left: -1px !important;
+}
+
+.btn-group .dropdown-toggle-split {
+  padding-left: 9px !important;
+  padding-right: 9px !important;
 }
 
 /* Primary Button: Solid Black */
@@ -450,7 +487,7 @@ body {
 }
 
 .table> :not(caption)>*>* {
-  padding: 14px 18px !important;
+  padding: 10px 14px;
   border-bottom-color: #f1f5f9 !important;
 }
 
@@ -705,15 +742,38 @@ body {
 }
 
 /* ─── Form Inputs ─────────────────────────────────────────────────────────── */
-.form-control,
-.form-select {
+.form-control {
   border: 1px solid var(--fg-border, #e9e9e9) !important;
   border-radius: var(--fg-radius-sm, 10px) !important;
-  padding: 9px 14px !important;
-  font-size: 13.5px !important;
+  padding: 8px 12px;
+  font-size: 13.5px;
   color: var(--fg-text, #111111) !important;
   background-color: #ffffff !important;
   transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+}
+
+.form-select {
+  border: 1px solid var(--fg-border, #e9e9e9) !important;
+  border-radius: var(--fg-radius-sm, 10px) !important;
+  padding: 8px 34px 8px 12px;
+  font-size: 13.5px;
+  color: var(--fg-text, #111111) !important;
+  background-color: #ffffff !important;
+  background-position: right 10px center !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+}
+
+.form-control.form-control-sm {
+  padding: 5px 10px;
+  font-size: 12.5px;
+  min-height: 32px;
+}
+
+.form-select.form-select-sm {
+  padding: 5px 30px 5px 10px;
+  font-size: 12.5px;
+  background-position: right 8px center !important;
+  min-height: 32px;
 }
 
 .form-control:focus,
@@ -791,14 +851,15 @@ body {
 }
 
 .fg-merged-name-group .fg-prefix-select {
-  width: 95px !important;
-  min-width: 95px !important;
-  flex: 0 0 95px !important;
+  width: 98px !important;
+  min-width: 98px !important;
+  flex: 0 0 98px !important;
   border: none !important;
   border-right: 1px solid var(--fg-border, #e9e9e9) !important;
   border-radius: 0 !important;
   background-color: var(--fg-surface-soft, #fafbfc) !important;
-  padding: 9px 26px 9px 12px !important;
+  background-position: right 8px center !important;
+  padding: 8px 28px 8px 10px !important;
   font-size: 13.5px !important;
   color: var(--fg-text, #111111) !important;
   box-shadow: none !important;
@@ -812,14 +873,15 @@ body {
 }
 
 .fg-merged-name-group .fg-relation-select {
-  width: 125px !important;
-  min-width: 125px !important;
-  flex: 0 0 125px !important;
+  width: 128px !important;
+  min-width: 128px !important;
+  flex: 0 0 128px !important;
   border: none !important;
   border-right: 1px solid var(--fg-border, #e9e9e9) !important;
   border-radius: 0 !important;
   background-color: var(--fg-surface-soft, #fafbfc) !important;
-  padding: 9px 24px 9px 10px !important;
+  background-position: right 8px center !important;
+  padding: 8px 28px 8px 10px !important;
   font-size: 13.5px !important;
   color: var(--fg-text, #111111) !important;
   box-shadow: none !important;
@@ -865,11 +927,11 @@ body {
 
 /* ─── Minimal Alerts ──────────────────────────────────────────────────────── */
 .alert {
-  border-radius: var(--fg-radius-md, 16px) !important;
+  border-radius: var(--fg-radius-md, 14px) !important;
   border: 1px solid !important;
   font-size: 13.5px !important;
-  padding: 14px 18px !important;
-  margin-bottom: 20px !important;
+  padding: 12px 16px !important;
+  margin-bottom: 14px !important;
 }
 
 .alert-success {
@@ -1356,12 +1418,12 @@ body {
 }
 
 .fg-sidebar-header {
-  padding: 16px 14px 14px 16px;
+  padding: 12px 14px;
   border-bottom: 1px solid var(--fg-border, #e9e9e9);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 72px;
+  min-height: 60px;
 }
 
 /* ─── Official Guru Hospital Brand Logo ──────────────────────────────────── */
@@ -1405,17 +1467,17 @@ body {
 }
 
 .fg-sidebar-body {
-  padding: 20px 14px;
+  padding: 14px 12px;
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 14px;
 }
 
 .fg-sidebar-group {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 
 .fg-sidebar-group-title {
@@ -1424,15 +1486,15 @@ body {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--fg-text-muted, #929292);
-  padding: 4px 12px 6px 12px;
+  padding: 2px 10px 4px 10px;
   margin-bottom: 2px;
 }
 
 .fg-sidebar-link {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 9px 12px;
+  gap: 10px;
+  padding: 8px 10px;
   font-size: 13.5px;
   font-weight: 500;
   color: var(--fg-text-secondary, #475569);
@@ -1533,62 +1595,6 @@ body {
   color: #0891b2;
 }
 
-.fg-sidebar-link .icon-admissions {
-  color: #7c3aed;
-}
-
-.fg-sidebar-link .icon-create {
-  color: #16a34a;
-}
-
-.fg-sidebar-link .icon-admin {
-  color: #475569;
-}
-
-.fg-sidebar-link .icon-reports {
-  color: #0284c7;
-}
-
-.fg-sidebar-sublink .icon-report-birth {
-  color: #ec4899;
-}
-
-.fg-sidebar-sublink .icon-report-delivery {
-  color: #db2777;
-}
-
-.fg-sidebar-sublink .icon-report-surgery {
-  color: #f59e0b;
-}
-
-.fg-sidebar-sublink .icon-report-medical {
-  color: #10b981;
-}
-
-.fg-sidebar-sublink .icon-report-month {
-  color: #6366f1;
-}
-
-.fg-sidebar-link .icon-templates {
-  color: #d97706;
-}
-
-.fg-sidebar-link .icon-clinical-staff {
-  color: #e11d48;
-}
-
-.fg-sidebar-link .icon-anesthesia {
-  color: #8b5cf6;
-}
-
-.fg-sidebar-link .icon-users {
-  color: #db2777;
-}
-
-.fg-sidebar-link .icon-audit {
-  color: #0891b2;
-}
-
 /* ─── Sidebar Submenu & Collapsible Dropdown ─── */
 .fg-sidebar-dropdown-btn {
   background: transparent;
@@ -1632,8 +1638,8 @@ body {
 .fg-sidebar-sublink {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 7px 10px;
+  gap: 9px;
+  padding: 6px 10px;
   font-size: 13px;
   font-weight: 500;
   color: var(--fg-text-secondary, #475569);
@@ -2019,10 +2025,21 @@ body {
 }
 
 .fg-main-content {
-  padding: 28px 36px 64px 36px;
+  padding: 20px 26px 36px 26px;
   width: 100%;
-  max-width: 1440px;
+  max-width: 1480px;
   margin: 0 auto;
+}
+
+@media screen {
+  .fg-main-content > .mb-4,
+  .fg-main-content > form > .card.mb-4 {
+    margin-bottom: 1rem !important;
+  }
+
+  .fg-main-content .row.mb-4 {
+    margin-bottom: 1rem !important;
+  }
 }
 
 /* Mobile topbar & mobile drawer close button (only on small screens) */
@@ -2090,7 +2107,7 @@ body {
   }
 
   .fg-main-content {
-    padding: 18px 14px 48px 14px;
+    padding: 16px 16px 32px 16px;
   }
 }
 
@@ -2128,7 +2145,7 @@ body {
 @media (max-width: 991.98px) {
   .fg-stage-row-5 {
     overflow-x: auto;
-    grid-template-columns: repeat(5, minmax(158px, 1fr));
+    grid-template-columns: repeat(5, minmax(176px, 1fr));
     padding-bottom: 4px;
     scroll-snap-type: x proximity;
     -webkit-overflow-scrolling: touch;
@@ -2789,7 +2806,7 @@ input[style*="text-transform: uppercase"]::placeholder {
 }
 
 .fg-responsive-select {
-  width: auto !important;
+  width: 100%;
 }
 
 /* ─── Dedicated Phone & Small-Tablet Responsive Refinements (< 768px) ─────── */
@@ -2801,7 +2818,18 @@ input[style*="text-transform: uppercase"]::placeholder {
   }
 
   .fg-main-content {
-    padding: 14px 12px 44px 12px;
+    padding: 12px 12px 28px 12px;
+  }
+
+  .fg-main-content > .mb-4,
+  .fg-main-content > form > .card.mb-4,
+  .fg-main-content .row.mb-4 {
+    margin-bottom: 0.75rem !important;
+  }
+
+  .card,
+  .fg-panel {
+    border-radius: 14px !important;
   }
 
   .card-header,
@@ -2809,6 +2837,11 @@ input[style*="text-transform: uppercase"]::placeholder {
   .card-footer {
     padding-left: 14px !important;
     padding-right: 14px !important;
+  }
+
+  .card-body {
+    padding-top: 14px !important;
+    padding-bottom: 14px !important;
   }
 
   .h3,
@@ -3042,10 +3075,11 @@ input[style*="text-transform: uppercase"]::placeholder {
   }
 
   .fg-merged-name-group .fg-prefix-select {
-    width: 82px !important;
-    min-width: 82px !important;
-    flex: 0 0 82px !important;
-    padding: 9px 22px 9px 10px !important;
+    width: 96px !important;
+    min-width: 96px !important;
+    flex: 0 0 96px !important;
+    padding: 8px 28px 8px 10px !important;
+    background-position: right 8px center !important;
   }
 
   .a4-preview-sheet .a4-grid-3,

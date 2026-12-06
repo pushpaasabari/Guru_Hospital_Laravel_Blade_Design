@@ -83,11 +83,11 @@ export default function AdmissionStageNav({ currentStage, admission }: Admission
   ];
 
   return (
-    <div className="mb-4">
+    <div className="mb-3">
       {/* Patient Clinical Banner (When editing existing admission) */}
       {admission && (
-        <div className="card border-0 shadow-sm mb-3">
-          <div className="card-body p-3 d-flex flex-wrap align-items-center justify-content-between gap-3">
+        <div className="card border-0 shadow-sm mb-2">
+          <div className="card-body p-2 p-md-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
             <div className="d-flex align-items-center gap-3">
               <div
                 className="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center fw-bold flex-shrink-0"
@@ -208,11 +208,11 @@ export default function AdmissionStageNav({ currentStage, admission }: Admission
                     </span>
                     {isActive && (
                       <span
-                        className="badge bg-primary text-white flex-shrink-0"
-                        style={{ fontSize: '0.58rem', padding: '2px 5px', letterSpacing: '0.04em' }}
-                      >
-                        ACTIVE
-                      </span>
+                        className="rounded-circle bg-primary flex-shrink-0"
+                        style={{ width: '7px', height: '7px' }}
+                        title="Active stage"
+                        aria-label="Active"
+                      />
                     )}
                   </div>
                   <div

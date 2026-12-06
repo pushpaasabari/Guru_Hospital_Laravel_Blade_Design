@@ -556,14 +556,15 @@ export default function AdmissionsDataTable({
               primaryAction={
                 <a
                   href={buildClinicalExamExportUrl('json')}
-                  className="btn btn-outline-primary d-inline-flex align-items-center gap-1 shadow-none"
-                  style={{ fontSize: '12.5px' }}
+                  className="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1 shadow-none"
+                  style={{ fontSize: '12.5px', borderRadius: '8px 0 0 8px' }}
                   title="Download all 2.2 Clinical & Systemic Examination data + phrase analytics (JSON)"
                 >
                   <i className="bi bi-clipboard2-pulse"></i>
                   <span>Export 2.2 Exam</span>
                 </a>
               }
+              toggleStyle={{ borderRadius: '0 8px 8px 0' }}
             />
             {isFiltered && (
               <button
@@ -581,7 +582,7 @@ export default function AdmissionsDataTable({
         </div>
 
         {/* Dynamic Status Filter Tabs */}
-        <div className="d-flex flex-wrap fg-mobile-scroll-tabs gap-2 pt-2 border-top border-light-subtle">
+        <div className="d-flex flex-wrap fg-mobile-scroll-tabs gap-1 gap-md-2 pt-2 border-top border-light-subtle">
           {statusTabs.map((tab) => {
             const isActive = statusFilter === tab.key;
             return (
@@ -592,15 +593,15 @@ export default function AdmissionsDataTable({
                   setStatusFilter(tab.key);
                   setCurrentPage(1);
                 }}
-                className={`btn btn-sm d-flex align-items-center gap-2 transition-all ${
+                className={`btn btn-sm d-flex align-items-center gap-1 transition-all ${
                   isActive
                     ? 'btn-primary text-white shadow-sm'
                     : 'btn-light border-0 text-secondary bg-light'
                 }`}
                 style={{
                   borderRadius: '20px',
-                  padding: '5px 12px',
-                  fontSize: '12.5px',
+                  padding: '4px 10px',
+                  fontSize: '12px',
                   fontWeight: isActive ? 600 : 500,
                 }}
               >
@@ -873,8 +874,8 @@ export default function AdmissionsDataTable({
         )}
       </div>
 
-      {/* 3A. Mobile Card View (< 768px) */}
-      <div className="d-md-none p-2 bg-light-subtle">
+      {/* 3A. Mobile & Portrait-Tablet Card View (< 992px) */}
+      <div className="d-lg-none p-2 p-md-3 bg-light-subtle">
         {paginatedItems.length === 0 ? (
           <div className="text-center py-4 text-muted">
             <i className="bi bi-search-heart text-secondary fs-1 d-block mb-2 opacity-50"></i>
@@ -896,104 +897,110 @@ export default function AdmissionsDataTable({
             )}
           </div>
         ) : (
-          paginatedItems.map((item) => {
-            const isFemale = item.sex?.toLowerCase() === 'female';
-            const avatarBg = isFemale ? '#fce7f3' : '#e0f2fe';
-            const avatarColor = isFemale ? '#db2777' : '#0284c7';
-            const initial = getPatientNameInitial(item.patient_name);
-            const stayDuration = getStayDuration(item.admission_at, item.discharge_at);
+          <div className="row row-cols-1 row-cols-md-2 g-2">
+            {paginatedItems.map((item) => {
+              const isFemale = item.sex?.toLowerCase() === 'female';
+              const avatarBg = isFemale ? '#fce7f3' : '#e0f2fe';
+              const avatarColor = isFemale ? '#db2777' : '#0284c7';
+              const initial = getPatientNameInitial(item.patient_name);
+              const stayDuration = getStayDuration(item.admission_at, item.discharge_at);
 
-            return (
-              <div key={`mob-${item.id}`} className="card border shadow-none mb-2" style={{ borderRadius: '14px' }}>
-                <div className="card-body p-3">
-                  <div className="d-flex align-items-start justify-content-between gap-2 mb-2">
-                    <div className="d-flex align-items-center gap-2 min-w-0">
-                      <div
-                        className="rounded-circle d-flex align-items-center justify-content-center fw-bold flex-shrink-0"
-                        style={{
-                          width: '36px',
-                          height: '36px',
-                          backgroundColor: avatarBg,
-                          color: avatarColor,
-                          fontSize: '13.5px',
-                        }}
-                      >
-                        {initial}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="fw-bold text-dark text-truncate" style={{ fontSize: '13.5px' }}>
-                          {item.patient_name}
+              return (
+                <div key={`mob-${item.id}`} className="col">
+                  <div className="card border shadow-none h-100" style={{ borderRadius: '14px' }}>
+                    <div className="card-body p-3 d-flex flex-column justify-content-between">
+                      <div>
+                        <div className="d-flex align-items-start justify-content-between gap-2 mb-2">
+                          <div className="d-flex align-items-center gap-2 min-w-0">
+                            <div
+                              className="rounded-circle d-flex align-items-center justify-content-center fw-bold flex-shrink-0"
+                              style={{
+                                width: '36px',
+                                height: '36px',
+                                backgroundColor: avatarBg,
+                                color: avatarColor,
+                                fontSize: '13.5px',
+                              }}
+                            >
+                              {initial}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="fw-bold text-dark text-truncate" style={{ fontSize: '13.5px' }}>
+                                {item.patient_name}
+                              </div>
+                              <div className="text-muted" style={{ fontSize: '11px' }}>
+                                {item.age ? `${item.age} Yrs • ` : ''}{item.sex || 'Patient'}
+                              </div>
+                            </div>
+                          </div>
+                          <span className={`badge ${getStatusBadge(item.status)} text-uppercase flex-shrink-0`} style={{ fontSize: '9.5px' }}>
+                            {item.status.replace(/_/g, ' ')}
+                          </span>
                         </div>
-                        <div className="text-muted" style={{ fontSize: '11px' }}>
-                          {item.age ? `${item.age} Yrs • ` : ''}{item.sex || 'Patient'}
+
+                        <div className="d-flex flex-wrap gap-1 mb-2">
+                          <span className="badge bg-light text-dark border font-monospace" style={{ fontSize: '10px' }}>
+                            UHID: {item.uhid}
+                          </span>
+                          <span className="badge bg-light text-primary border font-monospace" style={{ fontSize: '10px' }}>
+                            IP: {item.ip_no}
+                          </span>
+                          <span className="badge bg-light text-dark border text-uppercase" style={{ fontSize: '10px' }}>
+                            {formatSummaryFormatShortLabel(item.format)}
+                          </span>
+                          <span
+                            className={`badge ${
+                              getClinicalWorkflowOption(item.surgery_type)?.badgeClass ??
+                              'bg-primary-subtle text-primary border border-primary-subtle'
+                            }`}
+                            style={{ fontSize: '10px' }}
+                          >
+                            {item.surgery_type === 'delivery'
+                              ? `Delivery (${item.newborns?.length || 0})`
+                              : getClinicalWorkflowOption(item.surgery_type)?.caseTypeLabel ?? 'Surgical'}
+                          </span>
+                        </div>
+
+                        <div className="small text-muted mb-2" style={{ fontSize: '12px', lineHeight: 1.45 }}>
+                          <div className="text-truncate text-dark">
+                            <i className="bi bi-person-badge text-primary me-1"></i>
+                            {item.consultant || '—'}
+                            {item.department ? ` • ${item.department}` : ''}
+                          </div>
+                          <div className="d-flex flex-wrap align-items-center gap-1 mt-0.5">
+                            <span>DOA: {item.admission_at ? formatDate(item.admission_at) : '—'}</span>
+                            <span>→</span>
+                            <span>DOD: {item.discharge_at ? formatDate(item.discharge_at) : '—'}</span>
+                            {stayDuration && (
+                              <span className="badge bg-light text-secondary border ms-1" style={{ fontSize: '9.5px' }}>
+                                {stayDuration}
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                    <span className={`badge ${getStatusBadge(item.status)} text-uppercase flex-shrink-0`} style={{ fontSize: '9.5px' }}>
-                      {item.status.replace(/_/g, ' ')}
-                    </span>
-                  </div>
 
-                  <div className="d-flex flex-wrap gap-1 mb-2">
-                    <span className="badge bg-light text-dark border font-monospace" style={{ fontSize: '10px' }}>
-                      UHID: {item.uhid}
-                    </span>
-                    <span className="badge bg-light text-primary border font-monospace" style={{ fontSize: '10px' }}>
-                      IP: {item.ip_no}
-                    </span>
-                    <span className="badge bg-light text-dark border text-uppercase" style={{ fontSize: '10px' }}>
-                      {formatSummaryFormatShortLabel(item.format)}
-                    </span>
-                    <span
-                      className={`badge ${
-                        getClinicalWorkflowOption(item.surgery_type)?.badgeClass ??
-                        'bg-primary-subtle text-primary border border-primary-subtle'
-                      }`}
-                      style={{ fontSize: '10px' }}
-                    >
-                      {item.surgery_type === 'delivery'
-                        ? `Delivery (${item.newborns?.length || 0})`
-                        : getClinicalWorkflowOption(item.surgery_type)?.caseTypeLabel ?? 'Surgical'}
-                    </span>
-                  </div>
-
-                  <div className="small text-muted mb-2" style={{ fontSize: '12px', lineHeight: 1.45 }}>
-                    <div className="text-truncate text-dark">
-                      <i className="bi bi-person-badge text-primary me-1"></i>
-                      {item.consultant || '—'}
-                      {item.department ? ` • ${item.department}` : ''}
+                      <div className="d-flex flex-wrap align-items-center gap-2 pt-2 border-top border-light-subtle">
+                        <Link
+                          href={`/admissions/${item.id}/documents/preview`}
+                          prefetch
+                          className="btn btn-sm btn-outline-secondary flex-grow-1 fw-semibold"
+                        >
+                          <i className="bi bi-eye me-1"></i> {isArchive ? 'Preview' : 'Review'}
+                        </Link>
+                        {renderRowActionDropdowns(item)}
+                      </div>
                     </div>
-                    <div className="d-flex flex-wrap align-items-center gap-1 mt-0.5">
-                      <span>DOA: {item.admission_at ? formatDate(item.admission_at) : '—'}</span>
-                      <span>→</span>
-                      <span>DOD: {item.discharge_at ? formatDate(item.discharge_at) : '—'}</span>
-                      {stayDuration && (
-                        <span className="badge bg-light text-secondary border ms-1" style={{ fontSize: '9.5px' }}>
-                          {stayDuration}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="d-flex flex-wrap align-items-center gap-2 pt-2 border-top border-light-subtle">
-                    <Link
-                      href={`/admissions/${item.id}/documents/preview`}
-                      prefetch
-                      className="btn btn-sm btn-outline-secondary flex-grow-1 fw-semibold"
-                    >
-                      <i className="bi bi-eye me-1"></i> {isArchive ? 'Preview' : 'Review'}
-                    </Link>
-                    {renderRowActionDropdowns(item)}
                   </div>
                 </div>
-              </div>
-            );
-          })
+              );
+            })}
+          </div>
         )}
       </div>
 
-      {/* 3B. The Dynamic Interactive DataTable (>= 768px) */}
-      <div className="table-responsive d-none d-md-block">
+      {/* 3B. The Dynamic Interactive DataTable (>= 992px) */}
+      <div className="table-responsive d-none d-lg-block">
         <table className="table table-hover align-middle mb-0 fg-fit-table" style={{ fontSize: '13px' }}>
           <thead className="table-light text-muted small text-uppercase" style={{ letterSpacing: '0.04em', fontSize: '11px' }}>
             <tr>

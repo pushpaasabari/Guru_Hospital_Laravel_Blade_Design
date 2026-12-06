@@ -209,20 +209,20 @@ export default function AdmissionsEdit({ admission, clinicalStaff = [] }: Props)
       {/* 4-Stage Navigation Header */}
       <AdmissionStageNav currentStage="admission" admission={admission} />
 
-      <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+      <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <div>
           <h1 className="h3 fw-bold mb-1 text-dark" style={{ letterSpacing: '-0.02em' }}>
             Stage 1: Patient Admission &amp; Demographics
           </h1>
-          <p className="text-muted mb-0">
+          <p className="text-muted mb-0" style={{ fontSize: '13.5px' }}>
             Modify patient demographic details, admission schedule, format, and admission diagnosis.
           </p>
         </div>
-        <div className="d-flex gap-2">
-          <Link href={`/admissions/${admission.id}/documents/preview`} className="btn btn-outline-secondary">
+        <div className="d-flex flex-wrap gap-2">
+          <Link href={`/admissions/${admission.id}/documents/preview`} className="btn btn-sm btn-outline-secondary">
             <i className="bi bi-file-earmark-text me-1"></i> Preview Documents
           </Link>
-          <Link href="/admissions" className="btn btn-outline-secondary">
+          <Link href="/admissions" className="btn btn-sm btn-outline-secondary">
             <i className="bi bi-arrow-left me-1"></i> Back to Archive
           </Link>
         </div>
@@ -230,8 +230,8 @@ export default function AdmissionsEdit({ admission, clinicalStaff = [] }: Props)
 
       <form id="admissionForm">
         {/* Section 1: Demographics */}
-        <div className="card mb-4 border-0 shadow-sm">
-          <div className="card-header bg-white py-3 fw-bold text-dark d-flex align-items-center justify-content-between">
+        <div className="card mb-3 border-0 shadow-sm">
+          <div className="card-header bg-white py-2 py-md-3 fw-bold text-dark d-flex flex-wrap align-items-center justify-content-between gap-2">
             <div>
               <span className="badge bg-primary me-2">1.1</span> Patient Demographics
             </div>
@@ -239,7 +239,7 @@ export default function AdmissionsEdit({ admission, clinicalStaff = [] }: Props)
           </div>
           <div className="card-body">
             <div className="row g-3">
-              <div className="col-md-6">
+              <div className="col-12 col-lg-6">
                 <label className="form-label required">Patient Full Name</label>
                 <PatientNameInput
                   value={data.patient_name}
@@ -249,7 +249,7 @@ export default function AdmissionsEdit({ admission, clinicalStaff = [] }: Props)
                   required
                 />
               </div>
-              <div className="col-md-6">
+              <div className="col-12 col-lg-6">
                 <label className="form-label">Attender / Care Of Name</label>
                 <div className={`fg-merged-name-group ${errors.attender_name || errors.attender_relation ? 'is-invalid' : ''}`}>
                   <select
@@ -285,7 +285,7 @@ export default function AdmissionsEdit({ admission, clinicalStaff = [] }: Props)
                 {errors.attender_name && <div className="invalid-feedback d-block">{errors.attender_name}</div>}
                 {errors.attender_relation && <div className="invalid-feedback d-block">{errors.attender_relation}</div>}
               </div>
-              <div className="col-md-4">
+              <div className="col-12 col-md-6 col-lg-4">
                 <label className="form-label required">UHID</label>
                 <input
                   type="text"
@@ -296,7 +296,7 @@ export default function AdmissionsEdit({ admission, clinicalStaff = [] }: Props)
                 />
                 {errors.uhid && <div className="invalid-feedback">{errors.uhid}</div>}
               </div>
-              <div className="col-md-4">
+              <div className="col-12 col-md-6 col-lg-4">
                 <label className="form-label required">IP No.</label>
                 <input
                   type="text"
@@ -319,7 +319,7 @@ export default function AdmissionsEdit({ admission, clinicalStaff = [] }: Props)
                 {errors.ip_no && <div className="invalid-feedback">{errors.ip_no}</div>}
               </div>
 
-              <div className="col-md-2">
+              <div className="col-6 col-md-3 col-lg-2">
                 <label className="form-label">Age</label>
                 <input
                   type="text"
@@ -329,7 +329,7 @@ export default function AdmissionsEdit({ admission, clinicalStaff = [] }: Props)
                   placeholder="e.g. 23"
                 />
               </div>
-              <div className="col-md-2">
+              <div className="col-6 col-md-3 col-lg-2">
                 <label className="form-label required">Gender</label>
                 <select
                   className={`form-select ${errors.sex ? 'is-invalid' : ''}`}
@@ -345,7 +345,7 @@ export default function AdmissionsEdit({ admission, clinicalStaff = [] }: Props)
                 </select>
                 {errors.sex && <div className="invalid-feedback">{errors.sex}</div>}
               </div>
-              <div className="col-md-4">
+              <div className="col-12 col-md-6 col-lg-4">
                 <label className="form-label">Phone / Contact</label>
                 <input
                   type="tel"
@@ -360,15 +360,8 @@ export default function AdmissionsEdit({ admission, clinicalStaff = [] }: Props)
                 />
                 {errors.contact && <div className="invalid-feedback">{errors.contact}</div>}
               </div>
-              <div className="col-md-4">
-                <div className="d-flex justify-content-between align-items-center mb-1">
-                  <label className="form-label required mb-0" htmlFor="surgeryType">Surgery / Clinical Workflow</label>
-                  {!isFemale && (
-                    <span className="badge bg-secondary-subtle text-secondary" style={{ fontSize: '0.72rem' }}>
-                      Female only for Delivery
-                    </span>
-                  )}
-                </div>
+              <div className="col-12 col-md-6 col-lg-4">
+                <label className="form-label required" htmlFor="surgeryType">Surgery / Clinical Workflow</label>
                 <select
                   id="surgeryType"
                   className={`form-select ${errors.surgery_type ? 'is-invalid' : ''}`}
@@ -388,10 +381,15 @@ export default function AdmissionsEdit({ admission, clinicalStaff = [] }: Props)
                     </option>
                   ))}
                 </select>
+                {!isFemale && (
+                  <div className="form-text text-muted small">
+                    Delivery option unlocks for Female patients.
+                  </div>
+                )}
                 {errors.surgery_type && <div className="invalid-feedback">{errors.surgery_type}</div>}
               </div>
 
-              <div className="col-md-4">
+              <div className="col-12 col-md-6 col-lg-4">
                 <label className="form-label required">Address Line 1</label>
                 <input
                   type="text"
@@ -406,7 +404,7 @@ export default function AdmissionsEdit({ admission, clinicalStaff = [] }: Props)
                 />
                 {errors.address_line1 && <div className="invalid-feedback">{errors.address_line1}</div>}
               </div>
-              <div className="col-md-4">
+              <div className="col-12 col-md-6 col-lg-4">
                 <label className="form-label">Address Line 2</label>
                 <input
                   type="text"
@@ -490,8 +488,8 @@ export default function AdmissionsEdit({ admission, clinicalStaff = [] }: Props)
         </div>
 
         {/* Section 2: Admission & Consultant Details */}
-        <div className="card mb-4 border-0 shadow-sm">
-          <div className="card-header bg-white py-3 fw-bold text-dark d-flex align-items-center justify-content-between">
+        <div className="card mb-3 border-0 shadow-sm">
+          <div className="card-header bg-white py-2 py-md-3 fw-bold text-dark d-flex flex-wrap align-items-center justify-content-between gap-2">
             <div>
               <span className="badge bg-primary me-2">1.2</span> Admission &amp; Ward Assignment
             </div>
@@ -506,7 +504,7 @@ export default function AdmissionsEdit({ admission, clinicalStaff = [] }: Props)
           </div>
           <div className="card-body">
             <div className="row g-3">
-              <div className="col-md-4">
+              <div className="col-12 col-md-6 col-lg-4">
                 <label className="form-label required">Admission Date &amp; Time</label>
                 <input
                   type="datetime-local"
@@ -518,7 +516,7 @@ export default function AdmissionsEdit({ admission, clinicalStaff = [] }: Props)
                 {errors.admission_at && <div className="invalid-feedback">{errors.admission_at}</div>}
               </div>
 
-              <div className="col-md-4">
+              <div className="col-12 col-md-6 col-lg-4">
                 <StaffSelect
                   label="Consultant Doctor"
                   role="consultant_doctor"
@@ -539,7 +537,7 @@ export default function AdmissionsEdit({ admission, clinicalStaff = [] }: Props)
                   uppercase
                 />
               </div>
-              <div className="col-md-4">
+              <div className="col-12 col-md-6 col-lg-4">
                 <label className="form-label">Department / Specialty</label>
                 <input
                   type="text"
@@ -549,7 +547,7 @@ export default function AdmissionsEdit({ admission, clinicalStaff = [] }: Props)
                   placeholder="e.g. Obstetrics & Gynaecology"
                 />
               </div>
-              <div className="col-md-4">
+              <div className="col-12 col-md-6 col-lg-4">
                 <label className="form-label">Ward / Bed Number</label>
                 <input
                   type="text"
@@ -559,13 +557,8 @@ export default function AdmissionsEdit({ admission, clinicalStaff = [] }: Props)
                   placeholder="e.g. Ward A / Bed 04"
                 />
               </div>
-              <div className="col-md-4">
-                <div className="d-flex justify-content-between align-items-center mb-1">
-                  <label className="form-label mb-0">MRD File Number</label>
-                  <span className="badge bg-light text-muted border" style={{ fontSize: '0.68rem' }}>
-                    Auto: MRD-{'{IP No}'}
-                  </span>
-                </div>
+              <div className="col-12 col-md-6 col-lg-4">
+                <label className="form-label">MRD File Number</label>
                 <input
                   type="text"
                   className="form-control"
@@ -574,7 +567,7 @@ export default function AdmissionsEdit({ admission, clinicalStaff = [] }: Props)
                   placeholder={data.ip_no ? defaultMrdFromIp(data.ip_no) : 'e.g. MRD-{IP No}'}
                 />
                 <div className="form-text text-muted small">
-                  Default format: <span className="font-monospace">MRD-{'{IP No}'}</span>
+                  Auto format: <span className="font-monospace">MRD-{'{IP No}'}</span>
                 </div>
               </div>
               <PaymentInsuranceFields
@@ -639,11 +632,11 @@ export default function AdmissionsEdit({ admission, clinicalStaff = [] }: Props)
         </div>
 
         {/* Action Bar */}
-        <div className="d-flex justify-content-between align-items-center pb-5">
+        <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 pb-2">
           <Link href="/admissions" className="btn btn-outline-secondary">
             Cancel
           </Link>
-          <div className="d-flex gap-2">
+          <div className="d-flex flex-wrap gap-2">
             <button
               type="button"
               onClick={handleSaveOnly}

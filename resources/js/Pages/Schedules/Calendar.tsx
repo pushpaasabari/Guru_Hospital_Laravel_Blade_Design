@@ -545,44 +545,43 @@ export default function ScheduleCalendar({ calendar }: Props) {
     <AppLayout>
       <Head title="Follow-Up & Removal Schedule Calendar" />
 
-      {/* Page Header + Weekly Doctor-Wise Export Buttons */}
-      <div className="d-flex flex-column flex-xl-row justify-content-between align-items-xl-center gap-3 mb-3 mb-md-4 no-print">
-        <div>
+      {/* Page Header + Weekly & One-Day Doctor-Wise Export Buttons */}
+      <div className="d-flex flex-column flex-xl-row justify-content-between align-items-xl-center gap-2 mb-3 no-print">
+        <div className="min-w-0">
           <h1 className="h3 fw-bold text-dark mb-1 d-flex align-items-center gap-2">
             <i className="bi bi-calendar2-week text-primary"></i>
             <span>Follow-Up &amp; Removal Schedule Calendar</span>
           </h1>
           <p className="text-muted small mb-0">
             Track <strong>Stent Removal</strong>, <strong>Clinical Review / Follow-Up</strong>, and{' '}
-            <strong>Suture Removal</strong> schedules &amp; generate weekly doctor-wise reports.
+            <strong>Suture Removal</strong> schedules &amp; generate weekly or one-day doctor-wise reports.
           </p>
         </div>
 
-        <div className="d-flex flex-column align-items-stretch align-items-xl-end gap-2">
-          <div
-            className="px-3 py-1 bg-light border rounded-pill small fw-semibold text-dark text-center align-self-stretch align-self-md-start align-self-xl-end"
-            title="Active 7-day Monday to Sunday window used for Weekly Doctor-Wise PDF & Image exports"
-          >
-            <i className="bi bi-calendar-range text-primary me-1"></i>
-            Week: {calendar.weekLabel}
-          </div>
-
+        <div className="d-flex flex-column align-items-stretch align-items-xl-end gap-2 flex-shrink-0">
           <div className="fg-mobile-wrap-group d-flex flex-wrap align-items-center justify-content-xl-end gap-2">
+            <span
+              className="px-2 py-1 bg-light border rounded-pill small fw-semibold text-dark text-nowrap"
+              title="Active 7-day Monday to Sunday window used for Weekly Doctor-Wise PDF & Image exports"
+            >
+              <i className="bi bi-calendar-range text-primary me-1"></i>
+              {calendar.weekLabel}
+            </span>
             <button
               type="button"
               onClick={() => handleWeeklyBinaryDownload('pdf', calendar.weekStart, doctorFilter, 'top_pdf')}
               disabled={downloadingKey !== null}
-              className="btn btn-danger d-flex align-items-center justify-content-center gap-1 shadow-sm"
-              style={{ borderRadius: '10px', fontSize: '13px' }}
+              className="btn btn-sm btn-danger d-flex align-items-center justify-content-center gap-1 shadow-sm"
+              style={{ borderRadius: '9px', fontSize: '12.5px' }}
             >
               {downloadingKey === 'top_pdf' ? (
                 <>
                   <span className="spinner-border spinner-border-sm me-1" role="status"></span>
-                  Generating PDF...
+                  Generating...
                 </>
               ) : (
                 <>
-                  <i className="bi bi-file-earmark-pdf"></i> Weekly Doctor PDF
+                  <i className="bi bi-file-earmark-pdf"></i> Weekly PDF
                 </>
               )}
             </button>
@@ -591,17 +590,17 @@ export default function ScheduleCalendar({ calendar }: Props) {
               type="button"
               onClick={() => handleWeeklyBinaryDownload('image', calendar.weekStart, doctorFilter, 'top_img')}
               disabled={downloadingKey !== null}
-              className="btn btn-primary d-flex align-items-center justify-content-center gap-1 shadow-sm"
-              style={{ borderRadius: '10px', fontSize: '13px' }}
+              className="btn btn-sm btn-primary d-flex align-items-center justify-content-center gap-1 shadow-sm"
+              style={{ borderRadius: '9px', fontSize: '12.5px' }}
             >
               {downloadingKey === 'top_img' ? (
                 <>
                   <span className="spinner-border spinner-border-sm me-1" role="status"></span>
-                  Generating Image...
+                  Generating...
                 </>
               ) : (
                 <>
-                  <i className="bi bi-file-earmark-image"></i> Weekly Doctor Image
+                  <i className="bi bi-file-earmark-image"></i> Weekly Image
                 </>
               )}
             </button>
@@ -609,8 +608,8 @@ export default function ScheduleCalendar({ calendar }: Props) {
             <button
               type="button"
               onClick={handleExportCsv}
-              className="btn btn-outline-secondary d-flex align-items-center justify-content-center gap-1 shadow-sm"
-              style={{ borderRadius: '10px', fontSize: '13px' }}
+              className="btn btn-sm btn-outline-secondary d-flex align-items-center justify-content-center gap-1 shadow-sm"
+              style={{ borderRadius: '9px', fontSize: '12.5px' }}
             >
               <i className="bi bi-download"></i> CSV
             </button>
@@ -618,18 +617,18 @@ export default function ScheduleCalendar({ calendar }: Props) {
             <button
               type="button"
               onClick={() => window.print()}
-              className="btn btn-light border d-flex align-items-center justify-content-center gap-1 shadow-sm"
-              style={{ borderRadius: '10px', fontSize: '13px' }}
+              className="btn btn-sm btn-light border d-flex align-items-center justify-content-center gap-1 shadow-sm"
+              style={{ borderRadius: '9px', fontSize: '12.5px' }}
             >
               <i className="bi bi-printer"></i> Print
             </button>
           </div>
 
           <div
-            className="fg-mobile-wrap-group d-flex flex-wrap align-items-center justify-content-xl-end gap-2 bg-light border rounded-3 px-2 py-1"
+            className="fg-mobile-wrap-group d-flex flex-wrap flex-xl-nowrap align-items-center justify-content-xl-end gap-2 bg-white border rounded-3 px-2 py-1 shadow-sm"
             title="Generate doctor-wise follow-up PDF or PNG Image for a single date"
           >
-            <span className="small fw-semibold text-dark d-inline-flex align-items-center gap-1 px-1">
+            <span className="small fw-semibold text-dark d-inline-flex align-items-center gap-1 px-1 text-nowrap">
               <i className="bi bi-calendar-day text-primary"></i>
               <span>One Day:</span>
             </span>
@@ -647,7 +646,7 @@ export default function ScheduleCalendar({ calendar }: Props) {
                 handleDailyBinaryDownload('pdf', dailyExportDate, doctorFilter, 'top_day_pdf')
               }
               disabled={downloadingKey !== null || !dailyExportDate}
-              className="btn btn-sm btn-outline-danger d-flex align-items-center justify-content-center gap-1"
+              className="btn btn-sm btn-outline-danger d-flex align-items-center justify-content-center gap-1 text-nowrap"
               style={{ borderRadius: '8px', fontSize: '12.5px' }}
             >
               {downloadingKey === 'top_day_pdf' ? (
@@ -667,7 +666,7 @@ export default function ScheduleCalendar({ calendar }: Props) {
                 handleDailyBinaryDownload('image', dailyExportDate, doctorFilter, 'top_day_img')
               }
               disabled={downloadingKey !== null || !dailyExportDate}
-              className="btn btn-sm btn-outline-primary d-flex align-items-center justify-content-center gap-1"
+              className="btn btn-sm btn-outline-primary d-flex align-items-center justify-content-center gap-1 text-nowrap"
               style={{ borderRadius: '8px', fontSize: '12.5px' }}
             >
               {downloadingKey === 'top_day_img' ? (
@@ -1485,8 +1484,8 @@ export default function ScheduleCalendar({ calendar }: Props) {
                           <div className="d-grid gap-1">
                             <button
                               type="button"
-                              className="btn btn-outline-dark btn-sm py-0"
-                              style={{ fontSize: '10.5px' }}
+                              className="btn btn-outline-dark btn-sm py-1 px-1 text-nowrap"
+                              style={{ fontSize: '10.5px', borderRadius: '7px' }}
                               onClick={() => navigateWith({ view: 'week', week: week.weekStart })}
                               title={`Open Doctor-Wise View for ${week.weekLabel}`}
                             >
@@ -1494,8 +1493,8 @@ export default function ScheduleCalendar({ calendar }: Props) {
                             </button>
                             <button
                               type="button"
-                              className="btn btn-outline-danger btn-sm py-0"
-                              style={{ fontSize: '10.5px' }}
+                              className="btn btn-outline-danger btn-sm py-1 px-1"
+                              style={{ fontSize: '10.5px', borderRadius: '7px' }}
                               disabled={downloadingKey !== null}
                               onClick={() =>
                                 handleWeeklyBinaryDownload(
@@ -1511,8 +1510,8 @@ export default function ScheduleCalendar({ calendar }: Props) {
                             </button>
                             <button
                               type="button"
-                              className="btn btn-outline-primary btn-sm py-0"
-                              style={{ fontSize: '10.5px' }}
+                              className="btn btn-outline-primary btn-sm py-1 px-1"
+                              style={{ fontSize: '10.5px', borderRadius: '7px' }}
                               disabled={downloadingKey !== null}
                               onClick={() =>
                                 handleWeeklyBinaryDownload(
