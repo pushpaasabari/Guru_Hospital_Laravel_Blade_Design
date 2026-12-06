@@ -2,18 +2,21 @@
 
 namespace Tests\Feature;
 
+use App\Mail\DatabaseBackupMail;
 use App\Models\Admission;
 use App\Models\DatabaseBackup;
 use App\Models\DatabaseBackupSetting;
+use App\Models\EmailSecuritySetting;
 use App\Models\User;
 use App\Services\DatabaseBackupService;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\File;
-use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
+use ZipArchive;
 
 class DatabaseBackupTest extends TestCase
 {
@@ -71,309 +74,345 @@ class DatabaseBackupTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_only_administrator_can_access_backup_endpoints_and_secrets_are_not_leaked(): void
+    public function test_only_administrator_can_access_backup_and_restore_endpoints_and_secrets_are_not_leaked(): void
     {
         $this->get(route('backups.index'))->assertRedirect(route('login'));
+        $this->get(route('backups.restore.index'))->assertRedirect(route('login'));
 
         foreach ([$this->nurse, $this->doctor, $this->auditor] as $user) {
             $this->actingAs($user)->get(route('backups.index'))->assertForbidden();
             $this->actingAs($user)->put(route('backups.settings.update'), [])->assertForbidden();
             $this->actingAs($user)->post(route('backups.run'))->assertForbidden();
-            $this->actingAs($user)->post(route('backups.test'))->assertForbidden();
-            $this->actingAs($user)->get(route('backups.google.connect'))->assertForbidden();
+            $this->actingAs($user)->get(route('backups.restore.index'))->assertForbidden();
+            $this->actingAs($user)->post(route('backups.restore.upload'), [])->assertForbidden();
         }
 
         $setting = DatabaseBackupSetting::current();
-        $setting->google_client_id = 'test-client-id.apps.googleusercontent.com';
-        $setting->setGoogleClientSecret('SUPER-SECRET-VALUE-999');
-        $setting->setGoogleRefreshToken('1//SUPER-REFRESH-TOKEN-999');
+        $setting->email_recipients = 'vault@guruhospital.local';
+        $setting->setBackupPassword('TopSecretArchive#2026');
+        $setting->password_hint = 'Stored in Hospital Vault';
         $setting->save();
 
         $this->actingAs($this->admin)
             ->get(route('backups.index'))
             ->assertOk()
-            ->assertDontSee('SUPER-SECRET-VALUE-999', false)
-            ->assertDontSee('1//SUPER-REFRESH-TOKEN-999', false)
+            ->assertDontSee('TopSecretArchive#2026', false)
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Backups/Index')
-                ->where('settings.has_client_secret', true)
-                ->where('settings.has_refresh_token', true)
-                ->where('settings.is_drive_configured', true)
-                ->where('settings.schedule_time', '02:00')
-                ->where('settings.schedule_timezone', 'Asia/Kolkata')
-                ->where('settings.drive_retention_days', 30)
-                ->where('settings.local_retention_days', 7)
+                ->where('settings.has_backup_password', true)
+                ->where('settings.email_recipients', 'vault@guruhospital.local')
+                ->where('settings.password_hint', 'Stored in Hospital Vault')
             );
     }
 
-    public function test_admin_can_update_backup_settings_with_encrypted_secrets_and_folder_url_extraction(): void
+    public function test_admin_can_save_backup_email_recipients_and_encryption_password(): void
     {
+        // Reject invalid email or missing password when email delivery enabled
         $this->actingAs($this->admin)
             ->put(route('backups.settings.update'), [
                 'enabled' => true,
-                'auth_mode' => 'oauth',
+                'email_delivery_enabled' => true,
                 'schedule_time' => '03:15',
                 'schedule_timezone' => 'Asia/Kolkata',
-                'local_retention_days' => 10,
-                'drive_retention_days' => 45,
-                'google_client_id' => 'client-123.apps.googleusercontent.com',
-                'google_client_secret' => 'plain-secret-abc',
-                'google_refresh_token' => '1//refresh-xyz',
-                'google_folder_id' => 'https://drive.google.com/drive/folders/1AbCdEfGhIjK99?usp=sharing',
-                'google_subfolder_name' => 'Hospital_Daily_SQL',
+                'local_retention_days' => 14,
+                'email_recipients' => 'not-an-email',
+                'backup_password' => 'StrongPass#99',
+                'include_checksum_in_email' => true,
             ])
-            ->assertRedirect(route('backups.index'));
+            ->assertSessionHasErrors('email_recipients');
+
+        // Save valid configuration
+        $response = $this->actingAs($this->admin)
+            ->put(route('backups.settings.update'), [
+                'enabled' => true,
+                'email_delivery_enabled' => true,
+                'schedule_time' => '03:15',
+                'schedule_timezone' => 'Asia/Kolkata',
+                'local_retention_days' => 21,
+                'email_recipients' => 'admin@guruhospital.org, md@guruhospital.org',
+                'backup_password' => 'GuruHospital#Backup2026',
+                'password_hint' => 'Admin vault key',
+                'include_checksum_in_email' => true,
+            ]);
+
+        $response->assertRedirect(route('backups.index'));
 
         $setting = DatabaseBackupSetting::current()->fresh();
+        $this->assertTrue($setting->enabled);
+        $this->assertTrue($setting->email_delivery_enabled);
         $this->assertEquals('03:15', $setting->schedule_time);
-        $this->assertEquals(10, $setting->local_retention_days);
-        $this->assertEquals(45, $setting->drive_retention_days);
-        $this->assertEquals('1AbCdEfGhIjK99', $setting->google_folder_id);
-        $this->assertNotEquals('plain-secret-abc', $setting->google_client_secret_encrypted);
-        $this->assertEquals('plain-secret-abc', $setting->getGoogleClientSecret());
-        $this->assertEquals('1//refresh-xyz', $setting->getGoogleRefreshToken());
+        $this->assertEquals(21, $setting->local_retention_days);
+        $this->assertEquals(['admin@guruhospital.org', 'md@guruhospital.org'], $setting->parsedEmailRecipients());
+        $this->assertEquals('GuruHospital#Backup2026', $setting->getBackupPassword());
+        $this->assertEquals('Admin vault key', $setting->password_hint);
     }
 
-    public function test_google_oauth_connect_and_callback_stores_encrypted_refresh_token(): void
+    public function test_backup_creates_aes256_password_protected_zip_and_emails_it_without_exposing_password(): void
     {
+        Mail::fake();
+
+        $this->configureSmtp();
         $setting = DatabaseBackupSetting::current();
-        $setting->google_client_id = 'client-oauth-1.apps.googleusercontent.com';
-        $setting->setGoogleClientSecret('secret-oauth-1');
+        $setting->email_delivery_enabled = true;
+        $setting->email_recipients = 'backup1@guruhospital.org, backup2@guruhospital.org';
+        $setting->setBackupPassword('ProtectedZip!2026');
+        $setting->password_hint = 'Vault #1';
         $setting->save();
 
-        $connectResp = $this->actingAs($this->admin)->get(route('backups.google.connect'));
-        $connectResp->assertRedirect();
-        $targetUrl = (string) $connectResp->headers->get('Location');
-        $this->assertStringStartsWith('https://accounts.google.com/o/oauth2/v2/auth?', $targetUrl);
-
-        parse_str((string) parse_url($targetUrl, PHP_URL_QUERY), $queryParams);
-        $this->assertNotEmpty($queryParams['state'] ?? null);
-        $this->assertEquals('offline', $queryParams['access_type'] ?? null);
-
-        Http::preventStrayRequests();
-        Http::fake([
-            'https://oauth2.googleapis.com/token' => Http::response([
-                'access_token' => 'ya29.test-access-token',
-                'refresh_token' => '1//brand-new-refresh-token',
-                'token_type' => 'Bearer',
-            ], 200),
-            'https://www.googleapis.com/oauth2/v2/userinfo' => Http::response([
-                'email' => 'backup@guruhospital.org',
-            ], 200),
-        ]);
-
-        // Mismatched state is rejected safely
-        $this->actingAs($this->admin)
-            ->get(route('backups.google.callback', ['state' => 'tampered-state', 'code' => 'auth-code']))
-            ->assertRedirect(route('backups.index'))
-            ->assertSessionHas('error');
-
-        // Re-initiate state and complete callback
-        $connectResp2 = $this->actingAs($this->admin)->get(route('backups.google.connect'));
-        parse_str((string) parse_url((string) $connectResp2->headers->get('Location'), PHP_URL_QUERY), $qp2);
-
-        $this->actingAs($this->admin)
-            ->get(route('backups.google.callback', ['state' => $qp2['state'], 'code' => 'valid-auth-code']))
-            ->assertRedirect(route('backups.index'))
-            ->assertSessionHas('status');
-
-        $fresh = $setting->fresh();
-        $this->assertEquals('backup@guruhospital.org', $fresh->google_connected_email);
-        $this->assertEquals('1//brand-new-refresh-token', $fresh->getGoogleRefreshToken());
-    }
-
-    public function test_daily_backup_creates_valid_gzip_sql_dump_and_uploads_to_google_drive_via_oauth(): void
-    {
         Admission::create([
-            'patient_name' => 'BACKUP VERIFY PATIENT',
-            'uhid' => 'UHID-BK-001',
-            'ip_no' => 'IP-BK-001',
+            'patient_name' => 'EMAIL BACKUP PATIENT',
+            'uhid' => 'UHID-EM-001',
+            'ip_no' => 'IP-EM-001',
             'format' => 'general',
             'surgery_type' => 'other',
-            'diagnosis' => 'Cholelithiasis',
+            'diagnosis' => 'Appendicitis',
             'admission_at' => now(),
             'created_by' => $this->admin->id,
             'status' => 'draft',
         ]);
 
-        $setting = DatabaseBackupSetting::current();
-        $setting->auth_mode = 'oauth';
-        $setting->google_client_id = 'client-123';
-        $setting->setGoogleClientSecret('secret-123');
-        $setting->setGoogleRefreshToken('1//refresh-123');
-        $setting->google_subfolder_name = 'Guru_Hospital_DB_Backups';
-        $setting->save();
-
-        Http::preventStrayRequests();
-        Http::fake([
-            'https://oauth2.googleapis.com/token' => Http::response([
-                'access_token' => 'ya29.mock-token',
-                'token_type' => 'Bearer',
-            ], 200),
-            'https://www.googleapis.com/drive/v3/files?*' => Http::response([
-                'files' => [],
-            ], 200),
-            'https://www.googleapis.com/drive/v3/files?supportsAllDrives=true&fields=id,name' => Http::response([
-                'id' => 'drive-folder-001',
-                'name' => 'Guru_Hospital_DB_Backups',
-            ], 200),
-            'https://www.googleapis.com/upload/drive/v3/files?*' => Http::response(
-                null,
-                200,
-                ['Location' => 'https://upload.example.test/resumable/session-1']
-            ),
-            'https://upload.example.test/resumable/session-1' => Http::response([
-                'id' => 'drive-file-999',
-                'name' => 'guru_hospital_db.sql.gz',
-                'webViewLink' => 'https://drive.google.com/file/d/drive-file-999/view',
-                'size' => '4096',
-            ], 200),
-        ]);
-
-        $this->artisan('db:backup')
-            ->assertExitCode(0);
+        $this->artisan('db:backup')->assertExitCode(0);
 
         $backup = DatabaseBackup::latest('id')->first();
         $this->assertNotNull($backup);
-        $this->assertEquals('uploaded', $backup->status);
-        $this->assertEquals('drive-file-999', $backup->google_drive_file_id);
-        $this->assertEquals('https://drive.google.com/file/d/drive-file-999/view', $backup->google_drive_web_link);
+        $this->assertEquals('emailed', $backup->status);
+        $this->assertEquals(DatabaseBackup::FORMAT_ZIP_AES256, $backup->archive_format);
+        $this->assertTrue($backup->is_password_protected);
+        $this->assertStringEndsWith('.zip', $backup->file_name);
+        $this->assertSame('backup1@guruhospital.org, backup2@guruhospital.org', $backup->emailed_to);
         $this->assertTrue($backup->localFileExists());
 
-        $compressedBytes = file_get_contents((string) $backup->absoluteLocalPath());
-        $sqlContent = gzdecode((string) $compressedBytes);
-        $this->assertNotFalse($sqlContent);
-        $this->assertStringContainsString('BACKUP VERIFY PATIENT', $sqlContent);
-        $this->assertStringContainsString('UHID-BK-001', $sqlContent);
+        // Verify ZIP requires the encryption password and contains actual SQL dump
+        $zip = new ZipArchive();
+        $this->assertTrue($zip->open((string) $backup->absoluteLocalPath()) === true);
+        $entryName = $zip->getNameIndex(0);
+        $stat = $zip->statIndex(0);
+        $this->assertGreaterThan(0, (int) ($stat['encryption_method'] ?? 0));
 
-        // Verify Admin can download the local compressed archive
+        $zip->setPassword('wrong-password');
+        $this->assertFalse(@$zip->getFromIndex(0));
+
+        $zip->setPassword('ProtectedZip!2026');
+        $sqlContent = $zip->getFromIndex(0);
+        $zip->close();
+
+        $this->assertIsString($sqlContent);
+        $this->assertStringEndsWith('.sql', (string) $entryName);
+        $this->assertStringContainsString('EMAIL BACKUP PATIENT', $sqlContent);
+        $this->assertStringContainsString('UHID-EM-001', $sqlContent);
+
+        // Verify email sent with ZIP attachment and archive password NOT leaked in HTML
+        Mail::assertSent(DatabaseBackupMail::class, function (DatabaseBackupMail $mail) use ($backup) {
+            $html = $mail->content()->htmlString;
+            $attachments = $mail->attachments();
+
+            return $mail->hasTo('backup1@guruhospital.org')
+                && $mail->hasTo('backup2@guruhospital.org')
+                && count($attachments) === 1
+                && $mail->fileName === $backup->file_name
+                && str_contains((string) $html, 'Vault #1')
+                && !str_contains((string) $html, 'ProtectedZip!2026');
+        });
+
+        // Verify Admin can download the protected ZIP cleanly
         $download = $this->actingAs($this->admin)->get(route('backups.download', $backup));
         $download->assertOk();
-        $this->assertStringContainsString('.sql.gz', (string) $download->headers->get('Content-Disposition'));
+        $this->assertStringContainsString('.zip', (string) $download->headers->get('Content-Disposition'));
     }
 
-    public function test_service_account_mode_signs_jwt_and_surfaces_quota_hint_on_403(): void
+    public function test_admin_can_email_existing_local_protected_backup(): void
     {
-        $pkeyArgs = [
-            'private_key_bits' => 2048,
-            'private_key_type' => OPENSSL_KEYTYPE_RSA,
-        ];
-
-        $res = @openssl_pkey_new($pkeyArgs);
-        if ($res === false) {
-            foreach ([
-                'C:/xampp/php/extras/openssl/openssl.cnf',
-                'C:/xampp/apache/conf/openssl.cnf',
-                'C:/xampp/php/extras/ssl/openssl.cnf',
-            ] as $cnfPath) {
-                if (is_file($cnfPath)) {
-                    $pkeyArgs['config'] = $cnfPath;
-                    $res = @openssl_pkey_new($pkeyArgs);
-                    if ($res !== false) {
-                        break;
-                    }
-                }
-            }
-        }
-
-        $this->assertNotFalse($res);
-        openssl_pkey_export($res, $privateKeyPem, null, $pkeyArgs);
-
-        $serviceAccountJson = json_encode([
-            'type' => 'service_account',
-            'client_email' => 'backup-bot@hospital-proj.iam.gserviceaccount.com',
-            'private_key' => $privateKeyPem,
-            'token_uri' => 'https://oauth2.googleapis.com/token',
-        ]);
+        Mail::fake();
+        $this->configureSmtp();
 
         $setting = DatabaseBackupSetting::current();
-        $setting->auth_mode = 'service_account';
-        $setting->setGoogleServiceAccountJson($serviceAccountJson);
-        $setting->google_folder_id = 'shared-drive-folder-1';
-        $setting->google_subfolder_name = '';
+        $setting->setBackupPassword('LocalFirst!2026');
         $setting->save();
 
-        Http::preventStrayRequests();
-        Http::fake([
-            'https://oauth2.googleapis.com/token' => function (HttpRequest $request) {
-                $this->assertEquals('urn:ietf:params:oauth:grant-type:jwt-bearer', $request['grant_type']);
-                $this->assertNotEmpty($request['assertion']);
-                return Http::response(['access_token' => 'ya29.sa-token'], 200);
-            },
-            'https://www.googleapis.com/upload/drive/v3/files?*' => Http::response([
-                'error' => [
-                    'code' => 403,
-                    'message' => 'storageQuotaExceeded: Service Accounts do not have storage quota.',
-                ],
-            ], 403),
-        ]);
+        // Create local snapshot without emailing first
+        $this->actingAs($this->admin)
+            ->post(route('backups.run'), ['local_only' => true])
+            ->assertRedirect(route('backups.index'));
 
-        $this->artisan('db:backup')->assertExitCode(1);
+        $backup = DatabaseBackup::latest('id')->firstOrFail();
+        $this->assertEquals('local_only', $backup->status);
+        Mail::assertNothingSent();
 
-        $backup = DatabaseBackup::latest('id')->first();
-        $this->assertEquals('failed', $backup->status);
-        $this->assertTrue($backup->localFileExists(), 'Local archive must be preserved even if Drive upload fails.');
-        $this->assertStringContainsString('use OAuth 2.0 mode', (string) $backup->error_message);
+        // Send existing protected ZIP to email
+        $this->actingAs($this->admin)
+            ->post(route('backups.email', $backup), [
+                'recipient_email' => 'director@guruhospital.org',
+            ])
+            ->assertRedirect(route('backups.index'));
+
+        $this->assertEquals('emailed', $backup->fresh()->status);
+        $this->assertSame('director@guruhospital.org', $backup->fresh()->emailed_to);
+        Mail::assertSent(DatabaseBackupMail::class, fn ($m) => $m->hasTo('director@guruhospital.org'));
     }
 
-    public function test_retention_cleanup_prunes_expired_local_and_drive_backups_while_preserving_latest(): void
+    public function test_restore_page_restores_protected_zip_from_saved_backup_and_upload_and_rejects_wrong_password(): void
     {
         File::ensureDirectoryExists($this->testBackupDir);
 
         $setting = DatabaseBackupSetting::current();
-        $setting->auth_mode = 'oauth';
-        $setting->local_retention_days = 7;
-        $setting->drive_retention_days = 30;
-        $setting->google_client_id = 'client-123';
-        $setting->setGoogleClientSecret('secret-123');
-        $setting->setGoogleRefreshToken('1//refresh-123');
+        $setting->setBackupPassword('RestoreKey#2026');
+        $setting->password_hint = 'Restore Key Hint';
         $setting->save();
 
-        $oldPath = $this->testBackupDir.DIRECTORY_SEPARATOR.'old_backup.sql.gz';
-        $newPath = $this->testBackupDir.DIRECTORY_SEPARATOR.'new_backup.sql.gz';
-        file_put_contents($oldPath, gzencode('-- old sql'));
-        file_put_contents($newPath, gzencode('-- new sql'));
+        // Baseline patient before backup
+        $baselinePatient = Admission::create([
+            'patient_name' => 'BASELINE BEFORE BACKUP',
+            'uhid' => 'UHID-BASE-1',
+            'ip_no' => 'IP-BASE-1',
+            'format' => 'general',
+            'surgery_type' => 'other',
+            'diagnosis' => 'Baseline Case',
+            'admission_at' => now(),
+            'created_by' => $this->admin->id,
+            'status' => 'draft',
+        ]);
+
+        $backup = app(DatabaseBackupService::class)->runBackup('manual', $this->admin->id, true);
+        $this->assertTrue($backup->localFileExists());
+
+        // Copy protected ZIP to temporary upload location so we can test upload restore too
+        $uploadedZipCopy = $this->testBackupDir.DIRECTORY_SEPARATOR.'uploaded_copy.zip';
+        copy((string) $backup->absoluteLocalPath(), $uploadedZipCopy);
+
+        // Mutate database AFTER backup was taken
+        $laterPatient = Admission::create([
+            'patient_name' => 'LATER ADMISSION AFTER BACKUP',
+            'uhid' => 'UHID-LATER-2',
+            'ip_no' => 'IP-LATER-2',
+            'format' => 'general',
+            'surgery_type' => 'other',
+            'diagnosis' => 'Later Case',
+            'admission_at' => now(),
+            'created_by' => $this->admin->id,
+            'status' => 'draft',
+        ]);
+
+        // Visit Restore page
+        $this->actingAs($this->admin)
+            ->get(route('backups.restore.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Backups/Restore')
+                ->where('settings.password_hint', 'Restore Key Hint')
+            );
+
+        // 1. Wrong archive password is rejected cleanly and later admission remains intact
+        $this->actingAs($this->admin)
+            ->post(route('backups.restore.stored', $backup), [
+                'archive_password' => 'WrongPassword!',
+                'admin_password' => 'Secret123!',
+                'confirm_text' => 'RESTORE',
+            ])
+            ->assertSessionHasErrors('archive_password');
+
+        $this->assertDatabaseHas('admissions', ['id' => $laterPatient->id]);
+
+        // 2. Wrong admin password is rejected cleanly
+        $this->actingAs($this->admin)
+            ->post(route('backups.restore.stored', $backup), [
+                'archive_password' => 'RestoreKey#2026',
+                'admin_password' => 'WrongAdminPass',
+                'confirm_text' => 'RESTORE',
+            ])
+            ->assertSessionHasErrors('admin_password');
+
+        // 3. Valid restore from saved server backup reverts later admission and restores baseline
+        $this->actingAs($this->admin)
+            ->post(route('backups.restore.stored', $backup), [
+                'archive_password' => 'RestoreKey#2026',
+                'admin_password' => 'Secret123!',
+                'confirm_text' => 'RESTORE',
+            ])
+            ->assertRedirect(route('backups.restore.index'));
+
+        $this->assertDatabaseHas('admissions', ['id' => $baselinePatient->id, 'patient_name' => 'BASELINE BEFORE BACKUP']);
+        $this->assertDatabaseMissing('admissions', ['uhid' => 'UHID-LATER-2']);
+
+        // Create another post-backup change and test Upload Restore from protected .zip file
+        Admission::create([
+            'patient_name' => 'POST UPLOAD MUTATION',
+            'uhid' => 'UHID-POST-3',
+            'ip_no' => 'IP-POST-3',
+            'format' => 'general',
+            'surgery_type' => 'other',
+            'diagnosis' => 'Mutation Case',
+            'admission_at' => now(),
+            'created_by' => $this->admin->id,
+            'status' => 'draft',
+        ]);
+
+        $uploadedFile = new UploadedFile(
+            $uploadedZipCopy,
+            'emailed_protected_backup.zip',
+            'application/zip',
+            null,
+            true
+        );
+
+        $this->actingAs($this->admin)
+            ->post(route('backups.restore.upload'), [
+                'backup_file' => $uploadedFile,
+                'archive_password' => 'RestoreKey#2026',
+                'admin_password' => 'Secret123!',
+                'confirm_text' => 'RESTORE',
+            ])
+            ->assertRedirect(route('backups.restore.index'));
+
+        $this->assertDatabaseHas('admissions', ['uhid' => 'UHID-BASE-1']);
+        $this->assertDatabaseMissing('admissions', ['uhid' => 'UHID-POST-3']);
+    }
+
+    public function test_retention_cleanup_prunes_expired_local_archives_while_preserving_latest(): void
+    {
+        File::ensureDirectoryExists($this->testBackupDir);
+
+        $setting = DatabaseBackupSetting::current();
+        $setting->local_retention_days = 7;
+        $setting->save();
+
+        $oldPath = $this->testBackupDir.DIRECTORY_SEPARATOR.'old_backup.zip';
+        $newPath = $this->testBackupDir.DIRECTORY_SEPARATOR.'new_backup.zip';
+        file_put_contents($oldPath, 'PK_OLD');
+        file_put_contents($newPath, 'PK_NEW');
 
         $oldBackup = DatabaseBackup::create([
-            'file_name' => 'old_backup.sql.gz',
-            'disk_path' => 'old_backup.sql.gz',
+            'file_name' => 'old_backup.zip',
+            'archive_format' => DatabaseBackup::FORMAT_ZIP_AES256,
+            'is_password_protected' => true,
+            'disk_path' => 'old_backup.zip',
             'database_driver' => 'sqlite',
             'database_name' => 'test',
             'file_size_bytes' => 50,
-            'status' => 'uploaded',
+            'status' => 'emailed',
             'trigger_type' => 'scheduled',
-            'google_drive_file_id' => 'drive-old-id',
         ]);
-        $oldBackup->created_at = now()->subDays(35);
+        $oldBackup->created_at = now()->subDays(15);
         $oldBackup->save();
 
         $newBackup = DatabaseBackup::create([
-            'file_name' => 'new_backup.sql.gz',
-            'disk_path' => 'new_backup.sql.gz',
+            'file_name' => 'new_backup.zip',
+            'archive_format' => DatabaseBackup::FORMAT_ZIP_AES256,
+            'is_password_protected' => true,
+            'disk_path' => 'new_backup.zip',
             'database_driver' => 'sqlite',
             'database_name' => 'test',
             'file_size_bytes' => 50,
-            'status' => 'uploaded',
+            'status' => 'emailed',
             'trigger_type' => 'scheduled',
-            'google_drive_file_id' => 'drive-new-id',
-        ]);
-
-        Http::preventStrayRequests();
-        Http::preventStrayRequests();
-        Http::fake([
-            'https://oauth2.googleapis.com/token' => Http::response(['access_token' => 'ya29.prune'], 200),
-            'https://www.googleapis.com/drive/v3/files/drive-old-id*' => Http::response('', 204),
         ]);
 
         $res = app(DatabaseBackupService::class)->pruneOldBackups($setting);
 
         $this->assertEquals(1, $res['local_pruned']);
-        $this->assertEquals(1, $res['drive_pruned']);
         $this->assertFileDoesNotExist($oldPath);
         $this->assertFileExists($newPath);
         $this->assertNotNull($oldBackup->fresh()->local_deleted_at);
-        $this->assertNotNull($oldBackup->fresh()->google_drive_deleted_at);
-        $this->assertNull($newBackup->fresh()->google_drive_deleted_at);
+        $this->assertNull($newBackup->fresh()->local_deleted_at);
     }
 
     public function test_daily_backup_command_is_registered_on_laravel_scheduler(): void
@@ -388,5 +427,18 @@ class DatabaseBackupTest extends TestCase
         $this->assertNotNull($backupEvent, 'Daily db:backup command must be scheduled in routes/console.php');
         $this->assertEquals('0 2 * * *', $backupEvent->expression);
         $this->assertEquals('Asia/Kolkata', $backupEvent->timezone);
+    }
+
+    private function configureSmtp(): void
+    {
+        $emailSetting = EmailSecuritySetting::current();
+        $emailSetting->smtp_host = 'smtp.example.org';
+        $emailSetting->smtp_port = 587;
+        $emailSetting->smtp_encryption = 'tls';
+        $emailSetting->smtp_username = 'mailer@guruhospital.org';
+        $emailSetting->setSmtpPassword('smtp-secret');
+        $emailSetting->from_address = 'backups@guruhospital.org';
+        $emailSetting->from_name = 'Guru Hospital Backups';
+        $emailSetting->save();
     }
 }

@@ -2,44 +2,63 @@
 
 namespace App\Services;
 
+use App\Mail\DatabaseBackupMail;
 use App\Models\DatabaseBackup;
 use App\Models\DatabaseBackupSetting;
+use App\Models\EmailSecuritySetting;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Mail;
 use PDO;
 use RuntimeException;
 use Symfony\Component\Process\Process;
+use ZipArchive;
 
 class DatabaseBackupService
 {
     public function __construct(
-        private readonly GoogleDriveBackupClient $driveClient
+        private readonly EmailOtpService $emailOtpService
     ) {
     }
 
+    /**
+     * Generate a protected (AES-256 ZIP) database backup and optionally deliver it by email.
+     *
+     * @param  list<string>|null  $overrideRecipients
+     */
     public function runBackup(
         string $triggerType = 'manual',
         ?int $triggeredBy = null,
-        bool $localOnly = false
+        bool $localOnly = false,
+        ?string $overridePassword = null,
+        ?array $overrideRecipients = null
     ): DatabaseBackup {
         @set_time_limit(300);
 
         $startedAt = now();
         $startedMicro = microtime(true);
         $setting = DatabaseBackupSetting::current();
+        $emailSetting = EmailSecuritySetting::current();
 
-        $connectionName = config('database.default');
+        $connectionName = (string) config('database.default');
         $connectionConfig = (array) config("database.connections.{$connectionName}", []);
         $driver = (string) ($connectionConfig['driver'] ?? 'mysql');
         $databaseName = $this->resolveDatabaseLabel($driver, $connectionConfig);
 
         $tz = $setting->schedule_timezone ?: 'Asia/Kolkata';
-        $timestamp = now($tz)->format('Y-m-d_H-i-s');
+        $nowTz = now($tz);
+        $timestamp = $nowTz->format('Y-m-d_H-i-s');
         $prefix = preg_replace('/[^a-zA-Z0-9_-]+/', '_', (string) config('backup.filename_prefix', 'guru_hospital_db'));
-        $fileName = "{$prefix}_{$driver}_{$timestamp}.sql.gz";
+        $baseName = "{$prefix}_{$driver}_{$timestamp}";
+
+        $plainPassword = trim((string) ($overridePassword ?? $setting->getBackupPassword() ?? ''));
+        $useGzipFallback = ($triggerType === 'pre_restore' && $plainPassword === '');
+        $fileName = $useGzipFallback ? "{$baseName}.sql.gz" : "{$baseName}.zip";
 
         $backup = DatabaseBackup::create([
             'file_name' => $fileName,
+            'archive_format' => $useGzipFallback ? DatabaseBackup::FORMAT_SQL_GZ : DatabaseBackup::FORMAT_ZIP_AES256,
+            'is_password_protected' => !$useGzipFallback,
             'disk_path' => null,
             'database_driver' => $driver,
             'database_name' => $databaseName,
@@ -49,12 +68,27 @@ class DatabaseBackupService
             'started_at' => $startedAt,
         ]);
 
+        $tempSqlPath = null;
+
         try {
+            if (!$useGzipFallback && $plainPassword === '') {
+                throw new RuntimeException(
+                    'Backup Archive Protection Password is not set. Configure a Backup Encryption Password in Database Backups settings first.'
+                );
+            }
+
             $dir = (string) config('backup.local_directory', storage_path('app/private/backups'));
             File::ensureDirectoryExists($dir, 0750);
             $localPath = rtrim($dir, DIRECTORY_SEPARATOR.'/').DIRECTORY_SEPARATOR.$fileName;
 
-            $this->createCompressedDump($connectionName, $driver, $connectionConfig, $localPath);
+            $tempSqlPath = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR.'/').DIRECTORY_SEPARATOR.$baseName.'_'.uniqid().'.sql';
+            $this->writeSqlDump($connectionName, $driver, $connectionConfig, $tempSqlPath);
+
+            if ($useGzipFallback) {
+                $this->compressSqlFileToGzip($tempSqlPath, $localPath);
+            } else {
+                $this->packageProtectedZip($tempSqlPath, $localPath, "{$baseName}.sql", $plainPassword);
+            }
 
             $fileSize = is_file($localPath) ? (int) filesize($localPath) : 0;
             $checksum = is_file($localPath) ? (string) hash_file('sha256', $localPath) : null;
@@ -65,29 +99,29 @@ class DatabaseBackupService
                 'sha256_checksum' => $checksum,
             ]);
 
-            if (!$localOnly && $setting->isGoogleDriveConfigured()) {
-                $accessToken = $this->driveClient->getAccessToken($setting);
-                $folderId = $this->driveClient->ensureTargetFolder(
-                    $accessToken,
-                    $setting->effectiveFolderId(),
-                    $setting->effectiveSubfolderName()
-                );
+            $shouldEmail = !$localOnly && ($setting->email_delivery_enabled || $overrideRecipients !== null);
+            $recipients = $overrideRecipients !== null
+                ? $this->normalizeRecipientList($overrideRecipients)
+                : $setting->parsedEmailRecipients();
 
-                $uploaded = $this->driveClient->uploadFile(
-                    $accessToken,
+            if ($shouldEmail && count($recipients) > 0 && $emailSetting->hasCompleteSmtpCredentials()) {
+                $this->deliverEmailAttachment(
+                    $backup,
                     $localPath,
-                    $fileName,
-                    $folderId,
-                    'application/gzip'
+                    $recipients,
+                    $emailSetting,
+                    $setting->password_hint ?: null,
+                    (bool) $setting->include_checksum_in_email,
+                    $nowTz->format('d.m.Y h:i A')
                 );
 
                 $backup->update([
-                    'status' => 'uploaded',
-                    'google_drive_file_id' => $uploaded['id'],
-                    'google_drive_web_link' => $uploaded['webViewLink'],
-                    'google_drive_folder_id' => $folderId,
+                    'status' => 'emailed',
+                    'emailed_to' => implode(', ', $recipients),
+                    'emailed_at' => now(),
                     'completed_at' => now(),
                     'duration_ms' => (int) round((microtime(true) - $startedMicro) * 1000),
+                    'error_message' => null,
                 ]);
 
                 $setting->update([
@@ -96,31 +130,40 @@ class DatabaseBackupService
                     'last_error' => null,
                 ]);
             } else {
+                $notice = null;
+                if (!$localOnly) {
+                    if (!$setting->email_delivery_enabled && $overrideRecipients === null) {
+                        $notice = 'Automatic email delivery is disabled in settings; saved protected archive locally only.';
+                    } elseif (count($recipients) === 0) {
+                        $notice = 'No recipient email addresses configured; saved protected archive locally only.';
+                    } elseif (!$emailSetting->hasCompleteSmtpCredentials()) {
+                        $notice = 'SMTP credentials are incomplete in Email & Password Settings; saved protected archive locally only.';
+                    }
+                }
+
                 $backup->update([
                     'status' => 'local_only',
                     'completed_at' => now(),
                     'duration_ms' => (int) round((microtime(true) - $startedMicro) * 1000),
-                    'error_message' => (!$localOnly && !$setting->isGoogleDriveConfigured())
-                        ? 'Google Drive is not connected yet; saved locally only.'
-                        : null,
+                    'error_message' => $notice,
                 ]);
 
                 $setting->update([
                     'last_run_at' => now(),
                     'last_success_at' => now(),
-                    'last_error' => (!$localOnly && !$setting->isGoogleDriveConfigured())
-                        ? 'Google Drive is not connected yet. Configure credentials in Database Backups.'
-                        : null,
+                    'last_error' => $notice,
                 ]);
             }
 
-            $this->pruneOldBackups($setting);
+            if ($triggerType !== 'pre_restore') {
+                $this->pruneOldBackups($setting);
+            }
 
             AuditService::log(
                 'backup.completed',
                 'DatabaseBackup',
                 $backup->id,
-                "Database backup {$fileName} ({$backup->status}) via {$triggerType}"
+                "Protected database backup {$fileName} ({$backup->status}) via {$triggerType}"
             );
 
             return $backup->fresh();
@@ -145,20 +188,91 @@ class DatabaseBackupService
             );
 
             return $backup->fresh();
+        } finally {
+            if ($tempSqlPath && is_file($tempSqlPath)) {
+                @unlink($tempSqlPath);
+            }
         }
     }
 
     /**
-     * @return array{local_pruned: int, drive_pruned: int}
+     * Deliver an existing password-protected local backup archive by email.
+     *
+     * @param  list<string>|null  $overrideRecipients
+     */
+    public function sendExistingBackupToEmail(
+        DatabaseBackup $backup,
+        ?array $overrideRecipients = null,
+        ?int $sentBy = null
+    ): DatabaseBackup {
+        if (!$backup->localFileExists()) {
+            throw new RuntimeException('Local backup archive does not exist on disk and cannot be emailed.');
+        }
+
+        if (!$backup->is_password_protected) {
+            throw new RuntimeException('Only AES-256 password-protected ZIP backups can be sent by email.');
+        }
+
+        $setting = DatabaseBackupSetting::current();
+        $emailSetting = EmailSecuritySetting::current();
+
+        $recipients = $overrideRecipients !== null
+            ? $this->normalizeRecipientList($overrideRecipients)
+            : $setting->parsedEmailRecipients();
+
+        if (count($recipients) === 0) {
+            throw new RuntimeException('Enter at least one recipient email address in Backup Settings first.');
+        }
+
+        if (!$emailSetting->hasCompleteSmtpCredentials()) {
+            throw new RuntimeException('SMTP mail server settings are incomplete. Configure SMTP in Email & Password Settings first.');
+        }
+
+        $tz = $setting->schedule_timezone ?: 'Asia/Kolkata';
+        $timestampLabel = ($backup->created_at ?? now())->copy()->timezone($tz)->format('d.m.Y h:i A');
+
+        $this->deliverEmailAttachment(
+            $backup,
+            (string) $backup->absoluteLocalPath(),
+            $recipients,
+            $emailSetting,
+            $setting->password_hint ?: null,
+            (bool) $setting->include_checksum_in_email,
+            $timestampLabel
+        );
+
+        $backup->update([
+            'status' => 'emailed',
+            'emailed_to' => implode(', ', $recipients),
+            'emailed_at' => now(),
+            'error_message' => null,
+        ]);
+
+        $setting->update([
+            'last_success_at' => now(),
+            'last_error' => null,
+        ]);
+
+        AuditService::log(
+            'backup.emailed',
+            'DatabaseBackup',
+            $backup->id,
+            "Protected backup {$backup->file_name} emailed to ".implode(', ', $recipients)
+        );
+
+        return $backup->fresh();
+    }
+
+    /**
+     * @return array{local_pruned: int}
      */
     public function pruneOldBackups(?DatabaseBackupSetting $setting = null): array
     {
         $setting = $setting ?? DatabaseBackupSetting::current();
         $localPruned = 0;
-        $drivePruned = 0;
 
         $latestSuccessfulId = DatabaseBackup::query()
-            ->whereIn('status', ['uploaded', 'local_only'])
+            ->whereIn('status', ['emailed', 'uploaded', 'local_only'])
             ->latest('id')
             ->value('id');
 
@@ -189,74 +303,159 @@ class DatabaseBackupService
                     ? DatabaseBackup::find($latestSuccessfulId)?->absoluteLocalPath()
                     : null;
 
-                foreach (glob($dir.DIRECTORY_SEPARATOR.'*.sql.gz') ?: [] as $file) {
-                    if ($keepPath && realpath($file) === realpath($keepPath)) {
-                        continue;
-                    }
-                    if (@filemtime($file) < $cutoffTs) {
-                        @unlink($file);
-                    }
-                }
-            }
-        }
+                $patterns = [
+                    $dir.DIRECTORY_SEPARATOR.'*.zip',
+                    $dir.DIRECTORY_SEPARATOR.'*.sql.gz',
+                ];
 
-        $latestDriveId = DatabaseBackup::query()
-            ->where('status', 'uploaded')
-            ->whereNull('google_drive_deleted_at')
-            ->latest('id')
-            ->value('id');
-
-        if ($setting->drive_retention_days > 0 && $setting->isGoogleDriveConfigured()) {
-            $driveCutoff = now()->subDays($setting->drive_retention_days);
-            $oldRemote = DatabaseBackup::query()
-                ->where('status', 'uploaded')
-                ->whereNull('google_drive_deleted_at')
-                ->whereNotNull('google_drive_file_id')
-                ->where('created_at', '<', $driveCutoff)
-                ->when($latestDriveId, fn ($q) => $q->where('id', '!=', $latestDriveId))
-                ->get();
-
-            if ($oldRemote->isNotEmpty()) {
-                try {
-                    $accessToken = $this->driveClient->getAccessToken($setting);
-                    foreach ($oldRemote as $record) {
-                        $this->driveClient->deleteFile($accessToken, (string) $record->google_drive_file_id);
-                        $record->update(['google_drive_deleted_at' => now()]);
-                        $drivePruned++;
+                foreach ($patterns as $pattern) {
+                    foreach (glob($pattern) ?: [] as $file) {
+                        if ($keepPath && realpath($file) === realpath($keepPath)) {
+                            continue;
+                        }
+                        if (@filemtime($file) < $cutoffTs) {
+                            @unlink($file);
+                        }
                     }
-                } catch (\Throwable) {
-                    // Do not fail completed backups if remote retention pruning hits a transient error.
                 }
             }
         }
 
         return [
             'local_pruned' => $localPruned,
-            'drive_pruned' => $drivePruned,
         ];
     }
 
-    private function createCompressedDump(
+    /**
+     * @param  list<string>  $recipients
+     */
+    private function deliverEmailAttachment(
+        DatabaseBackup $backup,
+        string $archivePath,
+        array $recipients,
+        EmailSecuritySetting $emailSetting,
+        ?string $passwordHint,
+        bool $includeChecksum,
+        string $createdAtIst
+    ): void {
+        $this->emailOtpService->applyMailerConfiguration($emailSetting);
+
+        Mail::to($recipients)->send(new DatabaseBackupMail(
+            archivePath: $archivePath,
+            fileName: $backup->file_name,
+            databaseDriver: $backup->database_driver,
+            databaseName: $backup->database_name,
+            humanSize: $backup->humanFileSize(),
+            triggerType: $backup->trigger_type,
+            createdAtIst: $createdAtIst,
+            sha256Checksum: $backup->sha256_checksum,
+            passwordHint: $passwordHint,
+            includeChecksum: $includeChecksum,
+            replyToEmail: $emailSetting->reply_to_address ?: null,
+            senderFromAddress: $emailSetting->from_address,
+            senderFromName: $emailSetting->from_name ?: 'Guru Hospital Backups',
+        ));
+    }
+
+    private function packageProtectedZip(
+        string $sourceSqlPath,
+        string $targetZipPath,
+        string $innerSqlName,
+        string $password
+    ): void {
+        if (!class_exists(ZipArchive::class)) {
+            throw new RuntimeException('PHP ZipArchive extension is required to create password-protected backup files.');
+        }
+
+        $zip = new ZipArchive();
+        $openCode = $zip->open($targetZipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE);
+        if ($openCode !== true) {
+            throw new RuntimeException("Unable to create protected ZIP archive (code: {$openCode}).");
+        }
+
+        try {
+            if (!$zip->addFile($sourceSqlPath, $innerSqlName)) {
+                throw new RuntimeException('Failed adding SQL dump inside protected ZIP archive.');
+            }
+
+            $zip->setCompressionName($innerSqlName, ZipArchive::CM_DEFLATE, 9);
+
+            $cipher = defined('ZipArchive::EM_AES_256')
+                ? ZipArchive::EM_AES_256
+                : ZipArchive::EM_TRAD_PKWARE;
+
+            if (!$zip->setEncryptionName($innerSqlName, $cipher, $password)) {
+                throw new RuntimeException('Failed applying password encryption to backup archive.');
+            }
+        } finally {
+            $zip->close();
+        }
+
+        // Verify resulting archive actually contains encrypted SQL entry
+        $verify = new ZipArchive();
+        if ($verify->open($targetZipPath) !== true) {
+            throw new RuntimeException('Created backup ZIP archive could not be reopened for verification.');
+        }
+
+        try {
+            $stat = $verify->statName($innerSqlName);
+            if (!$stat || (int) ($stat['encryption_method'] ?? 0) === 0) {
+                @unlink($targetZipPath);
+                throw new RuntimeException('Backup ZIP encryption verification failed.');
+            }
+        } finally {
+            $verify->close();
+        }
+    }
+
+    private function compressSqlFileToGzip(string $sourceSqlPath, string $targetGzPath): void
+    {
+        $in = fopen($sourceSqlPath, 'rb');
+        $out = gzopen($targetGzPath, 'wb9');
+        if ($in === false || $out === false) {
+            if (is_resource($in)) {
+                fclose($in);
+            }
+            if ($out !== false) {
+                gzclose($out);
+            }
+            throw new RuntimeException("Unable to compress safety backup {$targetGzPath}.");
+        }
+
+        try {
+            while (!feof($in)) {
+                $chunk = fread($in, 65536);
+                if ($chunk !== false && $chunk !== '') {
+                    gzwrite($out, $chunk);
+                }
+            }
+        } finally {
+            fclose($in);
+            gzclose($out);
+        }
+    }
+
+    private function writeSqlDump(
         string $connectionName,
         string $driver,
         array $config,
-        string $targetGzPath
+        string $targetSqlPath
     ): void {
         if (in_array($driver, ['mysql', 'mariadb'], true)) {
-            if ($this->tryMysqldumpToGzip($config, $targetGzPath)) {
+            if ($this->tryMysqldumpToFile($config, $targetSqlPath)) {
                 return;
             }
-            $this->dumpMySqlViaPdoToGzip($connectionName, $config, $targetGzPath);
+            $this->dumpMySqlViaPdo($connectionName, $config, $targetSqlPath);
             return;
         }
 
         if ($driver === 'sqlite') {
-            $this->dumpSqliteViaPdoToGzip($connectionName, $config, $targetGzPath);
+            $this->dumpSqliteViaPdo($connectionName, $config, $targetSqlPath);
             return;
         }
 
         if ($driver === 'pgsql') {
-            if ($this->tryPgDumpToGzip($config, $targetGzPath)) {
+            if ($this->tryPgDumpToFile($config, $targetSqlPath)) {
                 return;
             }
         }
@@ -264,7 +463,7 @@ class DatabaseBackupService
         throw new RuntimeException("Unsupported database driver for backup: {$driver}");
     }
 
-    private function tryMysqldumpToGzip(array $config, string $targetGzPath): bool
+    private function tryMysqldumpToFile(array $config, string $targetSqlPath): bool
     {
         $binary = $this->findBinary([
             'mysqldump',
@@ -310,32 +509,32 @@ class DatabaseBackupService
         $args[] = $database;
 
         $env = $password !== '' ? ['MYSQL_PWD' => $password] : [];
-        $gz = gzopen($targetGzPath, 'wb9');
-        if ($gz === false) {
+        $fh = fopen($targetSqlPath, 'wb');
+        if ($fh === false) {
             return false;
         }
 
         $process = new Process($args, null, $env, null, 300);
         try {
-            $process->run(function (string $type, string $buffer) use ($gz): void {
+            $process->run(function (string $type, string $buffer) use ($fh): void {
                 if ($type === Process::OUT && $buffer !== '') {
-                    gzwrite($gz, $buffer);
+                    fwrite($fh, $buffer);
                 }
             });
-            gzclose($gz);
+            fclose($fh);
 
-            if ($process->isSuccessful() && is_file($targetGzPath) && filesize($targetGzPath) > 0) {
+            if ($process->isSuccessful() && is_file($targetSqlPath) && filesize($targetSqlPath) > 0) {
                 return true;
             }
         } catch (\Throwable) {
-            @gzclose($gz);
+            @fclose($fh);
         }
 
-        @unlink($targetGzPath);
+        @unlink($targetSqlPath);
         return false;
     }
 
-    private function tryPgDumpToGzip(array $config, string $targetGzPath): bool
+    private function tryPgDumpToFile(array $config, string $targetSqlPath): bool
     {
         $binary = $this->findBinary(['pg_dump', '/usr/bin/pg_dump', '/usr/local/bin/pg_dump']);
         if (!$binary) {
@@ -353,46 +552,46 @@ class DatabaseBackupService
         ];
 
         $env = !empty($config['password']) ? ['PGPASSWORD' => (string) $config['password']] : [];
-        $gz = gzopen($targetGzPath, 'wb9');
-        if ($gz === false) {
+        $fh = fopen($targetSqlPath, 'wb');
+        if ($fh === false) {
             return false;
         }
 
         $process = new Process($args, null, $env, null, 300);
         try {
-            $process->run(function (string $type, string $buffer) use ($gz): void {
+            $process->run(function (string $type, string $buffer) use ($fh): void {
                 if ($type === Process::OUT && $buffer !== '') {
-                    gzwrite($gz, $buffer);
+                    fwrite($fh, $buffer);
                 }
             });
-            gzclose($gz);
+            fclose($fh);
 
-            if ($process->isSuccessful() && is_file($targetGzPath) && filesize($targetGzPath) > 0) {
+            if ($process->isSuccessful() && is_file($targetSqlPath) && filesize($targetSqlPath) > 0) {
                 return true;
             }
         } catch (\Throwable) {
-            @gzclose($gz);
+            @fclose($fh);
         }
 
-        @unlink($targetGzPath);
+        @unlink($targetSqlPath);
         return false;
     }
 
-    private function dumpMySqlViaPdoToGzip(string $connectionName, array $config, string $targetGzPath): void
+    private function dumpMySqlViaPdo(string $connectionName, array $config, string $targetSqlPath): void
     {
         $pdo = DB::connection($connectionName)->getPdo();
         $database = (string) ($config['database'] ?? 'mysql');
 
-        $gz = gzopen($targetGzPath, 'wb9');
-        if ($gz === false) {
-            throw new RuntimeException("Unable to open compressed backup target {$targetGzPath}.");
+        $fh = fopen($targetSqlPath, 'wb');
+        if ($fh === false) {
+            throw new RuntimeException("Unable to open temporary SQL dump target {$targetSqlPath}.");
         }
 
         try {
-            gzwrite($gz, "-- Guru Hospital Database Backup (MySQL PDO)\n");
-            gzwrite($gz, "-- Database: {$database}\n");
-            gzwrite($gz, '-- Generated: '.now('Asia/Kolkata')->toIso8601String()."\n\n");
-            gzwrite($gz, "SET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS=0;\nSET SQL_MODE='NO_AUTO_VALUE_ON_ZERO';\n\n");
+            fwrite($fh, "-- Guru Hospital Database Backup (MySQL PDO)\n");
+            fwrite($fh, "-- Database: {$database}\n");
+            fwrite($fh, '-- Generated: '.now('Asia/Kolkata')->toIso8601String()."\n\n");
+            fwrite($fh, "SET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS=0;\nSET SQL_MODE='NO_AUTO_VALUE_ON_ZERO';\n\n");
 
             $tablesStmt = $pdo->query("SHOW FULL TABLES WHERE Table_type = 'BASE TABLE'");
             $tables = $tablesStmt ? $tablesStmt->fetchAll(PDO::FETCH_COLUMN, 0) : [];
@@ -405,34 +604,34 @@ class DatabaseBackupService
                     continue;
                 }
 
-                gzwrite($gz, "-- Table: {$table}\n");
-                gzwrite($gz, "DROP TABLE IF EXISTS {$quotedTable};\n");
-                gzwrite($gz, $createRow[1].";\n\n");
+                fwrite($fh, "-- Table: {$table}\n");
+                fwrite($fh, "DROP TABLE IF EXISTS {$quotedTable};\n");
+                fwrite($fh, $createRow[1].";\n\n");
 
-                $this->writeTableInserts($pdo, $table, $gz, '`');
+                $this->writeTableInserts($pdo, (string) $table, $fh, '`');
             }
 
-            gzwrite($gz, "SET FOREIGN_KEY_CHECKS=1;\n");
+            fwrite($fh, "SET FOREIGN_KEY_CHECKS=1;\n");
         } finally {
-            gzclose($gz);
+            fclose($fh);
         }
     }
 
-    private function dumpSqliteViaPdoToGzip(string $connectionName, array $config, string $targetGzPath): void
+    private function dumpSqliteViaPdo(string $connectionName, array $config, string $targetSqlPath): void
     {
         $pdo = DB::connection($connectionName)->getPdo();
         $database = (string) ($config['database'] ?? 'sqlite');
 
-        $gz = gzopen($targetGzPath, 'wb9');
-        if ($gz === false) {
-            throw new RuntimeException("Unable to open compressed backup target {$targetGzPath}.");
+        $fh = fopen($targetSqlPath, 'wb');
+        if ($fh === false) {
+            throw new RuntimeException("Unable to open temporary SQL dump target {$targetSqlPath}.");
         }
 
         try {
-            gzwrite($gz, "-- Guru Hospital Database Backup (SQLite PDO)\n");
-            gzwrite($gz, "-- Database: {$database}\n");
-            gzwrite($gz, '-- Generated: '.now('Asia/Kolkata')->toIso8601String()."\n\n");
-            gzwrite($gz, "PRAGMA foreign_keys=OFF;\nBEGIN TRANSACTION;\n\n");
+            fwrite($fh, "-- Guru Hospital Database Backup (SQLite PDO)\n");
+            fwrite($fh, "-- Database: {$database}\n");
+            fwrite($fh, '-- Generated: '.now('Asia/Kolkata')->toIso8601String()."\n\n");
+            fwrite($fh, "PRAGMA foreign_keys=OFF;\nBEGIN TRANSACTION;\n\n");
 
             $tablesStmt = $pdo->query(
                 "SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
@@ -447,11 +646,11 @@ class DatabaseBackupService
                 }
 
                 $quotedTable = '"'.str_replace('"', '""', $table).'"';
-                gzwrite($gz, "-- Table: {$table}\n");
-                gzwrite($gz, "DROP TABLE IF EXISTS {$quotedTable};\n");
-                gzwrite($gz, $createSql.";\n\n");
+                fwrite($fh, "-- Table: {$table}\n");
+                fwrite($fh, "DROP TABLE IF EXISTS {$quotedTable};\n");
+                fwrite($fh, $createSql.";\n\n");
 
-                $this->writeTableInserts($pdo, $table, $gz, '"');
+                $this->writeTableInserts($pdo, $table, $fh, '"');
             }
 
             $indexStmt = $pdo->query(
@@ -459,23 +658,23 @@ class DatabaseBackupService
             );
             $indexes = $indexStmt ? $indexStmt->fetchAll(PDO::FETCH_COLUMN, 0) : [];
             if (!empty($indexes)) {
-                gzwrite($gz, "-- Indexes\n");
+                fwrite($fh, "-- Indexes\n");
                 foreach ($indexes as $indexSql) {
-                    gzwrite($gz, $indexSql.";\n");
+                    fwrite($fh, $indexSql.";\n");
                 }
-                gzwrite($gz, "\n");
+                fwrite($fh, "\n");
             }
 
-            gzwrite($gz, "COMMIT;\nPRAGMA foreign_keys=ON;\n");
+            fwrite($fh, "COMMIT;\nPRAGMA foreign_keys=ON;\n");
         } finally {
-            gzclose($gz);
+            fclose($fh);
         }
     }
 
     /**
-     * @param resource $gz
+     * @param resource $fh
      */
-    private function writeTableInserts(PDO $pdo, string $table, $gz, string $identQuote): void
+    private function writeTableInserts(PDO $pdo, string $table, $fh, string $identQuote): void
     {
         $q = fn (string $name): string => $identQuote.str_replace($identQuote, $identQuote.$identQuote, $name).$identQuote;
         $quotedTable = $q($table);
@@ -508,14 +707,31 @@ class DatabaseBackupService
 
             $batch[] = '('.implode(', ', $values).')';
             if (count($batch) >= 200) {
-                gzwrite($gz, "INSERT INTO {$quotedTable} ({$columns}) VALUES\n".implode(",\n", $batch).";\n");
+                fwrite($fh, "INSERT INTO {$quotedTable} ({$columns}) VALUES\n".implode(",\n", $batch).";\n");
                 $batch = [];
             }
         }
 
         if (!empty($batch) && $columns !== null) {
-            gzwrite($gz, "INSERT INTO {$quotedTable} ({$columns}) VALUES\n".implode(",\n", $batch).";\n\n");
+            fwrite($fh, "INSERT INTO {$quotedTable} ({$columns}) VALUES\n".implode(",\n", $batch).";\n\n");
         }
+    }
+
+    /**
+     * @param  list<string>  $rawList
+     * @return list<string>
+     */
+    private function normalizeRecipientList(array $rawList): array
+    {
+        $clean = [];
+        foreach ($rawList as $item) {
+            $email = mb_strtolower(trim($item));
+            if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                $clean[$email] = $email;
+            }
+        }
+
+        return array_values($clean);
     }
 
     private function resolveDatabaseLabel(string $driver, array $config): string

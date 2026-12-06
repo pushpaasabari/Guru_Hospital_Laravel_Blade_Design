@@ -8,17 +8,17 @@ use Illuminate\Console\Command;
 class DatabaseBackupCommand extends Command
 {
     protected $signature = 'db:backup
-        {--local-only : Save compressed backup locally without uploading to Google Drive}
-        {--prune-only : Only apply retention cleanup without creating a new dump}
+        {--local-only : Save password-protected backup locally without emailing it}
+        {--prune-only : Only apply local retention cleanup without creating a new dump}
         {--trigger=cli : Execution source (cli, scheduled, manual)}';
 
-    protected $description = 'Create a compressed database backup and upload it to Google Drive.';
+    protected $description = 'Create an AES-256 password-protected database backup archive and send it by email.';
 
     public function handle(DatabaseBackupService $backupService): int
     {
         if ($this->option('prune-only')) {
             $res = $backupService->pruneOldBackups();
-            $this->info("Pruned {$res['local_pruned']} local backup(s) and {$res['drive_pruned']} Google Drive backup(s).");
+            $this->info("Pruned {$res['local_pruned']} local backup archive(s).");
             return self::SUCCESS;
         }
 
@@ -33,7 +33,7 @@ class DatabaseBackupCommand extends Command
         }
 
         $this->info(sprintf(
-            'Database backup %s completed [%s] (%s).',
+            'Protected database backup %s completed [%s] (%s).',
             $backup->file_name,
             $backup->status,
             $backup->humanFileSize()

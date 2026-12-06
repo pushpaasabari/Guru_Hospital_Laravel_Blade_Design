@@ -1,23 +1,23 @@
 import { useState } from 'react';
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import Pagination from '../../Components/Pagination';
 
 interface BackupSettings {
   enabled: boolean;
-  auth_mode: 'oauth' | 'service_account';
+  email_delivery_enabled: boolean;
   schedule_time: string;
   schedule_timezone: string;
+  email_recipients: string;
+  recipients_count: number;
+  has_backup_password: boolean;
+  password_hint: string;
+  include_checksum_in_email: boolean;
   local_retention_days: number;
-  drive_retention_days: number;
-  google_client_id: string;
-  has_client_secret: boolean;
-  has_refresh_token: boolean;
-  has_service_account_json: boolean;
-  google_connected_email: string | null;
-  google_folder_id: string;
-  google_subfolder_name: string;
-  is_drive_configured: boolean;
+  is_smtp_configured: boolean;
+  smtp_from_address: string;
+  smtp_host: string;
+  is_email_configured: boolean;
   last_run_at: string | null;
   last_success_at: string | null;
   last_error: string | null;
@@ -26,19 +26,22 @@ interface BackupSettings {
 interface BackupItem {
   id: number;
   file_name: string;
+  archive_format: string;
+  is_password_protected: boolean;
   database_driver: string;
   database_name: string;
   file_size_bytes: number | null;
   human_size: string;
   sha256_checksum: string | null;
-  status: 'running' | 'local_only' | 'uploaded' | 'failed';
+  status: 'running' | 'local_only' | 'emailed' | 'uploaded' | 'failed';
   trigger_type: string;
   triggered_by_name: string;
   has_local_file: boolean;
-  google_drive_file_id: string | null;
-  google_drive_web_link: string | null;
-  google_drive_deleted_at: string | null;
+  emailed_to: string | null;
+  emailed_at: string | null;
   local_deleted_at: string | null;
+  restored_at: string | null;
+  restored_by_name: string | null;
   duration_ms: number | null;
   error_message: string | null;
   started_at: string | null;
@@ -57,12 +60,11 @@ interface PaginatedData<T> {
 
 interface BackupStats {
   total_backups: number;
-  uploaded_count: number;
+  emailed_count: number;
   failed_count: number;
   local_storage_human: string;
   database_driver: string;
   next_scheduled_run: string;
-  oauth_redirect_uri: string;
   cron_command: string;
 }
 
@@ -72,26 +74,42 @@ interface Props {
   stats: BackupStats;
 }
 
+function generateStrongArchivePassword(length = 16): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*';
+  const bytes = new Uint32Array(length);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < length; i++) {
+      bytes[i] = Math.floor(Math.random() * chars.length);
+    }
+  }
+  let out = '';
+  for (let i = 0; i < length; i++) {
+    out += chars[bytes[i] % chars.length];
+  }
+  return out;
+}
+
 export default function Index({ settings, backups, stats }: Props) {
   const [runningBackup, setRunningBackup] = useState(false);
-  const [testingDrive, setTestingDrive] = useState(false);
-  const [showAdvancedOAuth, setShowAdvancedOAuth] = useState(false);
-  const [showSetupGuide, setShowSetupGuide] = useState(!settings.is_drive_configured);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showCronGuide, setShowCronGuide] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [emailModalBackup, setEmailModalBackup] = useState<BackupItem | null>(null);
+  const [overrideEmail, setOverrideEmail] = useState('');
+  const [sendingEmail, setSendingEmail] = useState(false);
 
   const { data, setData, put, processing, errors } = useForm({
     enabled: settings.enabled,
-    auth_mode: settings.auth_mode || 'oauth',
+    email_delivery_enabled: settings.email_delivery_enabled,
     schedule_time: settings.schedule_time || '02:00',
     schedule_timezone: settings.schedule_timezone || 'Asia/Kolkata',
-    local_retention_days: settings.local_retention_days ?? 7,
-    drive_retention_days: settings.drive_retention_days ?? 30,
-    google_client_id: settings.google_client_id || '',
-    google_client_secret: '',
-    google_refresh_token: '',
-    google_service_account_json: '',
-    google_folder_id: settings.google_folder_id || '',
-    google_subfolder_name: settings.google_subfolder_name ?? 'Guru_Hospital_DB_Backups',
+    local_retention_days: settings.local_retention_days ?? 14,
+    email_recipients: settings.email_recipients || '',
+    backup_password: '',
+    password_hint: settings.password_hint || '',
+    include_checksum_in_email: settings.include_checksum_in_email ?? true,
   });
 
   const handleSaveSettings = (e: React.FormEvent) => {
@@ -99,37 +117,14 @@ export default function Index({ settings, backups, stats }: Props) {
     put('/backups/settings', {
       preserveScroll: true,
       onSuccess: () => {
-        setData((prev) => ({
-          ...prev,
-          google_client_secret: '',
-          google_refresh_token: '',
-          google_service_account_json: '',
-        }));
+        setData('backup_password', '');
       },
     });
   };
 
-  const handleConnectGoogle = () => {
-    const hasClientId = data.google_client_id.trim() !== '';
-    const hasSecret = data.google_client_secret.trim() !== '' || settings.has_client_secret;
-    if (!hasClientId || !hasSecret) {
-      alert('Please enter your Google OAuth Client ID and Client Secret first.');
-      return;
-    }
-
-    // Save current settings before full browser navigation to Google OAuth consent screen
-    put('/backups/settings', {
-      preserveScroll: true,
-      onSuccess: () => {
-        window.location.assign('/backups/google/connect');
-      },
-    });
-  };
-
-  const handleDisconnectGoogle = () => {
-    if (confirm('Disconnect the stored Google Drive OAuth account?')) {
-      router.post('/backups/google/disconnect', {}, { preserveScroll: true });
-    }
+  const handleGeneratePassword = () => {
+    setData('backup_password', generateStrongArchivePassword(16));
+    setShowPassword(true);
   };
 
   const handleRunBackup = (localOnly: boolean) => {
@@ -144,36 +139,31 @@ export default function Index({ settings, backups, stats }: Props) {
     );
   };
 
-  const handleTestConnection = () => {
-    setTestingDrive(true);
+  const handleOpenEmailModal = (backup: BackupItem) => {
+    setEmailModalBackup(backup);
+    setOverrideEmail(settings.email_recipients || '');
+  };
+
+  const handleSendBackupEmail = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!emailModalBackup) return;
+    setSendingEmail(true);
     router.post(
-      '/backups/test-connection',
-      {},
+      `/backups/${emailModalBackup.id}/email`,
+      { recipient_email: overrideEmail },
       {
         preserveScroll: true,
-        onFinish: () => setTestingDrive(false),
+        onSuccess: () => setEmailModalBackup(null),
+        onFinish: () => setSendingEmail(false),
       }
     );
   };
 
   const handleDeleteBackup = (backup: BackupItem) => {
-    const msg = backup.google_drive_file_id && !backup.google_drive_deleted_at
-      ? `Delete backup "${backup.file_name}" locally AND permanently remove it from Google Drive?`
-      : `Delete local backup record "${backup.file_name}"?`;
-
-    if (!confirm(msg)) return;
-
+    if (!confirm(`Delete local backup archive "${backup.file_name}"?`)) return;
     router.delete(`/backups/${backup.id}`, {
-      data: { delete_from_drive: Boolean(backup.google_drive_file_id && !backup.google_drive_deleted_at) },
       preserveScroll: true,
     });
-  };
-
-  const handleServiceAccountFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const text = await file.text();
-    setData('google_service_account_json', text);
   };
 
   const copyText = (key: string, text: string) => {
@@ -199,18 +189,31 @@ export default function Index({ settings, backups, stats }: Props) {
     }
   };
 
-  const renderStatusBadge = (status: BackupItem['status']) => {
-    switch (status) {
+  const renderStatusBadge = (backup: BackupItem) => {
+    switch (backup.status) {
+      case 'emailed':
+        return (
+          <div>
+            <span className="badge bg-success-subtle text-success border border-success-subtle">
+              <i className="bi bi-envelope-check-fill me-1"></i>Emailed
+            </span>
+            {backup.emailed_to && (
+              <div className="text-muted small text-truncate mt-1" style={{ maxWidth: '180px', fontSize: '11px' }} title={backup.emailed_to}>
+                To: {backup.emailed_to}
+              </div>
+            )}
+          </div>
+        );
       case 'uploaded':
         return (
-          <span className="badge bg-success-subtle text-success border border-success-subtle">
-            <i className="bi bi-cloud-check-fill me-1"></i>Uploaded to Drive
+          <span className="badge bg-secondary-subtle text-dark border">
+            <i className="bi bi-archive-fill me-1"></i>Archived
           </span>
         );
       case 'local_only':
         return (
           <span className="badge bg-info-subtle text-info-emphasis border border-info-subtle">
-            <i className="bi bi-hdd-fill me-1"></i>Local Only
+            <i className="bi bi-hdd-fill me-1"></i>Local Protected
           </span>
         );
       case 'failed':
@@ -230,10 +233,10 @@ export default function Index({ settings, backups, stats }: Props) {
 
   return (
     <AppLayout>
-      <Head title="Database Backups & Google Drive — Guru Hospital" />
+      <Head title="Protected Database Backups & Email Delivery — Guru Hospital" />
 
       {/* Header */}
-      <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+      <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
         <div>
           <div className="d-flex align-items-center gap-2 mb-1">
             <span className="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1">
@@ -242,62 +245,84 @@ export default function Index({ settings, backups, stats }: Props) {
             <span className="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-2 py-1 text-uppercase">
               Engine: {stats.database_driver}
             </span>
+            <span className="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">
+              <i className="bi bi-shield-lock-fill me-1"></i>AES-256 Encrypted ZIP
+            </span>
           </div>
           <h1 className="h3 fw-bold mb-1 text-dark" style={{ letterSpacing: '-0.02em' }}>
-            Database Backups &amp; Google Drive Sync
+            Protected Database Backups &amp; Email Delivery
           </h1>
           <p className="text-muted mb-0">
-            Automated daily compressed database dumps (<code>.sql.gz</code>) with encrypted Google Drive archival and retention cleanup.
+            Generate AES-256 password-protected database archives (<code>.zip</code>) and deliver them directly to administrator email.
           </p>
         </div>
 
         <div className="d-flex flex-wrap gap-2">
+          <Link href="/backups/restore" className="btn btn-outline-warning text-dark">
+            <i className="bi bi-arrow-counterclockwise me-1"></i>
+            Restore Backup Page
+          </Link>
           <button
             type="button"
             className="btn btn-outline-secondary"
             onClick={() => handleRunBackup(true)}
-            disabled={runningBackup}
+            disabled={runningBackup || !settings.has_backup_password}
+            title={!settings.has_backup_password ? 'Set an Archive Encryption Password below first' : 'Create password-protected ZIP locally only'}
           >
             <i className="bi bi-hdd me-1"></i>
-            Local Snapshot Only
-          </button>
-          <button
-            type="button"
-            className="btn btn-outline-primary"
-            onClick={handleTestConnection}
-            disabled={testingDrive || !settings.is_drive_configured}
-            title={settings.is_drive_configured ? 'Verify Google Drive connection & folder permissions' : 'Configure Google Drive credentials first'}
-          >
-            {testingDrive ? (
-              <>
-                <span className="spinner-border spinner-border-sm me-2" role="status"></span>
-                Testing...
-              </>
-            ) : (
-              <>
-                <i className="bi bi-plug-fill me-1"></i>
-                Test Google Drive
-              </>
-            )}
+            Local Protected Snapshot
           </button>
           <button
             type="button"
             className="btn btn-primary"
             onClick={() => handleRunBackup(false)}
-            disabled={runningBackup}
+            disabled={runningBackup || !settings.has_backup_password}
+            title={!settings.has_backup_password ? 'Set an Archive Encryption Password below first' : 'Create AES-256 protected ZIP and email immediately'}
           >
             {runningBackup ? (
               <>
                 <span className="spinner-border spinner-border-sm me-2" role="status"></span>
-                Backing Up...
+                Backing Up &amp; Sending...
               </>
             ) : (
               <>
-                <i className="bi bi-cloud-arrow-up-fill me-1"></i>
-                Run Backup Now
+                <i className="bi bi-envelope-arrow-up-fill me-1"></i>
+                Backup &amp; Email Now
               </>
             )}
           </button>
+        </div>
+      </div>
+
+      {/* Navigation Sub-Tabs */}
+      <div className="card shadow-sm border-0 mb-4" style={{ borderRadius: '14px' }}>
+        <div className="card-body p-2 d-flex flex-wrap gap-2 align-items-center justify-content-between">
+          <div className="d-flex flex-wrap gap-2">
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              style={{ borderRadius: '8px', fontWeight: 500 }}
+            >
+              <i className="bi bi-database-lock me-1"></i> Backup &amp; Email Settings
+            </button>
+            <Link
+              href="/backups/restore"
+              className="btn btn-sm btn-light border-0 text-muted"
+              style={{ borderRadius: '8px', fontWeight: 500 }}
+            >
+              <i className="bi bi-arrow-counterclockwise me-1"></i> Restore Backup
+            </Link>
+            <Link
+              href="/admin/email-security"
+              className="btn btn-sm btn-light border-0 text-muted"
+              style={{ borderRadius: '8px', fontWeight: 500 }}
+            >
+              <i className="bi bi-envelope-gear me-1"></i> SMTP Mailer Credentials
+            </Link>
+          </div>
+          <span className="text-muted small px-2">
+            Protected Archive Mode: <strong>ZIP AES-256</strong>
+          </span>
         </div>
       </div>
 
@@ -326,18 +351,19 @@ export default function Index({ settings, backups, stats }: Props) {
           <div className="card border-0 shadow-sm h-100">
             <div className="card-body">
               <div className="d-flex justify-content-between align-items-start mb-2">
-                <span className="text-muted small fw-semibold text-uppercase">Google Drive Sync</span>
-                <span className={`badge ${settings.is_drive_configured ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning-emphasis'}`}>
-                  {settings.is_drive_configured ? 'Connected' : 'Not Connected'}
+                <span className="text-muted small fw-semibold text-uppercase">Email &amp; Protection</span>
+                <span className={`badge ${settings.is_email_configured ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning-emphasis'}`}>
+                  {settings.is_email_configured ? 'Ready' : 'Setup Needed'}
                 </span>
               </div>
-              <div className="fw-bold text-dark text-truncate mb-1" title={settings.google_connected_email || ''}>
-                {settings.auth_mode === 'service_account'
-                  ? (settings.has_service_account_json ? 'Service Account Key Active' : 'No JSON Key')
-                  : (settings.google_connected_email || (settings.has_refresh_token ? 'OAuth Token Active' : 'Pending Google Auth'))}
+              <div className="fw-bold text-dark text-truncate mb-1">
+                {settings.has_backup_password ? 'Password Protected (AES-256)' : 'Password Not Set'}
               </div>
               <div className="small text-muted text-truncate">
-                Subfolder: <code>{settings.google_subfolder_name || '(Folder Root)'}</code>
+                Recipients: <strong className="text-dark">{settings.recipients_count}</strong> &middot; SMTP:{' '}
+                <strong className={settings.is_smtp_configured ? 'text-success' : 'text-danger'}>
+                  {settings.is_smtp_configured ? 'Active' : 'Missing'}
+                </strong>
               </div>
             </div>
           </div>
@@ -347,14 +373,14 @@ export default function Index({ settings, backups, stats }: Props) {
           <div className="card border-0 shadow-sm h-100">
             <div className="card-body">
               <div className="d-flex justify-content-between align-items-start mb-2">
-                <span className="text-muted small fw-semibold text-uppercase">Last Backup</span>
+                <span className="text-muted small fw-semibold text-uppercase">Last Successful Run</span>
                 <i className="bi bi-clock-history text-primary"></i>
               </div>
               <div className="fw-bold text-dark mb-1">
                 {formatTimestamp(settings.last_success_at)}
               </div>
               <div className="small text-muted">
-                Uploaded: <strong className="text-dark">{stats.uploaded_count}</strong> / Total: <strong className="text-dark">{stats.total_backups}</strong>
+                Emailed: <strong className="text-dark">{stats.emailed_count}</strong> / Total: <strong className="text-dark">{stats.total_backups}</strong>
               </div>
             </div>
           </div>
@@ -364,14 +390,14 @@ export default function Index({ settings, backups, stats }: Props) {
           <div className="card border-0 shadow-sm h-100">
             <div className="card-body">
               <div className="d-flex justify-content-between align-items-start mb-2">
-                <span className="text-muted small fw-semibold text-uppercase">Retention Policy</span>
+                <span className="text-muted small fw-semibold text-uppercase">Local Retention</span>
                 <i className="bi bi-archive text-secondary"></i>
               </div>
               <div className="h4 fw-bold mb-1 text-dark">
-                {settings.drive_retention_days}d <span className="fs-6 fw-normal text-muted">Drive</span> &middot; {settings.local_retention_days}d <span className="fs-6 fw-normal text-muted">Local</span>
+                {settings.local_retention_days} <span className="fs-6 fw-normal text-muted">Days Kept</span>
               </div>
               <div className="small text-muted">
-                Local cache size: <strong className="text-dark">{stats.local_storage_human}</strong>
+                Local disk usage: <strong className="text-dark">{stats.local_storage_human}</strong>
               </div>
             </div>
           </div>
@@ -382,7 +408,7 @@ export default function Index({ settings, backups, stats }: Props) {
         <div className="alert alert-warning d-flex align-items-start gap-2 mb-4 shadow-sm">
           <i className="bi bi-exclamation-triangle-fill fs-5 mt-1"></i>
           <div>
-            <strong>Last Sync Notice / Error:</strong> {settings.last_error}
+            <strong>Last Backup Notice:</strong> {settings.last_error}
           </div>
         </div>
       )}
@@ -390,266 +416,178 @@ export default function Index({ settings, backups, stats }: Props) {
       {/* Configuration Form */}
       <form onSubmit={handleSaveSettings} className="card border-0 shadow-sm mb-4">
         <div className="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
-          <div>
-            <h2 className="h5 fw-bold mb-0 text-dark">
-              <i className="bi bi-sliders me-2 text-primary"></i>Backup Schedule &amp; Google Drive Configuration
-            </h2>
-          </div>
+          <h2 className="h5 fw-bold mb-0 text-dark">
+            <i className="bi bi-sliders me-2 text-primary"></i>Email Delivery &amp; Archive Encryption Configuration
+          </h2>
           <button
             type="button"
             className="btn btn-sm btn-outline-info"
-            onClick={() => setShowSetupGuide((prev) => !prev)}
+            onClick={() => setShowCronGuide((prev) => !prev)}
           >
-            <i className="bi bi-book me-1"></i>
-            {showSetupGuide ? 'Hide Setup Guide' : 'Google Drive & Cron Setup Guide'}
+            <i className="bi bi-terminal me-1"></i>
+            {showCronGuide ? 'Hide Scheduler Guide' : 'Cron & Scheduler Guide'}
           </button>
         </div>
 
         <div className="card-body">
-          {showSetupGuide && (
+          {showCronGuide && (
             <div className="bg-light border rounded p-3 mb-4">
-              <div className="row g-3">
-                <div className="col-lg-6">
-                  <h6 className="fw-bold text-dark mb-2">
-                    <i className="bi bi-google me-2 text-primary"></i>Step 1: Google Cloud OAuth Setup (Works with Gmail &amp; Workspace)
-                  </h6>
-                  <ol className="small text-muted mb-2 ps-3">
-                    <li>Open Google Cloud Console &rarr; create/select a project &rarr; enable <strong>Google Drive API</strong>.</li>
-                    <li>Go to <strong>Google Auth Platform / OAuth Consent Screen</strong> &rarr; publish or add your Gmail as a Test User.</li>
-                    <li>Create <strong>OAuth Client ID</strong> (Application type: <strong>Web application</strong>) and add this Authorized Redirect URI:</li>
-                  </ol>
-                  <div className="input-group input-group-sm mb-2">
-                    <input
-                      type="text"
-                      className="form-control font-monospace bg-white"
-                      value={stats.oauth_redirect_uri}
-                      readOnly
-                    />
-                    <button
-                      type="button"
-                      className="btn btn-outline-secondary"
-                      onClick={() => copyText('redirect', stats.oauth_redirect_uri)}
-                    >
-                      <i className={`bi ${copiedKey === 'redirect' ? 'bi-check2 text-success' : 'bi-clipboard'}`}></i>{' '}
-                      {copiedKey === 'redirect' ? 'Copied' : 'Copy URI'}
-                    </button>
-                  </div>
-                  <div className="small text-muted">
-                    Paste Client ID &amp; Client Secret below, then click <strong>Connect Google Drive Account</strong>.
-                  </div>
-                </div>
-
-                <div className="col-lg-6">
-                  <h6 className="fw-bold text-dark mb-2">
-                    <i className="bi bi-terminal me-2 text-success"></i>Step 2: Server Daily Cron (Runs Scheduler at {data.schedule_time} IST)
-                  </h6>
-                  <p className="small text-muted mb-2">
-                    Add this single cron entry on your Linux production server (<code>crontab -e</code>) so Laravel automatically triggers daily backups:
-                  </p>
-                  <div className="input-group input-group-sm mb-2">
-                    <input
-                      type="text"
-                      className="form-control font-monospace bg-white"
-                      value={stats.cron_command}
-                      readOnly
-                    />
-                    <button
-                      type="button"
-                      className="btn btn-outline-secondary"
-                      onClick={() => copyText('cron', stats.cron_command)}
-                    >
-                      <i className={`bi ${copiedKey === 'cron' ? 'bi-check2 text-success' : 'bi-clipboard'}`}></i>{' '}
-                      {copiedKey === 'cron' ? 'Copied' : 'Copy'}
-                    </button>
-                  </div>
-                  <div className="small text-muted">
-                    Manual CLI test command: <code>php artisan db:backup</code>
-                  </div>
-                </div>
+              <div className="fw-semibold text-dark small mb-2">
+                Automated Daily Scheduler Setup
+              </div>
+              <p className="small text-muted mb-2">
+                Ensure the server cron runs Laravel&apos;s scheduler every minute so scheduled protected backups run and email automatically:
+              </p>
+              <div className="input-group input-group-sm" style={{ maxWidth: '640px' }}>
+                <input type="text" readOnly className="form-control font-monospace bg-white" value={stats.cron_command} />
+                <button
+                  type="button"
+                  className="btn btn-outline-secondary"
+                  onClick={() => copyText('cron', stats.cron_command)}
+                >
+                  {copiedKey === 'cron' ? 'Copied!' : 'Copy'}
+                </button>
               </div>
             </div>
           )}
 
           <div className="row g-4">
-            {/* Left Column: Google Drive Auth & Destination */}
+            {/* Left Column: Protected ZIP Password & Mail Recipients */}
             <div className="col-lg-7">
+              <div className={`alert ${settings.is_smtp_configured ? 'alert-success' : 'alert-warning'} d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 px-3 mb-3`}>
+                <div className="small">
+                  {settings.is_smtp_configured ? (
+                    <>
+                      <i className="bi bi-check-circle-fill me-1"></i>
+                      <strong>SMTP Mailer Ready:</strong> Sending from <code>{settings.smtp_from_address}</code> ({settings.smtp_host})
+                    </>
+                  ) : (
+                    <>
+                      <i className="bi bi-exclamation-triangle-fill me-1"></i>
+                      <strong>SMTP Not Configured:</strong> Configure your mail server before sending backup emails.
+                    </>
+                  )}
+                </div>
+                <Link href="/admin/email-security" className="btn btn-sm btn-light border">
+                  <i className="bi bi-gear me-1"></i>Configure SMTP
+                </Link>
+              </div>
+
+              <div className="form-check form-switch mb-3">
+                <input
+                  id="emailDeliverySwitch"
+                  type="checkbox"
+                  className="form-check-input"
+                  checked={data.email_delivery_enabled}
+                  onChange={(e) => setData('email_delivery_enabled', e.target.checked)}
+                />
+                <label htmlFor="emailDeliverySwitch" className="form-check-label fw-semibold">
+                  Send Protected Backup File to Email Recipients Automatically
+                </label>
+              </div>
+
               <div className="mb-3">
-                <label className="form-label fw-semibold">Google Drive Authentication Mode</label>
-                <div className="btn-group w-100" role="group">
-                  <button
-                    type="button"
-                    className={`btn ${data.auth_mode === 'oauth' ? 'btn-primary' : 'btn-outline-secondary'}`}
-                    onClick={() => setData('auth_mode', 'oauth')}
-                  >
-                    <i className="bi bi-person-check me-1"></i>
-                    OAuth 2.0 (Gmail &amp; Workspace Drive)
-                  </button>
-                  <button
-                    type="button"
-                    className={`btn ${data.auth_mode === 'service_account' ? 'btn-primary' : 'btn-outline-secondary'}`}
-                    onClick={() => setData('auth_mode', 'service_account')}
-                  >
-                    <i className="bi bi-key me-1"></i>
-                    Service Account JSON (Shared Drive)
-                  </button>
+                <label className="form-label fw-semibold small text-uppercase">
+                  Backup Recipient Email Address(es)
+                </label>
+                <input
+                  type="text"
+                  className={`form-control ${errors.email_recipients ? 'is-invalid' : ''}`}
+                  placeholder="admin@guruhospital.org, medicaldirector@guruhospital.org"
+                  value={data.email_recipients}
+                  onChange={(e) => setData('email_recipients', e.target.value)}
+                />
+                {errors.email_recipients && (
+                  <div className="invalid-feedback">{errors.email_recipients}</div>
+                )}
+                <div className="form-text">
+                  Separate multiple administrator emails with commas. Protected <code>.zip</code> dumps are sent as email attachments.
                 </div>
               </div>
 
-              {data.auth_mode === 'oauth' ? (
-                <div className="border rounded p-3 mb-3 bg-body-tertiary">
-                  <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-                    <span className="fw-semibold text-dark">OAuth 2.0 Credentials</span>
-                    {settings.has_refresh_token ? (
-                      <span className="badge bg-success-subtle text-success border border-success-subtle">
-                        <i className="bi bi-check-circle-fill me-1"></i>
-                        Authorized {settings.google_connected_email ? `(${settings.google_connected_email})` : ''}
-                      </span>
-                    ) : (
-                      <span className="badge bg-secondary-subtle text-secondary">Not yet authorized</span>
-                    )}
-                  </div>
-
-                  <div className="row g-3">
-                    <div className="col-md-6">
-                      <label className="form-label small fw-semibold">Google OAuth Client ID</label>
-                      <input
-                        type="text"
-                        className="form-control"
-                        placeholder="xxxx.apps.googleusercontent.com"
-                        value={data.google_client_id}
-                        onChange={(e) => setData('google_client_id', e.target.value)}
-                      />
-                      {errors.google_client_id && (
-                        <div className="text-danger small mt-1">{errors.google_client_id}</div>
-                      )}
-                    </div>
-
-                    <div className="col-md-6">
-                      <label className="form-label small fw-semibold">
-                        Google OAuth Client Secret
-                        {settings.has_client_secret && (
-                          <span className="badge bg-success-subtle text-success ms-2">Saved</span>
-                        )}
-                      </label>
-                      <input
-                        type="password"
-                        className="form-control"
-                        placeholder={settings.has_client_secret ? 'Leave blank to keep existing secret' : 'GOCSPX-...'}
-                        value={data.google_client_secret}
-                        onChange={(e) => setData('google_client_secret', e.target.value)}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="d-flex flex-wrap align-items-center gap-2 mt-3">
-                    <button
-                      type="button"
-                      className="btn btn-success btn-sm"
-                      onClick={handleConnectGoogle}
-                      disabled={processing}
-                    >
-                      <i className="bi bi-google me-1"></i>
-                      {settings.has_refresh_token ? 'Reconnect Google Drive Account' : 'Connect Google Drive Account'}
-                    </button>
-
-                    {settings.has_refresh_token && (
-                      <button
-                        type="button"
-                        className="btn btn-outline-danger btn-sm"
-                        onClick={handleDisconnectGoogle}
-                      >
-                        <i className="bi bi-x-circle me-1"></i>
-                        Disconnect
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      className="btn btn-link btn-sm text-decoration-none ms-auto"
-                      onClick={() => setShowAdvancedOAuth((prev) => !prev)}
-                    >
-                      {showAdvancedOAuth ? 'Hide Manual Token' : 'Paste Refresh Token Manually'}
-                    </button>
-                  </div>
-
-                  {showAdvancedOAuth && (
-                    <div className="mt-3">
-                      <label className="form-label small fw-semibold">
-                        Manual OAuth Refresh Token
-                        {settings.has_refresh_token && (
-                          <span className="badge bg-success-subtle text-success ms-2">Saved</span>
-                        )}
-                      </label>
-                      <input
-                        type="password"
-                        className="form-control font-monospace"
-                        placeholder="1//0g..."
-                        value={data.google_refresh_token}
-                        onChange={(e) => setData('google_refresh_token', e.target.value)}
-                      />
-                    </div>
+              <div className="border rounded p-3 bg-body-tertiary">
+                <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                  <label className="form-label fw-bold small text-uppercase mb-0">
+                    Archive Protection Password (AES-256 ZIP)
+                  </label>
+                  {settings.has_backup_password ? (
+                    <span className="badge bg-success-subtle text-success border border-success-subtle">
+                      <i className="bi bi-lock-fill me-1"></i>Encrypted Password Saved
+                    </span>
+                  ) : (
+                    <span className="badge bg-danger-subtle text-danger border border-danger-subtle">
+                      Required for Protected Backups
+                    </span>
                   )}
                 </div>
-              ) : (
-                <div className="border rounded p-3 mb-3 bg-body-tertiary">
-                  <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                    <span className="fw-semibold text-dark">Service Account JSON Key</span>
-                    {settings.has_service_account_json && (
-                      <span className="badge bg-success-subtle text-success border border-success-subtle">
-                        <i className="bi bi-check-circle-fill me-1"></i>JSON Key Saved
-                      </span>
-                    )}
+
+                <div className="input-group mb-2">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    className={`form-control font-monospace ${errors.backup_password ? 'is-invalid' : ''}`}
+                    placeholder={
+                      settings.has_backup_password
+                        ? 'Leave blank to keep existing encryption password, or enter a new one...'
+                        : 'Minimum 6 characters (never included in email body)'
+                    }
+                    value={data.backup_password}
+                    onChange={(e) => setData('backup_password', e.target.value)}
+                    minLength={6}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-outline-secondary"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    title={showPassword ? 'Hide password' : 'Show password'}
+                  >
+                    <i className={`bi ${showPassword ? 'bi-eye-slash' : 'bi-eye'}`}></i>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline-primary"
+                    onClick={handleGeneratePassword}
+                    title="Generate strong 16-character encryption password"
+                  >
+                    <i className="bi bi-key-fill me-1"></i>Generate
+                  </button>
+                </div>
+                {errors.backup_password && (
+                  <div className="text-danger small mb-2">{errors.backup_password}</div>
+                )}
+                {data.backup_password && (
+                  <div className="alert alert-info py-1 px-2 small mb-2">
+                    <i className="bi bi-info-circle me-1"></i>
+                    Store this password safely (or note a safe hint below). You will need it on the <strong>Restore Backup</strong> page to open or restore emailed archives.
                   </div>
-                  <p className="small text-muted mb-2">
-                    Note: Service Accounts require a <strong>Google Workspace Shared Drive</strong> folder ID (personal <code>@gmail.com</code> My Drive rejects service account uploads; use OAuth 2.0 mode for personal Gmail).
-                  </p>
-                  <div className="mb-2">
+                )}
+
+                <div className="row g-2 mt-1">
+                  <div className="col-md-7">
+                    <label className="form-label small fw-semibold mb-1">
+                      Optional Password Hint (Shown in Email &amp; Restore Page)
+                    </label>
                     <input
-                      type="file"
-                      accept=".json,application/json"
+                      type="text"
                       className="form-control form-control-sm"
-                      onChange={handleServiceAccountFile}
+                      placeholder="e.g. Stored in Hospital Vault / Admin KeePass"
+                      value={data.password_hint}
+                      onChange={(e) => setData('password_hint', e.target.value)}
                     />
                   </div>
-                  <textarea
-                    rows={4}
-                    className="form-control font-monospace small"
-                    placeholder={
-                      settings.has_service_account_json
-                        ? 'Leave blank to keep the currently saved Service Account JSON, or paste a new JSON key...'
-                        : '{ "type": "service_account", "client_email": "...", "private_key": "..." }'
-                    }
-                    value={data.google_service_account_json}
-                    onChange={(e) => setData('google_service_account_json', e.target.value)}
-                  />
-                  {errors.google_service_account_json && (
-                    <div className="text-danger small mt-1">{errors.google_service_account_json}</div>
-                  )}
-                </div>
-              )}
-
-              <div className="row g-3">
-                <div className="col-md-6">
-                  <label className="form-label small fw-semibold">Target Google Drive Folder ID or URL (Optional)</label>
-                  <input
-                    type="text"
-                    className="form-control"
-                    placeholder="Folder ID or https://drive.google.com/drive/folders/..."
-                    value={data.google_folder_id}
-                    onChange={(e) => setData('google_folder_id', e.target.value)}
-                  />
-                  <div className="form-text">Leave blank to upload inside My Drive root.</div>
-                </div>
-                <div className="col-md-6">
-                  <label className="form-label small fw-semibold">Auto-Created Backup Subfolder Name</label>
-                  <input
-                    type="text"
-                    className="form-control"
-                    placeholder="Guru_Hospital_DB_Backups"
-                    value={data.google_subfolder_name}
-                    onChange={(e) => setData('google_subfolder_name', e.target.value)}
-                  />
-                  <div className="form-text">Created automatically if not already present.</div>
+                  <div className="col-md-5 d-flex align-items-end">
+                    <div className="form-check mb-1">
+                      <input
+                        id="checksumSwitch"
+                        type="checkbox"
+                        className="form-check-input"
+                        checked={data.include_checksum_in_email}
+                        onChange={(e) => setData('include_checksum_in_email', e.target.checked)}
+                      />
+                      <label htmlFor="checksumSwitch" className="form-check-label small fw-medium">
+                        Include SHA-256 in email
+                      </label>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -659,7 +597,7 @@ export default function Index({ settings, backups, stats }: Props) {
               <div className="border rounded p-3 h-100 d-flex flex-column justify-content-between">
                 <div>
                   <h6 className="fw-bold text-dark mb-3">
-                    <i className="bi bi-calendar2-check me-2 text-primary"></i>Daily Schedule &amp; Retention
+                    <i className="bi bi-calendar2-check me-2 text-primary"></i>Daily Schedule &amp; Local Retention
                   </h6>
 
                   <div className="form-check form-switch mb-3">
@@ -671,7 +609,7 @@ export default function Index({ settings, backups, stats }: Props) {
                       onChange={(e) => setData('enabled', e.target.checked)}
                     />
                     <label htmlFor="backupEnabledSwitch" className="form-check-label fw-semibold">
-                      Enable Automated Daily Backup
+                      Enable Automated Daily Protected Backup
                     </label>
                   </div>
 
@@ -702,30 +640,19 @@ export default function Index({ settings, backups, stats }: Props) {
                     </div>
                   </div>
 
-                  <div className="row g-3">
-                    <div className="col-6">
-                      <label className="form-label small fw-semibold">Keep on Google Drive (Days)</label>
-                      <input
-                        type="number"
-                        min={1}
-                        max={3650}
-                        className="form-control"
-                        value={data.drive_retention_days}
-                        onChange={(e) => setData('drive_retention_days', Number(e.target.value) || 30)}
-                        required
-                      />
-                    </div>
-                    <div className="col-6">
-                      <label className="form-label small fw-semibold">Keep Locally (Days)</label>
-                      <input
-                        type="number"
-                        min={1}
-                        max={365}
-                        className="form-control"
-                        value={data.local_retention_days}
-                        onChange={(e) => setData('local_retention_days', Number(e.target.value) || 7)}
-                        required
-                      />
+                  <div>
+                    <label className="form-label small fw-semibold">Keep Protected Archives Locally (Days)</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={365}
+                      className="form-control"
+                      value={data.local_retention_days}
+                      onChange={(e) => setData('local_retention_days', Number(e.target.value) || 14)}
+                      required
+                    />
+                    <div className="form-text">
+                      Older local archives are automatically pruned while always preserving your most recent successful backup.
                     </div>
                   </div>
                 </div>
@@ -751,11 +678,11 @@ export default function Index({ settings, backups, stats }: Props) {
         </div>
       </form>
 
-      {/* Backup History Table */}
+      {/* Backup Execution History Table */}
       <div className="card border-0 shadow-sm">
         <div className="card-header bg-white py-3 d-flex justify-content-between align-items-center">
           <h2 className="h5 fw-bold mb-0 text-dark">
-            <i className="bi bi-list-check me-2 text-primary"></i>Backup Execution History
+            <i className="bi bi-list-check me-2 text-primary"></i>Protected Backup History
           </h2>
           <span className="text-muted small">Showing {backups.data.length} of {backups.total} backups</span>
         </div>
@@ -765,19 +692,19 @@ export default function Index({ settings, backups, stats }: Props) {
             <thead className="table-light">
               <tr>
                 <th style={{ width: '15%' }}>Timestamp</th>
-                <th style={{ width: '30%' }}>Archive File</th>
-                <th style={{ width: '13%' }}>Engine &amp; Size</th>
-                <th style={{ width: '14%' }}>Trigger</th>
-                <th style={{ width: '12%' }}>Status</th>
-                <th style={{ width: '16%' }} className="text-end">Actions</th>
+                <th style={{ width: '30%' }}>Protected Archive</th>
+                <th style={{ width: '12%' }}>Engine &amp; Size</th>
+                <th style={{ width: '12%' }}>Trigger</th>
+                <th style={{ width: '16%' }}>Delivery Status</th>
+                <th style={{ width: '15%' }} className="text-end">Actions</th>
               </tr>
             </thead>
             <tbody>
               {backups.data.length === 0 ? (
                 <tr className="fg-empty-row">
                   <td colSpan={6} className="text-center py-5 text-muted">
-                    <i className="bi bi-cloud-slash fs-2 d-block mb-2"></i>
-                    No backups recorded yet. Click <strong>Run Backup Now</strong> to create your first compressed SQL archive.
+                    <i className="bi bi-shield-lock fs-2 d-block mb-2"></i>
+                    No backups recorded yet. Save an Encryption Password &amp; click <strong>Backup &amp; Email Now</strong>.
                   </td>
                 </tr>
               ) : (
@@ -788,9 +715,21 @@ export default function Index({ settings, backups, stats }: Props) {
                       {backup.duration_ms !== null && (
                         <div className="text-muted">{(backup.duration_ms / 1000).toFixed(2)}s</div>
                       )}
+                      {backup.restored_at && (
+                        <div className="text-success" style={{ fontSize: '11px' }}>
+                          Restored: {formatTimestamp(backup.restored_at)}
+                        </div>
+                      )}
                     </td>
-                    <td data-label="Archive File">
-                      <div className="font-monospace small fw-semibold text-dark">{backup.file_name}</div>
+                    <td data-label="Protected Archive">
+                      <div className="d-flex flex-wrap align-items-center gap-1">
+                        <span className="font-monospace small fw-semibold text-dark">{backup.file_name}</span>
+                        {backup.is_password_protected && (
+                          <span className="badge bg-success-subtle text-success border border-success-subtle" style={{ fontSize: '10px' }}>
+                            <i className="bi bi-lock-fill me-1"></i>AES-256
+                          </span>
+                        )}
+                      </div>
                       {backup.sha256_checksum && (
                         <div className="text-muted font-monospace" style={{ fontSize: '11px' }}>
                           SHA-256: {backup.sha256_checksum.slice(0, 16)}...
@@ -807,37 +746,45 @@ export default function Index({ settings, backups, stats }: Props) {
                       <span className="fw-semibold">{backup.human_size}</span>
                     </td>
                     <td className="small" data-label="Trigger">
-                      <div className="text-capitalize fw-semibold">{backup.trigger_type}</div>
+                      <div className="text-capitalize fw-semibold">{backup.trigger_type.replace('_', ' ')}</div>
                       <div className="text-muted">{backup.triggered_by_name}</div>
                     </td>
-                    <td data-label="Status">{renderStatusBadge(backup.status)}</td>
+                    <td data-label="Delivery Status">{renderStatusBadge(backup)}</td>
                     <td className="text-end" data-label="Actions">
                       <div className="d-inline-flex flex-wrap justify-content-end gap-1">
-                        {backup.google_drive_web_link && !backup.google_drive_deleted_at && (
-                          <a
-                            href={backup.google_drive_web_link}
-                            target="_blank"
-                            rel="noopener noreferrer"
+                        {backup.has_local_file && backup.is_password_protected && (
+                          <button
+                            type="button"
                             className="btn btn-sm btn-outline-success"
-                            title="Open in Google Drive"
+                            onClick={() => handleOpenEmailModal(backup)}
+                            title="Email protected backup ZIP"
                           >
-                            <i className="bi bi-box-arrow-up-right me-1"></i>Drive
-                          </a>
+                            <i className="bi bi-envelope"></i>
+                          </button>
                         )}
                         {backup.has_local_file && (
                           <a
                             href={`/backups/${backup.id}/download`}
                             className="btn btn-sm btn-outline-primary"
-                            title="Download compressed SQL archive"
+                            title="Download archive"
                           >
                             <i className="bi bi-download"></i>
                           </a>
+                        )}
+                        {backup.has_local_file && (
+                          <Link
+                            href={`/backups/restore?backup_id=${backup.id}`}
+                            className="btn btn-sm btn-outline-warning text-dark"
+                            title="Restore from this backup"
+                          >
+                            <i className="bi bi-arrow-counterclockwise"></i>
+                          </Link>
                         )}
                         <button
                           type="button"
                           className="btn btn-sm btn-outline-danger"
                           onClick={() => handleDeleteBackup(backup)}
-                          title="Delete backup record"
+                          title="Delete backup"
                         >
                           <i className="bi bi-trash"></i>
                         </button>
@@ -852,6 +799,60 @@ export default function Index({ settings, backups, stats }: Props) {
 
         <Pagination links={backups.links} />
       </div>
+
+      {/* Email Existing Protected Backup Modal */}
+      {emailModalBackup && (
+        <div
+          className="modal fade show d-block"
+          tabIndex={-1}
+          style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1060 }}
+        >
+          <div className="modal-dialog modal-dialog-centered">
+            <form onSubmit={handleSendBackupEmail} className="modal-content border-0 shadow-lg" style={{ borderRadius: '16px' }}>
+              <div className="modal-header border-bottom">
+                <div>
+                  <h5 className="modal-title fw-bold">Send Protected Backup by Email</h5>
+                  <p className="text-muted small mb-0 font-monospace">{emailModalBackup.file_name}</p>
+                </div>
+                <button type="button" className="btn-close" onClick={() => setEmailModalBackup(null)}></button>
+              </div>
+              <div className="modal-body p-4">
+                <label className="form-label small fw-bold text-uppercase">
+                  Recipient Email Address(es)
+                </label>
+                <input
+                  type="text"
+                  className="form-control"
+                  placeholder="admin@guruhospital.org, dr@guruhospital.org"
+                  value={overrideEmail}
+                  onChange={(e) => setOverrideEmail(e.target.value)}
+                  required
+                />
+                <div className="form-text mt-2">
+                  The attached ZIP remains protected with your configured AES-256 Backup Encryption Password.
+                </div>
+              </div>
+              <div className="modal-footer border-top bg-light">
+                <button type="button" className="btn btn-light border" onClick={() => setEmailModalBackup(null)} disabled={sendingEmail}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={sendingEmail}>
+                  {sendingEmail ? (
+                    <>
+                      <span className="spinner-border spinner-border-sm me-2" role="status"></span>
+                      Sending...
+                    </>
+                  ) : (
+                    <>
+                      <i className="bi bi-send-fill me-1"></i>Send Backup Email
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </AppLayout>
   );
 }

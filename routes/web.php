@@ -162,15 +162,15 @@ Route::middleware('auth')->group(function () {
         ->middleware('throttle:password-security-action')
         ->name('password.settings.update-email');
 
-    // Database Backups & Google Drive Auto-Sync (Admins)
+    // Protected Database Backups, Email Delivery & Restore (Admins)
     Route::get('/backups', [DatabaseBackupController::class, 'index'])->name('backups.index');
     Route::put('/backups/settings', [DatabaseBackupController::class, 'updateSettings'])->name('backups.settings.update');
     Route::post('/backups/run', [DatabaseBackupController::class, 'runNow'])->name('backups.run');
-    Route::post('/backups/test-connection', [DatabaseBackupController::class, 'testConnection'])->name('backups.test');
-    Route::get('/backups/google/connect', [DatabaseBackupController::class, 'connectGoogle'])->name('backups.google.connect');
-    Route::get('/backups/google/callback', [DatabaseBackupController::class, 'callbackGoogle'])->name('backups.google.callback');
-    Route::post('/backups/google/disconnect', [DatabaseBackupController::class, 'disconnectGoogle'])->name('backups.google.disconnect');
-    Route::get('/backups/{databaseBackup}/download', [DatabaseBackupController::class, 'download'])->name('backups.download');
-    Route::delete('/backups/{databaseBackup}', [DatabaseBackupController::class, 'destroy'])->name('backups.destroy');
+    Route::get('/backups/restore', [DatabaseBackupController::class, 'restorePage'])->name('backups.restore.index');
+    Route::post('/backups/restore/upload', [DatabaseBackupController::class, 'restoreFromUpload'])->name('backups.restore.upload');
+    Route::post('/backups/{databaseBackup}/email', [DatabaseBackupController::class, 'sendEmail'])->whereNumber('databaseBackup')->name('backups.email');
+    Route::get('/backups/{databaseBackup}/download', [DatabaseBackupController::class, 'download'])->whereNumber('databaseBackup')->name('backups.download');
+    Route::post('/backups/{databaseBackup}/restore', [DatabaseBackupController::class, 'restoreFromBackup'])->whereNumber('databaseBackup')->name('backups.restore.stored');
+    Route::delete('/backups/{databaseBackup}', [DatabaseBackupController::class, 'destroy'])->whereNumber('databaseBackup')->name('backups.destroy');
 });
 

@@ -3,11 +3,11 @@
 return [
     /*
     |--------------------------------------------------------------------------
-    | Automated Daily Database Backup Configuration
+    | Automated Daily Protected Database Backup Configuration
     |--------------------------------------------------------------------------
     |
     | Settings saved from Administration -> Database Backups override these
-    | .env defaults when populated. Secrets stored in the database are encrypted
+    | .env defaults when populated. Archive encryption passwords are encrypted
     | at rest using Laravel's application encryption key.
     |
     */
@@ -22,19 +22,11 @@ return [
 
     'filename_prefix' => env('DB_BACKUP_PREFIX', 'guru_hospital_db'),
 
-    'local_retention_days' => (int) env('DB_BACKUP_LOCAL_RETENTION_DAYS', 7),
+    'local_retention_days' => (int) env('DB_BACKUP_LOCAL_RETENTION_DAYS', 14),
 
-    'drive_retention_days' => (int) env('DB_BACKUP_DRIVE_RETENTION_DAYS', 30),
+    'email_delivery_enabled' => filter_var(env('DB_BACKUP_EMAIL_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
 
-    'google_drive' => [
-        // Supported modes: 'oauth' (personal Gmail & Workspace Drive) or 'service_account' (Workspace Shared Drive)
-        'auth_mode' => env('GOOGLE_DRIVE_AUTH_MODE', 'oauth'),
-        'client_id' => env('GOOGLE_DRIVE_CLIENT_ID'),
-        'client_secret' => env('GOOGLE_DRIVE_CLIENT_SECRET'),
-        'refresh_token' => env('GOOGLE_DRIVE_REFRESH_TOKEN'),
-        'service_account_json' => env('GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON'),
-        'folder_id' => env('GOOGLE_DRIVE_FOLDER_ID'),
-        'subfolder_name' => env('GOOGLE_DRIVE_SUBFOLDER', 'Guru_Hospital_DB_Backups'),
-        'upload_chunk_bytes' => (int) env('GOOGLE_DRIVE_UPLOAD_CHUNK_BYTES', 8 * 1024 * 1024),
-    ],
+    'email_recipients' => env('DB_BACKUP_EMAIL_RECIPIENTS', ''),
+
+    'max_restore_upload_kb' => (int) env('DB_BACKUP_MAX_RESTORE_UPLOAD_KB', 102400),
 ];

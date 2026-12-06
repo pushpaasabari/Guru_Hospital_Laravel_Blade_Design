@@ -7,8 +7,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class DatabaseBackup extends Model
 {
+    public const FORMAT_ZIP_AES256 = 'zip_aes256';
+    public const FORMAT_SQL_GZ = 'sql_gz';
+    public const FORMAT_SQL = 'sql';
+
     protected $fillable = [
         'file_name',
+        'archive_format',
+        'is_password_protected',
         'disk_path',
         'database_driver',
         'database_name',
@@ -17,11 +23,15 @@ class DatabaseBackup extends Model
         'status',
         'trigger_type',
         'triggered_by',
+        'emailed_to',
+        'emailed_at',
         'google_drive_file_id',
         'google_drive_web_link',
         'google_drive_folder_id',
         'google_drive_deleted_at',
         'local_deleted_at',
+        'restored_at',
+        'restored_by',
         'duration_ms',
         'error_message',
         'started_at',
@@ -31,10 +41,13 @@ class DatabaseBackup extends Model
     protected function casts(): array
     {
         return [
+            'is_password_protected' => 'boolean',
             'file_size_bytes' => 'integer',
             'duration_ms' => 'integer',
+            'emailed_at' => 'datetime',
             'google_drive_deleted_at' => 'datetime',
             'local_deleted_at' => 'datetime',
+            'restored_at' => 'datetime',
             'started_at' => 'datetime',
             'completed_at' => 'datetime',
         ];
@@ -43,6 +56,11 @@ class DatabaseBackup extends Model
     public function triggeredByUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'triggered_by');
+    }
+
+    public function restoredByUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'restored_by');
     }
 
     public function localFileExists(): bool

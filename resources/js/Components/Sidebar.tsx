@@ -518,12 +518,23 @@ export default function Sidebar({ collapsed = false, onToggleCollapse }: Sidebar
                           <Link
                             href="/backups"
                             prefetch
-                            className={`fg-sidebar-sublink ${isLinkActive('/backups') ? 'active' : ''}`}
+                            className={`fg-sidebar-sublink ${isLinkActive('/backups', true) ? 'active' : ''}`}
                             onClick={closeMobile}
-                            title="Database Backups & Google Drive Sync"
+                            title="Protected Database Backups & Email Delivery"
                           >
-                            <i className="bi bi-cloud-arrow-up text-success"></i>
+                            <i className="bi bi-database-lock text-success"></i>
                             <span>Database Backups</span>
+                          </Link>
+
+                          <Link
+                            href="/backups/restore"
+                            prefetch
+                            className={`fg-sidebar-sublink ${isLinkActive('/backups/restore') ? 'active' : ''}`}
+                            onClick={closeMobile}
+                            title="Restore Database Backup"
+                          >
+                            <i className="bi bi-arrow-counterclockwise text-warning"></i>
+                            <span>Restore Backup</span>
                           </Link>
                         </>
                       )}

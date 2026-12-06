@@ -11,9 +11,14 @@ class DatabaseBackupSetting extends Model
 {
     protected $fillable = [
         'enabled',
+        'email_delivery_enabled',
         'auth_mode',
         'schedule_time',
         'schedule_timezone',
+        'email_recipients',
+        'backup_password_encrypted',
+        'password_hint',
+        'include_checksum_in_email',
         'local_retention_days',
         'drive_retention_days',
         'google_client_id',
@@ -30,6 +35,7 @@ class DatabaseBackupSetting extends Model
     ];
 
     protected $hidden = [
+        'backup_password_encrypted',
         'google_client_secret_encrypted',
         'google_refresh_token_encrypted',
         'google_service_account_encrypted',
@@ -39,6 +45,8 @@ class DatabaseBackupSetting extends Model
     {
         return [
             'enabled' => 'boolean',
+            'email_delivery_enabled' => 'boolean',
+            'include_checksum_in_email' => 'boolean',
             'local_retention_days' => 'integer',
             'drive_retention_days' => 'integer',
             'last_run_at' => 'datetime',
@@ -60,114 +68,87 @@ class DatabaseBackupSetting extends Model
 
         return static::create([
             'enabled' => (bool) config('backup.enabled', true),
-            'auth_mode' => (string) config('backup.google_drive.auth_mode', 'oauth'),
+            'email_delivery_enabled' => (bool) config('backup.email_delivery_enabled', true),
+            'include_checksum_in_email' => true,
+            'auth_mode' => 'email',
             'schedule_time' => (string) config('backup.schedule_time', '02:00'),
             'schedule_timezone' => (string) config('backup.schedule_timezone', 'Asia/Kolkata'),
-            'local_retention_days' => (int) config('backup.local_retention_days', 7),
-            'drive_retention_days' => (int) config('backup.drive_retention_days', 30),
-            'google_subfolder_name' => (string) (config('backup.google_drive.subfolder_name') ?: 'Guru_Hospital_DB_Backups'),
+            'email_recipients' => trim((string) config('backup.email_recipients', '')) ?: null,
+            'local_retention_days' => (int) config('backup.local_retention_days', 14),
+            'drive_retention_days' => (int) config('backup.local_retention_days', 14),
         ]);
     }
 
-    public function setGoogleClientSecret(?string $plain): void
+    public function setBackupPassword(?string $plain): void
     {
         $trimmed = trim((string) $plain);
-        $this->google_client_secret_encrypted = $trimmed !== '' ? Crypt::encryptString($trimmed) : null;
+        $this->backup_password_encrypted = $trimmed !== '' ? Crypt::encryptString($trimmed) : null;
     }
 
-    public function getGoogleClientSecret(): ?string
+    public function getBackupPassword(): ?string
     {
-        $dbSecret = $this->decryptNullable($this->google_client_secret_encrypted);
-        return $dbSecret ?: (config('backup.google_drive.client_secret') ?: null);
+        return $this->decryptNullable($this->backup_password_encrypted);
     }
 
-    public function setGoogleRefreshToken(?string $plain): void
+    public function hasBackupPassword(): bool
     {
-        $trimmed = trim((string) $plain);
-        $this->google_refresh_token_encrypted = $trimmed !== '' ? Crypt::encryptString($trimmed) : null;
+        return $this->getBackupPassword() !== null;
     }
 
-    public function getGoogleRefreshToken(): ?string
+    /**
+     * Parse configured recipient email addresses into a unique normalized list.
+     *
+     * @return list<string>
+     */
+    public function parsedEmailRecipients(): array
     {
-        $dbToken = $this->decryptNullable($this->google_refresh_token_encrypted);
-        return $dbToken ?: (config('backup.google_drive.refresh_token') ?: null);
-    }
-
-    public function setGoogleServiceAccountJson(?string $json): void
-    {
-        $trimmed = trim((string) $json);
-        $this->google_service_account_encrypted = $trimmed !== '' ? Crypt::encryptString($trimmed) : null;
-    }
-
-    public function getGoogleServiceAccountJson(): ?string
-    {
-        $dbJson = $this->decryptNullable($this->google_service_account_encrypted);
-        if ($dbJson) {
-            return $dbJson;
+        $raw = trim((string) $this->email_recipients);
+        if ($raw === '') {
+            return [];
         }
 
-        $envJson = config('backup.google_drive.service_account_json');
-        if (is_string($envJson) && trim($envJson) !== '') {
-            if (is_file($envJson) && is_readable($envJson)) {
-                return file_get_contents($envJson) ?: null;
+        $parts = preg_split('/[\s,;]+/', $raw) ?: [];
+        $valid = [];
+
+        foreach ($parts as $part) {
+            $email = mb_strtolower(trim($part));
+            if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                $valid[$email] = $email;
             }
-            return trim($envJson);
         }
 
-        return null;
+        return array_values($valid);
     }
 
-    public function effectiveClientId(): ?string
+    public function isEmailDeliveryConfigured(?EmailSecuritySetting $emailSetting = null): bool
     {
-        $val = trim((string) $this->google_client_id);
-        return $val !== '' ? $val : (config('backup.google_drive.client_id') ?: null);
+        $smtp = $emailSetting ?? EmailSecuritySetting::current();
+
+        return $this->hasBackupPassword()
+            && count($this->parsedEmailRecipients()) > 0
+            && $smtp->hasCompleteSmtpCredentials();
     }
 
-    public function effectiveFolderId(): ?string
+    public function toSafeArray(?EmailSecuritySetting $emailSetting = null): array
     {
-        $val = trim((string) $this->google_folder_id);
-        return $val !== '' ? $val : (config('backup.google_drive.folder_id') ?: null);
-    }
+        $smtp = $emailSetting ?? EmailSecuritySetting::current();
+        $recipients = $this->parsedEmailRecipients();
 
-    public function effectiveSubfolderName(): ?string
-    {
-        if ($this->google_subfolder_name !== null) {
-            $trimmed = trim($this->google_subfolder_name);
-            return $trimmed !== '' ? $trimmed : null;
-        }
-
-        $env = trim((string) config('backup.google_drive.subfolder_name', 'Guru_Hospital_DB_Backups'));
-        return $env !== '' ? $env : null;
-    }
-
-    public function isGoogleDriveConfigured(): bool
-    {
-        if ($this->auth_mode === 'service_account') {
-            return $this->getGoogleServiceAccountJson() !== null;
-        }
-
-        return $this->effectiveClientId() !== null
-            && $this->getGoogleClientSecret() !== null
-            && $this->getGoogleRefreshToken() !== null;
-    }
-
-    public function toSafeArray(): array
-    {
         return [
             'enabled' => (bool) $this->enabled,
-            'auth_mode' => $this->auth_mode ?: 'oauth',
+            'email_delivery_enabled' => (bool) $this->email_delivery_enabled,
             'schedule_time' => $this->schedule_time ?: '02:00',
             'schedule_timezone' => $this->schedule_timezone ?: 'Asia/Kolkata',
+            'email_recipients' => implode(', ', $recipients),
+            'recipients_count' => count($recipients),
+            'has_backup_password' => $this->hasBackupPassword(),
+            'password_hint' => $this->password_hint ?? '',
+            'include_checksum_in_email' => (bool) $this->include_checksum_in_email,
             'local_retention_days' => (int) $this->local_retention_days,
-            'drive_retention_days' => (int) $this->drive_retention_days,
-            'google_client_id' => $this->effectiveClientId() ?? '',
-            'has_client_secret' => $this->getGoogleClientSecret() !== null,
-            'has_refresh_token' => $this->getGoogleRefreshToken() !== null,
-            'has_service_account_json' => $this->getGoogleServiceAccountJson() !== null,
-            'google_connected_email' => $this->google_connected_email,
-            'google_folder_id' => $this->effectiveFolderId() ?? '',
-            'google_subfolder_name' => $this->effectiveSubfolderName() ?? '',
-            'is_drive_configured' => $this->isGoogleDriveConfigured(),
+            'is_smtp_configured' => $smtp->hasCompleteSmtpCredentials(),
+            'smtp_from_address' => $smtp->from_address ?? '',
+            'smtp_host' => $smtp->smtp_host ?? '',
+            'is_email_configured' => $this->isEmailDeliveryConfigured($smtp),
             'last_run_at' => $this->last_run_at?->toIso8601String(),
             'last_success_at' => $this->last_success_at?->toIso8601String(),
             'last_error' => $this->last_error,
