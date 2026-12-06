@@ -146,6 +146,9 @@ class DatabaseSeeder extends Seeder
 
         // 4. Seed Anesthesia Types
         $this->call(AnesthesiaTypeSeeder::class);
+
+        // 5. Seed Standard Procedure Templates & Surgery Names
+        $this->call(ProcedureTemplateSeeder::class);
     }
 }
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import Pagination from '../../Components/Pagination';
@@ -80,6 +80,13 @@ export default function MonthWiseReport({
   const [search, setSearch] = useState<string>(filters.search || '');
   const [surgeryType, setSurgeryType] = useState<string>(filters.surgery_type || '');
 
+  useEffect(() => {
+    setSelectedYear(filters.year);
+    setSelectedMonth(filters.month || 'all');
+    setSearch(filters.search || '');
+    setSurgeryType(filters.surgery_type || '');
+  }, [filters]);
+
   const handleYearChange = (year: number) => {
     setSelectedYear(year);
     router.get(
@@ -110,8 +117,7 @@ export default function MonthWiseReport({
   const handleReset = () => {
     setSearch('');
     setSurgeryType('');
-    setSelectedMonth('all');
-    router.get('/reports/month-wise', { year: selectedYear });
+    router.get('/reports/month-wise');
   };
 
   const handleExportCsv = () => {

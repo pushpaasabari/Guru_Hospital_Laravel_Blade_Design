@@ -338,7 +338,7 @@ class AdmissionInputNormalizationTest extends TestCase
 
         // Surgery report filters match individual team selections within multi-value strings
         $this->actingAs($this->nurse)
-            ->get('/reports/surgery?surgeon=' . urlencode('Karthik Rajan') . '&anaesthesia_type=' . urlencode('Epidural Anesthesia'))
+            ->get('/reports/surgery?all_dates=1&surgeon=' . urlencode('Karthik Rajan') . '&anaesthesia_type=' . urlencode('Epidural Anesthesia'))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Reports/SurgeryReport')

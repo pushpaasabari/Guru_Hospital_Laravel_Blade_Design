@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import Pagination from '../../Components/Pagination';
@@ -43,6 +43,7 @@ interface Props {
   filters: {
     date_from?: string;
     date_to?: string;
+    all_dates?: boolean;
     search?: string;
     department?: string;
     consultant?: string;
@@ -57,23 +58,44 @@ export default function MedicalReport({ medicalCases, metrics, filters, clinical
   const [search, setSearch] = useState(filters.search || '');
   const [dateFrom, setDateFrom] = useState(filters.date_from || '');
   const [dateTo, setDateTo] = useState(filters.date_to || '');
+  const [allDates, setAllDates] = useState(Boolean(filters.all_dates));
   const [department, setDepartment] = useState(filters.department || '');
   const [consultant, setConsultant] = useState(filters.consultant || '');
   const [status, setStatus] = useState(filters.status || '');
+
+  useEffect(() => {
+    setSearch(filters.search || '');
+    setDateFrom(filters.date_from || '');
+    setDateTo(filters.date_to || '');
+    setAllDates(Boolean(filters.all_dates));
+    setDepartment(filters.department || '');
+    setConsultant(filters.consultant || '');
+    setStatus(filters.status || '');
+  }, [filters]);
 
   const handleFilter = (e: React.FormEvent) => {
     e.preventDefault();
     router.get(
       '/reports/medical',
-      { search, date_from: dateFrom, date_to: dateTo, department, consultant, status },
+      { search, date_from: dateFrom, date_to: dateTo, all_dates: allDates ? '1' : '', department, consultant, status },
+      { preserveState: true }
+    );
+  };
+
+  const handleShowAllDates = () => {
+    setAllDates(true);
+    setDateFrom('');
+    setDateTo('');
+    router.get(
+      '/reports/medical',
+      { search, date_from: '', date_to: '', all_dates: '1', department, consultant, status },
       { preserveState: true }
     );
   };
 
   const handleReset = () => {
     setSearch('');
-    setDateFrom('');
-    setDateTo('');
+    setAllDates(false);
     setDepartment('');
     setConsultant('');
     setStatus('');
@@ -85,6 +107,7 @@ export default function MedicalReport({ medicalCases, metrics, filters, clinical
       search,
       date_from: dateFrom,
       date_to: dateTo,
+      all_dates: allDates ? '1' : '',
       department,
       consultant,
       status,
@@ -219,7 +242,10 @@ export default function MedicalReport({ medicalCases, metrics, filters, clinical
                 type="date"
                 className="form-control form-control-sm"
                 value={dateFrom}
-                onChange={(e) => setDateFrom(e.target.value)}
+                onChange={(e) => {
+                  setAllDates(false);
+                  setDateFrom(e.target.value);
+                }}
               />
             </div>
 
@@ -229,7 +255,10 @@ export default function MedicalReport({ medicalCases, metrics, filters, clinical
                 type="date"
                 className="form-control form-control-sm"
                 value={dateTo}
-                onChange={(e) => setDateTo(e.target.value)}
+                onChange={(e) => {
+                  setAllDates(false);
+                  setDateTo(e.target.value);
+                }}
               />
             </div>
 
@@ -260,7 +289,15 @@ export default function MedicalReport({ medicalCases, metrics, filters, clinical
               />
             </div>
 
-            <div className="col-12 d-flex justify-content-end gap-2 mt-2">
+            <div className="col-12 d-flex flex-wrap justify-content-end gap-2 mt-2">
+              <button
+                type="button"
+                onClick={handleShowAllDates}
+                className={`btn btn-sm px-3 ${allDates ? 'btn-primary' : 'btn-outline-secondary'}`}
+                style={{ borderRadius: '8px' }}
+              >
+                All Dates
+              </button>
               <button type="submit" className="btn btn-sm btn-primary px-3" style={{ borderRadius: '8px' }}>
                 <i className="bi bi-funnel me-1"></i> Apply Filter
               </button>
@@ -270,7 +307,7 @@ export default function MedicalReport({ medicalCases, metrics, filters, clinical
                 className="btn btn-sm btn-light border px-3"
                 style={{ borderRadius: '8px' }}
               >
-                Reset
+                Current Month / Reset
               </button>
             </div>
           </form>

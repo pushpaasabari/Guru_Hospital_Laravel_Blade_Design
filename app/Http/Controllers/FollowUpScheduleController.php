@@ -136,9 +136,7 @@ class FollowUpScheduleController extends Controller
 
             foreach ($calendar['doctorGroups'] as $group) {
                 foreach ($group['events'] as $ev) {
-                    $statusFlag = !empty($ev['is_overdue'])
-                        ? 'Overdue'
-                        : (!empty($ev['is_today']) ? 'Today' : 'Upcoming');
+                    $statusFlag = !empty($ev['is_today']) ? 'Today' : 'Scheduled';
 
                     $attender = implode(' ', array_filter([
                         $ev['attender_name'] ?? '',

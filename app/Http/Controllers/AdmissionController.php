@@ -13,6 +13,7 @@ use App\Models\ClinicalDropdownOption;
 use App\Models\ClinicalStaff;
 use App\Models\DocumentRevision;
 use App\Models\Newborn;
+use App\Models\ProcedureTemplate;
 use App\Services\AuditService;
 use App\Support\AdmissionInputNormalizer;
 use Carbon\Carbon;
@@ -201,10 +202,11 @@ class AdmissionController extends Controller
         $postopOrderGroups = ClinicalDropdownOption::groupedOptionsFor(
             ClinicalDropdownOption::TYPE_POSTOP_ORDER
         );
+        $procedureTemplates = ProcedureTemplate::cachedActive();
 
         return Inertia::render(
             'Admissions/Surgery',
-            compact('admission', 'clinicalStaff', 'anesthesiaTypes', 'postopOrderGroups')
+            compact('admission', 'clinicalStaff', 'anesthesiaTypes', 'postopOrderGroups', 'procedureTemplates')
         );
     }
 

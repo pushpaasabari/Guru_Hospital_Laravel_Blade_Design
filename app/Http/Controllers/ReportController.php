@@ -9,6 +9,7 @@ use App\Models\Newborn;
 use App\Services\DeliveryReportService;
 use App\Services\DocumentPackPdfService;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Inertia\Inertia;
@@ -25,17 +26,93 @@ class ReportController extends Controller
     }
 
     /**
+     * Resolve start and end ISO dates (Y-m-d) for the current calendar month in hospital timezone.
+     *
+     * @return array{0: string, 1: string, 2: Carbon}
+     */
+    protected function currentMonthWindow(): array
+    {
+        $now = Carbon::now(config('app.timezone') ?: 'Asia/Kolkata');
+
+        return [
+            $now->copy()->startOfMonth()->toDateString(),
+            $now->copy()->endOfMonth()->toDateString(),
+            $now,
+        ];
+    }
+
+    /**
+     * Resolve date-range filters with a current-month default when no explicit date or all-dates flag is passed.
+     *
+     * @return array{date_from: ?string, date_to: ?string, all_dates: bool}
+     */
+    protected function resolveDateRangeFilter(Request $request): array
+    {
+        if ($request->boolean('all_dates')) {
+            return ['date_from' => null, 'date_to' => null, 'all_dates' => true];
+        }
+
+        if ($request->exists('date_from') || $request->exists('date_to')) {
+            $dateFrom = trim((string) $request->input('date_from', ''));
+            $dateTo = trim((string) $request->input('date_to', ''));
+
+            if ($dateFrom === '' && $dateTo === '') {
+                return ['date_from' => null, 'date_to' => null, 'all_dates' => true];
+            }
+
+            return [
+                'date_from' => $dateFrom !== '' ? $dateFrom : null,
+                'date_to' => $dateTo !== '' ? $dateTo : null,
+                'all_dates' => false,
+            ];
+        }
+
+        [$monthStart, $monthEnd] = $this->currentMonthWindow();
+
+        return [
+            'date_from' => $monthStart,
+            'date_to' => $monthEnd,
+            'all_dates' => false,
+        ];
+    }
+
+    /**
+     * Apply inclusive date_from / date_to constraints on the given model column.
+     */
+    protected function applyDateBounds(Builder $query, string $column, ?string $dateFrom, ?string $dateTo): void
+    {
+        if ($dateFrom) {
+            $query->whereDate($column, '>=', $dateFrom);
+        }
+        if ($dateTo) {
+            $query->whereDate($column, '<=', $dateTo);
+        }
+    }
+
+    /**
      * Day Wise / Complete Daily Clinical Register Report
      * Covers: 1. Admissions, 2. Discharges, 3. Inpatients (Active Census)
      */
     public function day(Request $request, DocumentPackPdfService $pdfService)
     {
         $allDates = $request->boolean('all_dates') || $request->input('date') === 'all';
-        $dateFrom = $request->input('date_from');
-        $dateTo = $request->input('date_to');
-        $selectedDate = (!$allDates && !$dateFrom && !$dateTo)
-            ? ($request->input('date') ?: now()->toDateString())
-            : (string) $request->input('date', '');
+        $explicitDay = (!$allDates && $request->filled('date')) ? trim((string) $request->input('date')) : '';
+
+        if ($allDates) {
+            $dateFrom = null;
+            $dateTo = null;
+            $selectedDate = '';
+        } elseif ($explicitDay !== '') {
+            $dateFrom = null;
+            $dateTo = null;
+            $selectedDate = $explicitDay;
+        } else {
+            $range = $this->resolveDateRangeFilter($request);
+            $dateFrom = $range['date_from'];
+            $dateTo = $range['date_to'];
+            $allDates = $range['all_dates'];
+            $selectedDate = '';
+        }
 
         $dateBasis = (string) $request->input('date_basis', 'any');
         if (!in_array($dateBasis, ['any', 'admission', 'procedure', 'discharge'], true)) {
@@ -128,9 +205,10 @@ class ReportController extends Controller
         $applyCommonFilters($dischargesQuery);
 
         // 3. Active Inpatients (ward census as of selected/end date, or live in-admission when All Dates)
+        [, , $now] = $this->currentMonthWindow();
         $censusDate = (!$allDates && ($dateTo || $selectedDate !== ''))
             ? ($dateTo ?: $selectedDate)
-            : now()->toDateString();
+            : $now->toDateString();
 
         $inpatientsQuery = Admission::query()
             ->with('newborns')
@@ -291,16 +369,13 @@ class ReportController extends Controller
             ->latest('admission_at')
             ->latest('id');
 
-        $dateFrom = $request->input('date_from');
-        $dateTo = $request->input('date_to');
+        $dateRange = $this->resolveDateRangeFilter($request);
+        $dateFrom = $dateRange['date_from'];
+        $dateTo = $dateRange['date_to'];
+        $allDates = $dateRange['all_dates'];
         $dateField = $request->input('date_basis') === 'discharge' ? 'discharge_at' : 'admission_at';
 
-        if ($dateFrom) {
-            $query->whereDate($dateField, '>=', $dateFrom);
-        }
-        if ($dateTo) {
-            $query->whereDate($dateField, '<=', $dateTo);
-        }
+        $this->applyDateBounds($query, $dateField, $dateFrom, $dateTo);
 
         if ($search = trim((string) $request->input('search'))) {
             $query->where(function ($q) use ($search) {
@@ -413,18 +488,12 @@ class ReportController extends Controller
             return $adm->append(['resolved_mrd_no', 'payment_summary']);
         });
         $filters = $request->only([
-            'date_from',
-            'date_to',
-            'date_basis',
-            'search',
-            'payment_mode',
-            'surgery_type',
-            'format',
-            'status',
-            'handover_status',
-            'icd_status',
-            'per_page',
+            'date_basis', 'search', 'payment_mode',
+            'surgery_type', 'format', 'status', 'handover_status', 'icd_status', 'per_page',
         ]);
+        $filters['date_from'] = $dateFrom ?? '';
+        $filters['date_to'] = $dateTo ?? '';
+        $filters['all_dates'] = $allDates;
         $filters['date_basis'] = $request->input('date_basis', 'admission');
         $filters['per_page'] = $perPage;
 
@@ -444,13 +513,12 @@ class ReportController extends Controller
             ->with('newborns')
             ->latest('admission_at');
 
-        // Date range
-        if ($dateFrom = $request->input('date_from')) {
-            $query->whereDate('admission_at', '>=', $dateFrom);
-        }
-        if ($dateTo = $request->input('date_to')) {
-            $query->whereDate('admission_at', '<=', $dateTo);
-        }
+        // Date range (defaults to current calendar month unless all_dates or explicit dates passed)
+        $dateRange = $this->resolveDateRangeFilter($request);
+        $dateFrom = $dateRange['date_from'];
+        $dateTo = $dateRange['date_to'];
+        $allDates = $dateRange['all_dates'];
+        $this->applyDateBounds($query, 'admission_at', $dateFrom, $dateTo);
 
         // Search
         if ($search = trim((string) $request->input('search'))) {
@@ -529,7 +597,10 @@ class ReportController extends Controller
             $perPage = 25;
 
         $deliveries = $query->paginate($perPage)->withQueryString();
-        $filters = $request->only(['date_from', 'date_to', 'search', 'delivery_type', 'doctor', 'baby_sex', 'per_page']);
+        $filters = $request->only(['search', 'delivery_type', 'doctor', 'baby_sex', 'per_page']);
+        $filters['date_from'] = $dateFrom ?? '';
+        $filters['date_to'] = $dateTo ?? '';
+        $filters['all_dates'] = $allDates;
         $filters['per_page'] = $perPage;
 
         $clinicalStaff = ClinicalStaff::cachedActive();
@@ -553,6 +624,7 @@ class ReportController extends Controller
             'month',
             'date_from',
             'date_to',
+            'all_dates',
             'doctor',
             'format',
             'search',
@@ -763,13 +835,12 @@ class ReportController extends Controller
             ->latest('procedure_at')
             ->latest('admission_at');
 
-        // Date range
-        if ($dateFrom = $request->input('date_from')) {
-            $query->whereDate('admission_at', '>=', $dateFrom);
-        }
-        if ($dateTo = $request->input('date_to')) {
-            $query->whereDate('admission_at', '<=', $dateTo);
-        }
+        // Date range (defaults to current calendar month unless all_dates or explicit dates passed)
+        $dateRange = $this->resolveDateRangeFilter($request);
+        $dateFrom = $dateRange['date_from'];
+        $dateTo = $dateRange['date_to'];
+        $allDates = $dateRange['all_dates'];
+        $this->applyDateBounds($query, 'admission_at', $dateFrom, $dateTo);
 
         // Search
         if ($search = trim((string) $request->input('search'))) {
@@ -852,7 +923,10 @@ class ReportController extends Controller
             $perPage = 25;
 
         $surgeries = $query->paginate($perPage)->withQueryString();
-        $filters = $request->only(['date_from', 'date_to', 'search', 'surgeon', 'anaesthetist', 'anaesthesia_type', 'format', 'per_page']);
+        $filters = $request->only(['search', 'surgeon', 'anaesthetist', 'anaesthesia_type', 'format', 'per_page']);
+        $filters['date_from'] = $dateFrom ?? '';
+        $filters['date_to'] = $dateTo ?? '';
+        $filters['all_dates'] = $allDates;
         $filters['per_page'] = $perPage;
 
         $clinicalStaff = ClinicalStaff::cachedActive();
@@ -870,13 +944,12 @@ class ReportController extends Controller
             ->where('surgery_type', 'medical')
             ->latest('admission_at');
 
-        // Date range
-        if ($dateFrom = $request->input('date_from')) {
-            $query->whereDate('admission_at', '>=', $dateFrom);
-        }
-        if ($dateTo = $request->input('date_to')) {
-            $query->whereDate('admission_at', '<=', $dateTo);
-        }
+        // Date range (defaults to current calendar month unless all_dates or explicit dates passed)
+        $dateRange = $this->resolveDateRangeFilter($request);
+        $dateFrom = $dateRange['date_from'];
+        $dateTo = $dateRange['date_to'];
+        $allDates = $dateRange['all_dates'];
+        $this->applyDateBounds($query, 'admission_at', $dateFrom, $dateTo);
 
         // Search
         if ($search = trim((string) $request->input('search'))) {
@@ -950,7 +1023,10 @@ class ReportController extends Controller
             $perPage = 25;
 
         $medicalCases = $query->paginate($perPage)->withQueryString();
-        $filters = $request->only(['date_from', 'date_to', 'search', 'department', 'consultant', 'status', 'payment_mode', 'per_page']);
+        $filters = $request->only(['search', 'department', 'consultant', 'status', 'payment_mode', 'per_page']);
+        $filters['date_from'] = $dateFrom ?? '';
+        $filters['date_to'] = $dateTo ?? '';
+        $filters['all_dates'] = $allDates;
         $filters['per_page'] = $perPage;
 
         $clinicalStaff = ClinicalStaff::cachedActive();
@@ -963,12 +1039,26 @@ class ReportController extends Controller
      */
     public function monthWise(Request $request)
     {
-        $year = (int) $request->input('year', date('Y'));
+        [, , $now] = $this->currentMonthWindow();
+        $defaultYear = (int) $now->format('Y');
+
+        $year = (int) $request->input('year', $defaultYear);
         if ($year < 2020 || $year > 2040) {
-            $year = (int) date('Y');
+            $year = $defaultYear;
         }
 
-        $month = $request->input('month', 'all');
+        $rawMonth = trim((string) $request->input('month', ''));
+        if (strtolower($rawMonth) === 'all') {
+            $month = 'all';
+        } elseif ($rawMonth === '') {
+            $month = (string) $now->month;
+        } elseif (preg_match('/^\d{4}-(\d{1,2})$/', $rawMonth, $m) && (int) $m[1] >= 1 && (int) $m[1] <= 12) {
+            $month = (string) ((int) $m[1]);
+        } elseif (is_numeric($rawMonth) && (int) $rawMonth >= 1 && (int) $rawMonth <= 12) {
+            $month = (string) ((int) $rawMonth);
+        } else {
+            $month = (string) $now->month;
+        }
 
         // Available years for dropdown
         $minYear = Admission::min('admission_at') ? Carbon::parse(Admission::min('admission_at'))->year : $year;
@@ -1057,7 +1147,8 @@ class ReportController extends Controller
 
         // CSV Export
         if ($request->input('export') === 'csv') {
-            return $this->exportMonthWiseCsv($listQuery->get(), $year, $month !== 'all' ? $monthNames[(int) $month] : 'All_Months');
+            $periodLabel = $month !== 'all' ? ($monthNames[(int) $month] ?? 'Month') : 'All_Months';
+            return $this->exportMonthWiseCsv($listQuery->get(), $year, $periodLabel);
         }
 
         $perPage = (int) $request->input('per_page', 25);

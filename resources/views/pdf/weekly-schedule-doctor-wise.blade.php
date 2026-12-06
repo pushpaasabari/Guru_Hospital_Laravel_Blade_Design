@@ -245,7 +245,6 @@
         .type-review { background: #e0f2fe; color: #075985; border: 1px solid #38bdf8; }
         .type-suture_removal { background: #d1fae5; color: #065f46; border: 1px solid #10b981; }
 
-        .flag-overdue { color: #b91c1c; font-weight: 700; font-size: {{ !empty($isPdf) ? '6.8pt' : '9.5px' }}; }
         .flag-today { color: #0369a1; font-weight: 700; font-size: {{ !empty($isPdf) ? '6.8pt' : '9.5px' }}; }
         .flag-est { color: #64748b; font-style: italic; font-size: {{ !empty($isPdf) ? '6.8pt' : '9.5px' }}; }
 
@@ -311,10 +310,9 @@
             <div class="kpi-sub">Wound / suture check</div>
         </div>
         <div class="kpi-card">
-            <div class="kpi-lbl">Due Today / Overdue</div>
-            <div class="kpi-val" style="color: {{ $weekSummary['overdue'] > 0 ? '#b91c1c' : '#0f172a' }};">
-                {{ $weekSummary['today'] }} <span style="font-size: 11px; font-weight: 400; color: #64748b;">Today</span>
-                / {{ $weekSummary['overdue'] }} <span style="font-size: 11px; font-weight: 400; color: #64748b;">Overdue</span>
+            <div class="kpi-lbl">Due Today</div>
+            <div class="kpi-val" style="color: #0369a1;">
+                {{ $weekSummary['today'] }} <span style="font-size: 11px; font-weight: 400; color: #64748b;">Scheduled Today</span>
             </div>
             <div class="kpi-sub">Timezone: Asia/Kolkata (IST)</div>
         </div>
@@ -384,8 +382,6 @@
                                 <div class="meta-line">{{ $ev['day_full'] }}</div>
                                 @if(!empty($ev['is_today']))
                                     <div class="flag-today">DUE TODAY</div>
-                                @elseif(!empty($ev['is_overdue']))
-                                    <div class="flag-overdue">OVERDUE</div>
                                 @endif
                             </td>
                             <td>

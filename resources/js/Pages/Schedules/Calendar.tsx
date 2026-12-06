@@ -212,9 +212,7 @@ function ScheduleEventCard({
 
   return (
     <div
-      className={`fg-cal-event-card ${
-        ev.is_today ? 'is-today' : ev.is_overdue ? 'is-overdue' : ''
-      }`}
+      className={`fg-cal-event-card ${ev.is_today ? 'is-today' : ''}`}
     >
       <div className="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
         <div className="d-flex flex-wrap align-items-center gap-1">
@@ -233,11 +231,6 @@ function ScheduleEventCard({
           {ev.is_today && (
             <span className="badge bg-primary" style={{ fontSize: '10px' }}>
               Due Today
-            </span>
-          )}
-          {!ev.is_today && ev.is_overdue && (
-            <span className="badge bg-danger" style={{ fontSize: '10px' }}>
-              Overdue
             </span>
           )}
         </div>
@@ -617,7 +610,6 @@ export default function ScheduleCalendar({ calendar }: Props) {
             <div className="h3 fw-bold text-dark mt-2 mb-0">{activeSummary.total}</div>
             <div className="text-muted small mt-1" style={{ fontSize: '11px' }}>
               {activeSummary.doctors_count} doc(s) &bull; {activeSummary.today} today
-              {activeSummary.overdue > 0 ? ` • ${activeSummary.overdue} overdue` : ''}
             </div>
           </button>
         </div>
@@ -1294,7 +1286,7 @@ export default function ScheduleCalendar({ calendar }: Props) {
                                       className="text-start border rounded text-truncate d-block w-100"
                                       style={{
                                         background: meta.bg,
-                                        borderColor: ev.is_overdue ? '#dc2626' : meta.border,
+                                        borderColor: meta.border,
                                         color: meta.color,
                                         fontSize: '11px',
                                         lineHeight: 1.35,
@@ -1651,11 +1643,6 @@ export default function ScheduleCalendar({ calendar }: Props) {
                                 {ev.is_today && (
                                   <span className="badge bg-primary mt-1" style={{ fontSize: '10px' }}>
                                     Due Today
-                                  </span>
-                                )}
-                                {!ev.is_today && ev.is_overdue && (
-                                  <span className="badge bg-danger mt-1" style={{ fontSize: '10px' }}>
-                                    Overdue
                                   </span>
                                 )}
                               </td>

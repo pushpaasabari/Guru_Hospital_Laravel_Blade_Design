@@ -207,7 +207,7 @@ class FollowUpScheduleCalendarTest extends TestCase
             'status' => 'approved',
         ]));
 
-        // CSV Export
+        // CSV Export (past dates must not display "Overdue")
         $csvResp = $this->actingAs($doctor)->get(route('schedules.weekly-export', [
             'week' => '2026-12-07',
             'format' => 'csv',
@@ -219,6 +219,30 @@ class FollowUpScheduleCalendarTest extends TestCase
         $this->assertStringContainsString('WEEKLY SUTURE CASE', $csv);
         $this->assertStringContainsString('Stent Removal', $csv);
         $this->assertStringContainsString('Suture Removal', $csv);
+        $this->assertStringNotContainsStringIgnoringCase('overdue', $csv);
+
+        // Blade template must not render any Overdue label even for past-dated events
+        Admission::create($this->admissionAttributes($doctor->id, [
+            'patient_name' => 'PAST FOLLOWUP CASE',
+            'uhid' => 'GH-WK-03',
+            'ip_no' => '2026/7103',
+            'consultant' => 'DR. N. JAYAPRAKASH',
+            'stent_removal_date' => '2026-12-07',
+            'status' => 'approved',
+        ]));
+        $calendar = app(\App\Services\FollowUpScheduleService::class)->buildCalendarData([
+            'view' => 'week',
+            'week' => '2026-12-07',
+        ]);
+        $weeklyHtml = view('pdf.weekly-schedule-doctor-wise', [
+            'calendar' => $calendar,
+            'doctorGroups' => $calendar['doctorGroups'],
+            'weekDays' => $calendar['weekDays'],
+            'weekSummary' => $calendar['weekSummary'],
+            'isPdf' => true,
+        ])->render();
+        $this->assertStringContainsString('PAST FOLLOWUP CASE', $weeklyHtml);
+        $this->assertStringNotContainsStringIgnoringCase('overdue', $weeklyHtml);
 
         // Playwright A4 Landscape PDF Export (all doctors doctor-wise)
         $pdfResp = $this->actingAs($doctor)->get(route('schedules.weekly-export', [

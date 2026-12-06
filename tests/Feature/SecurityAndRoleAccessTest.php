@@ -261,6 +261,11 @@ class SecurityAndRoleAccessTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page->component('AnesthesiaTypes/Index'));
 
         $this->actingAs($this->admin)
+            ->get(route('procedure-templates.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('ProcedureTemplates/Index'));
+
+        $this->actingAs($this->admin)
             ->get(route('downloads.index'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page->component('Downloads/Index'));

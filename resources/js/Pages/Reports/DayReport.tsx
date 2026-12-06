@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Head, router } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import DayReportSectionTable, { DayRecord, DaySectionKey } from '../../Components/DayReportSectionTable';
@@ -69,6 +69,18 @@ export default function DayReport({ sections, metrics, filters, clinicalStaff }:
   const toLocalIso = (d: Date) =>
     `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
+  useEffect(() => {
+    setSelectedDate(filters.date || '');
+    setDateFrom(filters.date_from || '');
+    setDateTo(filters.date_to || '');
+    setSectionFilter(filters.section || 'all');
+    setAllDates(Boolean(filters.all_dates));
+    setSearch(filters.search || '');
+    setSurgeryType(filters.surgery_type || '');
+    setFormat(filters.format || '');
+    setSurgeon(filters.surgeon || '');
+  }, [filters]);
+
   const buildQueryParams = (overrides: Record<string, any> = {}) => ({
     date: (overrides.all_dates ?? allDates) ? 'all' : (overrides.date ?? selectedDate),
     date_from: overrides.date_from ?? dateFrom,
@@ -98,24 +110,34 @@ export default function DayReport({ sections, metrics, filters, clinicalStaff }:
     );
   };
 
+  const handleThisMonth = () => {
+    const now = new Date();
+    const start = toLocalIso(new Date(now.getFullYear(), now.getMonth(), 1));
+    const end = toLocalIso(new Date(now.getFullYear(), now.getMonth() + 1, 0));
+    setAllDates(false);
+    setSelectedDate('');
+    setDateFrom(start);
+    setDateTo(end);
+    router.get(
+      '/reports/day',
+      buildQueryParams({ date: '', date_from: start, date_to: end, all_dates: false }),
+      { preserveState: true }
+    );
+  };
+
   const handleAllDatesToggle = (checked: boolean) => {
     setAllDates(checked);
     if (checked) {
       setDateFrom('');
       setDateTo('');
+      setSelectedDate('');
       router.get(
         '/reports/day',
         buildQueryParams({ date: 'all', date_from: '', date_to: '', all_dates: true }),
         { preserveState: true }
       );
     } else {
-      const today = toLocalIso(new Date());
-      setSelectedDate(today);
-      router.get(
-        '/reports/day',
-        buildQueryParams({ date: today, all_dates: false }),
-        { preserveState: true }
-      );
+      handleThisMonth();
     }
   };
 
@@ -125,10 +147,6 @@ export default function DayReport({ sections, metrics, filters, clinicalStaff }:
   };
 
   const handleReset = () => {
-    const today = toLocalIso(new Date());
-    setSelectedDate(today);
-    setDateFrom('');
-    setDateTo('');
     setSectionFilter('all');
     setAllDates(false);
     setSearch('');
@@ -169,8 +187,11 @@ export default function DayReport({ sections, metrics, filters, clinicalStaff }:
     }
   };
 
-  const todayIso = toLocalIso(new Date());
-  const yesterdayIso = toLocalIso(new Date(Date.now() - 86400000));
+  const nowDate = new Date();
+  const todayIso = toLocalIso(nowDate);
+  const yesterdayIso = toLocalIso(new Date(nowDate.getTime() - 86400000));
+  const monthStartIso = toLocalIso(new Date(nowDate.getFullYear(), nowDate.getMonth(), 1));
+  const monthEndIso = toLocalIso(new Date(nowDate.getFullYear(), nowDate.getMonth() + 1, 0));
 
   const visibleSections: DaySectionKey[] =
     sectionFilter === 'admissions' || sectionFilter === 'discharges' || sectionFilter === 'inpatients'
@@ -333,9 +354,11 @@ export default function DayReport({ sections, metrics, filters, clinicalStaff }:
                 type="date"
                 className="form-control form-control-sm"
                 value={allDates ? '' : selectedDate}
-                disabled={allDates || Boolean(dateFrom) || Boolean(dateTo)}
+                disabled={allDates}
                 onChange={(e) => {
                   setAllDates(false);
+                  setDateFrom('');
+                  setDateTo('');
                   setSelectedDate(e.target.value);
                 }}
               />
@@ -422,6 +445,7 @@ export default function DayReport({ sections, metrics, filters, clinicalStaff }:
                 value={dateFrom}
                 onChange={(e) => {
                   setAllDates(false);
+                  setSelectedDate('');
                   setDateFrom(e.target.value);
                 }}
               />
@@ -435,6 +459,7 @@ export default function DayReport({ sections, metrics, filters, clinicalStaff }:
                 value={dateTo}
                 onChange={(e) => {
                   setAllDates(false);
+                  setSelectedDate('');
                   setDateTo(e.target.value);
                 }}
               />
@@ -442,6 +467,13 @@ export default function DayReport({ sections, metrics, filters, clinicalStaff }:
 
             <div className="col-12 col-md-8 d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2">
               <div className="d-flex flex-wrap align-items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleThisMonth}
+                  className={`btn btn-sm ${!allDates && !selectedDate && dateFrom === monthStartIso && dateTo === monthEndIso ? 'btn-primary' : 'btn-outline-secondary'}`}
+                >
+                  This Month
+                </button>
                 <button
                   type="button"
                   onClick={() => handleQuickDate(todayIso)}

@@ -26,6 +26,7 @@ interface Props {
     date_from?: string;
     date_to?: string;
     date_basis?: string;
+    all_dates?: boolean;
     search?: string;
     payment_mode?: string;
     surgery_type?: string;
@@ -53,6 +54,7 @@ export default function MrdReport({ records, metrics, filters }: Props) {
     date_from: filters.date_from || '',
     date_to: filters.date_to || '',
     date_basis: filters.date_basis || 'admission',
+    all_dates: filters.all_dates ? '1' : '',
     search: filters.search || '',
     payment_mode: filters.payment_mode || '',
     surgery_type: filters.surgery_type || '',

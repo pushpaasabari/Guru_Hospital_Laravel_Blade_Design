@@ -134,6 +134,13 @@ export default function Index({ anesthesiaTypes }: Props) {
           >
             <i className="bi bi-capsule me-1"></i> Anesthesia Types ({anesthesiaTypes.length})
           </button>
+          <Link
+            href="/procedure-templates"
+            className="btn btn-sm btn-light border-0 text-muted"
+            style={{ borderRadius: '8px', fontWeight: 500 }}
+          >
+            <i className="bi bi-file-earmark-medical me-1"></i> Procedure Templates
+          </Link>
         </div>
       </div>
 

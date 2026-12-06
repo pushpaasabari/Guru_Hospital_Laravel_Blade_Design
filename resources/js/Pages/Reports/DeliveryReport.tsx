@@ -272,8 +272,6 @@ export default function DeliveryReport({
       if (
         v !== '' &&
         !(k === 'category' && v === 'all') &&
-        !(k === 'year' && v === 'all') &&
-        !(k === 'month' && v === 'all') &&
         !(k === 'date_basis' && v === 'admission')
       ) {
         clean[k] = v;
@@ -304,7 +302,9 @@ export default function DeliveryReport({
 
   const applyMonth = (nextMonth: string) => {
     setMonthFilter(nextMonth);
-    router.get('/reports/delivery', buildQueryParams({ month: nextMonth }), {
+    setDateFrom('');
+    setDateTo('');
+    router.get('/reports/delivery', buildQueryParams({ month: nextMonth, date_from: '', date_to: '' }), {
       preserveState: true,
       preserveScroll: true,
     });
@@ -319,8 +319,6 @@ export default function DeliveryReport({
     setCategory('all');
     setDeliveryMode('');
     setDateBasis('admission');
-    setYearFilter('all');
-    setMonthFilter('all');
     setDateFrom('');
     setDateTo('');
     setDoctor('');
@@ -1122,7 +1120,10 @@ export default function DeliveryReport({
                 type="date"
                 className="form-control form-control-sm"
                 value={dateFrom}
-                onChange={(e) => setDateFrom(e.target.value)}
+                onChange={(e) => {
+                  setMonthFilter('all');
+                  setDateFrom(e.target.value);
+                }}
               />
             </div>
 
@@ -1132,7 +1133,10 @@ export default function DeliveryReport({
                 type="date"
                 className="form-control form-control-sm"
                 value={dateTo}
-                onChange={(e) => setDateTo(e.target.value)}
+                onChange={(e) => {
+                  setMonthFilter('all');
+                  setDateTo(e.target.value);
+                }}
               />
             </div>
 

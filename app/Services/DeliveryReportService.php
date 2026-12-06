@@ -72,13 +72,43 @@ class DeliveryReportService
             $dateBasis = 'admission';
         }
 
+        $tzNow = Carbon::now(config('app.timezone') ?: 'Asia/Kolkata');
         $dateFrom = trim((string) ($filters['date_from'] ?? ''));
         $dateTo = trim((string) ($filters['date_to'] ?? ''));
-        $rawYear = trim((string) ($filters['year'] ?? 'all'));
-        $yearFilter = (is_numeric($rawYear) && (int) $rawYear >= 2020 && (int) $rawYear <= 2040)
-            ? (int) $rawYear
-            : 'all';
-        $rawMonth = trim((string) ($filters['month'] ?? 'all'));
+        $allDates = filter_var($filters['all_dates'] ?? false, FILTER_VALIDATE_BOOLEAN);
+
+        $hasExplicitYear = array_key_exists('year', $filters) && trim((string) $filters['year']) !== '';
+        $hasExplicitMonth = array_key_exists('month', $filters) && trim((string) $filters['month']) !== '';
+        $hasExplicitDateRange = $dateFrom !== '' || $dateTo !== '';
+
+        if ($allDates) {
+            $yearFilter = 'all';
+            $rawMonth = 'all';
+        } elseif ($hasExplicitDateRange && !$hasExplicitYear && !$hasExplicitMonth) {
+            $yearFilter = 'all';
+            $rawMonth = 'all';
+        } else {
+            $rawMonth = $hasExplicitMonth
+                ? trim((string) $filters['month'])
+                : ($hasExplicitYear ? 'all' : $tzNow->format('Y-m'));
+
+            if ($hasExplicitYear) {
+                $rawYear = trim((string) $filters['year']);
+            } elseif ($hasExplicitMonth && preg_match('/^(\d{4})-\d{2}$/', $rawMonth, $ym)) {
+                $rawYear = $ym[1];
+            } elseif ($hasExplicitMonth && is_numeric($rawMonth)) {
+                $rawYear = $tzNow->format('Y');
+            } elseif ($hasExplicitMonth) {
+                $rawYear = 'all';
+            } else {
+                $rawYear = $tzNow->format('Y');
+            }
+
+            $yearFilter = (is_numeric($rawYear) && (int) $rawYear >= 2020 && (int) $rawYear <= 2040)
+                ? (int) $rawYear
+                : 'all';
+        }
+
         $doctor = trim((string) ($filters['doctor'] ?? ''));
         $format = trim((string) ($filters['format'] ?? ''));
         $search = trim((string) ($filters['search'] ?? ''));
@@ -184,6 +214,7 @@ class DeliveryReportService
                 'month' => $resolvedMonthKey ?: 'all',
                 'date_from' => $dateFrom,
                 'date_to' => $dateTo,
+                'all_dates' => $allDates,
                 'doctor' => $doctor,
                 'format' => $format,
                 'search' => $search,

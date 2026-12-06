@@ -507,6 +507,10 @@ class ReportWorkflowTest extends TestCase
 
     public function test_mrd_report_filters_renders_and_exports_csv_png_and_pdf(): void
     {
+        $tz = config('app.timezone') ?: 'Asia/Kolkata';
+        $monthStartAt = now($tz)->startOfMonth()->addHours(9)->toDateTimeString();
+        $monthDischargeAt = now($tz)->startOfMonth()->addDays(2)->addHours(15)->toDateTimeString();
+
         $mrdSigned = $this->createAdmission([
             'patient_name' => 'MRD SIGNED PATIENT',
             'uhid' => 'GH-MRD-001',
@@ -516,8 +520,8 @@ class ReportWorkflowTest extends TestCase
             'diagnosis' => 'Ureteric Calculus',
             'surgery_type' => 'other',
             'procedure_done' => 'RIGHT URSL & DJ STENTING',
-            'admission_at' => '2026-11-24 09:00:00',
-            'discharge_at' => '2026-11-26 15:00:00',
+            'admission_at' => $monthStartAt,
+            'discharge_at' => $monthDischargeAt,
             'payment_mode' => 'Insurance',
             'format' => 'cmchistn',
             'insurance_type' => 'CMCHISTN',
@@ -601,5 +605,215 @@ class ReportWorkflowTest extends TestCase
         $pdfResp->assertOk();
         $this->assertEquals('application/pdf', (string) $pdfResp->headers->get('content-type'));
         $this->assertStringStartsWith('%PDF-', (string) $pdfResp->getContent());
+    }
+
+    public function test_all_reports_default_to_current_month_and_support_all_dates_override(): void
+    {
+        $tz = config('app.timezone') ?: 'Asia/Kolkata';
+        $nowTz = now($tz);
+        $monthStart = $nowTz->copy()->startOfMonth()->toDateString();
+        $monthEnd = $nowTz->copy()->endOfMonth()->toDateString();
+
+        $currAt = $nowTz->copy()->startOfMonth()->addHours(10)->toDateTimeString();
+        $prevAt = $nowTz->copy()->startOfMonth()->subDays(5)->addHours(10)->toDateTimeString();
+
+        // Prior month records (one per workflow)
+        $prevDel = $this->createAdmission([
+            'patient_name' => 'PREV MONTH DELIVERY',
+            'uhid' => 'GH-PREV-DEL',
+            'ip_no' => '2026/8101',
+            'surgery_type' => Admission::WORKFLOW_DELIVERY,
+            'procedure_done' => 'LSCS',
+            'diagnosis' => 'PRIMI | TERM',
+            'admission_at' => $prevAt,
+            'procedure_at' => $prevAt,
+        ]);
+        Newborn::create(['admission_id' => $prevDel->id, 'sex' => 'Male', 'birth_weight_kg' => 3.0]);
+
+        $this->createAdmission([
+            'patient_name' => 'PREV MONTH SURGERY',
+            'uhid' => 'GH-PREV-SUR',
+            'ip_no' => '2026/8102',
+            'surgery_type' => Admission::WORKFLOW_SURGICAL,
+            'procedure_done' => 'Laparoscopic Cholecystectomy',
+            'admission_at' => $prevAt,
+            'procedure_at' => $prevAt,
+        ]);
+
+        $this->createAdmission([
+            'patient_name' => 'PREV MONTH MEDICAL',
+            'uhid' => 'GH-PREV-MED',
+            'ip_no' => '2026/8103',
+            'surgery_type' => Admission::WORKFLOW_MEDICAL,
+            'diagnosis' => 'Viral Fever',
+            'admission_at' => $prevAt,
+        ]);
+
+        // Current month records (one per workflow)
+        $currDel = $this->createAdmission([
+            'patient_name' => 'CURR MONTH DELIVERY',
+            'uhid' => 'GH-CURR-DEL',
+            'ip_no' => '2026/8201',
+            'surgery_type' => Admission::WORKFLOW_DELIVERY,
+            'procedure_done' => 'Normal Delivery (FTND)',
+            'diagnosis' => 'G2P1L1 | AT TERM',
+            'admission_at' => $currAt,
+            'procedure_at' => $currAt,
+        ]);
+        Newborn::create(['admission_id' => $currDel->id, 'sex' => 'Female', 'birth_weight_kg' => 3.1]);
+
+        $this->createAdmission([
+            'patient_name' => 'CURR MONTH SURGERY',
+            'uhid' => 'GH-CURR-SUR',
+            'ip_no' => '2026/8202',
+            'surgery_type' => Admission::WORKFLOW_SURGICAL,
+            'procedure_done' => 'Hernia Repair',
+            'admission_at' => $currAt,
+            'procedure_at' => $nowTz->copy()->startOfMonth()->addHours(12)->toDateTimeString(),
+        ]);
+
+        $this->createAdmission([
+            'patient_name' => 'CURR MONTH MEDICAL',
+            'uhid' => 'GH-CURR-MED',
+            'ip_no' => '2026/8203',
+            'surgery_type' => Admission::WORKFLOW_MEDICAL,
+            'diagnosis' => 'Bronchitis',
+            'admission_at' => $currAt,
+        ]);
+
+        // 1. Day Report defaults to current month range
+        $this->actingAs($this->user)
+            ->get('/reports/day')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.date_from', $monthStart)
+                ->where('filters.date_to', $monthEnd)
+                ->where('filters.all_dates', false)
+                ->where('metrics.admissions_count', 3)
+            );
+
+        $this->actingAs($this->user)
+            ->get('/reports/day?all_dates=1')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.all_dates', true)
+                ->where('metrics.admissions_count', 6)
+            );
+
+        // 2. MRD Report defaults to current month
+        $this->actingAs($this->user)
+            ->get('/reports/mrd')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.date_from', $monthStart)
+                ->where('filters.date_to', $monthEnd)
+                ->where('filters.all_dates', false)
+                ->where('metrics.total_files', 3)
+            );
+
+        $this->actingAs($this->user)
+            ->get('/reports/mrd?all_dates=1')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.all_dates', true)
+                ->where('metrics.total_files', 6)
+            );
+
+        // 3. Birth Report defaults to current month
+        $this->actingAs($this->user)
+            ->get('/reports/birth')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.date_from', $monthStart)
+                ->where('filters.date_to', $monthEnd)
+                ->where('filters.all_dates', false)
+                ->where('metrics.total_deliveries', 1)
+                ->where('deliveries.data.0.patient_name', 'CURR MONTH DELIVERY')
+            );
+
+        $this->actingAs($this->user)
+            ->get('/reports/birth?all_dates=1')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.all_dates', true)
+                ->where('metrics.total_deliveries', 2)
+            );
+
+        // 4. Delivery Report defaults to current year & current month
+        $this->actingAs($this->user)
+            ->get('/reports/delivery')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.year', (string) $nowTz->format('Y'))
+                ->where('filters.month', $nowTz->format('Y-m'))
+                ->where('metrics.total_cases', 1)
+                ->where('rows.0.patient_name', 'CURR MONTH DELIVERY')
+            );
+
+        $this->actingAs($this->user)
+            ->get('/reports/delivery?year=all&month=all')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.year', 'all')
+                ->where('filters.month', 'all')
+                ->where('metrics.total_cases', 2)
+            );
+
+        // 5. Surgery Report defaults to current month
+        $this->actingAs($this->user)
+            ->get('/reports/surgery')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.date_from', $monthStart)
+                ->where('filters.date_to', $monthEnd)
+                ->where('filters.all_dates', false)
+                ->where('metrics.total_surgeries', 2)
+                ->where('surgeries.data.0.patient_name', 'CURR MONTH SURGERY')
+            );
+
+        $this->actingAs($this->user)
+            ->get('/reports/surgery?all_dates=1')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.all_dates', true)
+                ->where('metrics.total_surgeries', 4)
+            );
+
+        // 6. Medical Report defaults to current month
+        $this->actingAs($this->user)
+            ->get('/reports/medical')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.date_from', $monthStart)
+                ->where('filters.date_to', $monthEnd)
+                ->where('filters.all_dates', false)
+                ->where('metrics.total_medical_cases', 1)
+                ->where('medicalCases.data.0.patient_name', 'CURR MONTH MEDICAL')
+            );
+
+        $this->actingAs($this->user)
+            ->get('/reports/medical?all_dates=1')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.all_dates', true)
+                ->where('metrics.total_medical_cases', 2)
+            );
+
+        // 7. Month-Wise Report defaults to current year & current month
+        $this->actingAs($this->user)
+            ->get('/reports/month-wise')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.year', (int) $nowTz->format('Y'))
+                ->where('filters.month', (string) $nowTz->month)
+                ->where('admissions.total', 3)
+            );
+
+        $this->actingAs($this->user)
+            ->get('/reports/month-wise?month=all')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.month', 'all')
+            );
     }
 }

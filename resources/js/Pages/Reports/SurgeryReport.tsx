@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import Pagination from '../../Components/Pagination';
@@ -46,6 +46,7 @@ interface Props {
   filters: {
     date_from?: string;
     date_to?: string;
+    all_dates?: boolean;
     search?: string;
     surgeon?: string;
     anaesthetist?: string;
@@ -61,23 +62,60 @@ export default function SurgeryReport({ surgeries, metrics, filters, clinicalSta
   const [search, setSearch] = useState(filters.search || '');
   const [dateFrom, setDateFrom] = useState(filters.date_from || '');
   const [dateTo, setDateTo] = useState(filters.date_to || '');
+  const [allDates, setAllDates] = useState(Boolean(filters.all_dates));
   const [surgeon, setSurgeon] = useState(filters.surgeon || '');
   const [anaesthetist, setAnaesthetist] = useState(filters.anaesthetist || '');
   const [anaesthesiaType, setAnaesthesiaType] = useState(filters.anaesthesia_type || '');
+
+  useEffect(() => {
+    setSearch(filters.search || '');
+    setDateFrom(filters.date_from || '');
+    setDateTo(filters.date_to || '');
+    setAllDates(Boolean(filters.all_dates));
+    setSurgeon(filters.surgeon || '');
+    setAnaesthetist(filters.anaesthetist || '');
+    setAnaesthesiaType(filters.anaesthesia_type || '');
+  }, [filters]);
 
   const handleFilter = (e: React.FormEvent) => {
     e.preventDefault();
     router.get(
       '/reports/surgery',
-      { search, date_from: dateFrom, date_to: dateTo, surgeon, anaesthetist, anaesthesia_type: anaesthesiaType },
+      {
+        search,
+        date_from: dateFrom,
+        date_to: dateTo,
+        all_dates: allDates ? '1' : '',
+        surgeon,
+        anaesthetist,
+        anaesthesia_type: anaesthesiaType,
+      },
+      { preserveState: true }
+    );
+  };
+
+  const handleShowAllDates = () => {
+    setAllDates(true);
+    setDateFrom('');
+    setDateTo('');
+    router.get(
+      '/reports/surgery',
+      {
+        search,
+        date_from: '',
+        date_to: '',
+        all_dates: '1',
+        surgeon,
+        anaesthetist,
+        anaesthesia_type: anaesthesiaType,
+      },
       { preserveState: true }
     );
   };
 
   const handleReset = () => {
     setSearch('');
-    setDateFrom('');
-    setDateTo('');
+    setAllDates(false);
     setSurgeon('');
     setAnaesthetist('');
     setAnaesthesiaType('');
@@ -89,6 +127,7 @@ export default function SurgeryReport({ surgeries, metrics, filters, clinicalSta
       search,
       date_from: dateFrom,
       date_to: dateTo,
+      all_dates: allDates ? '1' : '',
       surgeon,
       anaesthetist,
       anaesthesia_type: anaesthesiaType,
@@ -213,7 +252,10 @@ export default function SurgeryReport({ surgeries, metrics, filters, clinicalSta
                 type="date"
                 className="form-control form-control-sm"
                 value={dateFrom}
-                onChange={(e) => setDateFrom(e.target.value)}
+                onChange={(e) => {
+                  setAllDates(false);
+                  setDateFrom(e.target.value);
+                }}
               />
             </div>
 
@@ -223,7 +265,10 @@ export default function SurgeryReport({ surgeries, metrics, filters, clinicalSta
                 type="date"
                 className="form-control form-control-sm"
                 value={dateTo}
-                onChange={(e) => setDateTo(e.target.value)}
+                onChange={(e) => {
+                  setAllDates(false);
+                  setDateTo(e.target.value);
+                }}
               />
             </div>
 
@@ -259,7 +304,15 @@ export default function SurgeryReport({ surgeries, metrics, filters, clinicalSta
               </select>
             </div>
 
-            <div className="col-12 d-flex justify-content-end gap-2 mt-2">
+            <div className="col-12 d-flex flex-wrap justify-content-end gap-2 mt-2">
+              <button
+                type="button"
+                onClick={handleShowAllDates}
+                className={`btn btn-sm px-3 ${allDates ? 'btn-primary' : 'btn-outline-secondary'}`}
+                style={{ borderRadius: '8px' }}
+              >
+                All Dates
+              </button>
               <button type="submit" className="btn btn-sm btn-primary px-3" style={{ borderRadius: '8px' }}>
                 <i className="bi bi-funnel me-1"></i> Apply Filter
               </button>
@@ -269,7 +322,7 @@ export default function SurgeryReport({ surgeries, metrics, filters, clinicalSta
                 className="btn btn-sm btn-light border px-3"
                 style={{ borderRadius: '8px' }}
               >
-                Reset
+                Current Month / Reset
               </button>
             </div>
           </form>

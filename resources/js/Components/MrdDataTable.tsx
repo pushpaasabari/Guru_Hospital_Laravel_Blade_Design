@@ -47,6 +47,7 @@ export interface MrdFilterQuery {
   date_from: string;
   date_to: string;
   date_basis: string;
+  all_dates?: string;
   search: string;
   payment_mode: string;
   surgery_type: string;
@@ -63,6 +64,7 @@ interface Props {
     date_from?: string;
     date_to?: string;
     date_basis?: string;
+    all_dates?: boolean;
     search?: string;
     payment_mode?: string;
     surgery_type?: string;
@@ -179,8 +181,9 @@ export default function MrdDataTable({
   const [dateFrom, setDateFrom] = useState<string>(initialFilters.date_from || '');
   const [dateTo, setDateTo] = useState<string>(initialFilters.date_to || '');
   const [dateBasis, setDateBasis] = useState<string>(initialFilters.date_basis || 'admission');
+  const [allDates, setAllDates] = useState<boolean>(Boolean(initialFilters.all_dates));
   const [showDateFilters, setShowDateFilters] = useState<boolean>(
-    Boolean(initialFilters.date_from || initialFilters.date_to)
+    Boolean(initialFilters.date_from || initialFilters.date_to || initialFilters.all_dates)
   );
   const [pageSize, setPageSize] = useState<number>(25);
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -191,6 +194,7 @@ export default function MrdDataTable({
     initialFilters.search ||
       initialFilters.date_from ||
       initialFilters.date_to ||
+      initialFilters.all_dates ||
       initialFilters.payment_mode ||
       initialFilters.surgery_type ||
       initialFilters.format ||
@@ -206,6 +210,7 @@ export default function MrdDataTable({
       date_from: dateFrom,
       date_to: dateTo,
       date_basis: dateBasis,
+      all_dates: allDates || (!dateFrom && !dateTo) ? '1' : '',
       search: searchQuery.trim(),
       payment_mode: categoryTab === 'insurance' ? 'insurance' : categoryTab === 'cash' ? 'cash' : '',
       surgery_type: workflowFilter !== 'all' ? workflowFilter : '',
@@ -223,6 +228,7 @@ export default function MrdDataTable({
     dateFrom,
     dateTo,
     dateBasis,
+    allDates,
     onFiltersChange,
   ]);
 
@@ -457,18 +463,21 @@ export default function MrdDataTable({
     setStatusFilter('all');
     setDateFrom('');
     setDateTo('');
+    setAllDates(false);
     setDateBasis('admission');
     setSortField('default');
     setCurrentPage(1);
   };
 
   const handleApplyServerDates = () => {
+    const useAllDates = allDates || (!dateFrom && !dateTo);
     router.get(
       '/reports/mrd',
       {
-        date_from: dateFrom,
-        date_to: dateTo,
+        date_from: useAllDates ? '' : dateFrom,
+        date_to: useAllDates ? '' : dateTo,
         date_basis: dateBasis,
+        all_dates: useAllDates ? '1' : '',
         search: searchQuery,
         surgery_type: workflowFilter !== 'all' ? workflowFilter : '',
         format: formatFilter !== 'all' ? formatFilter : '',
@@ -780,6 +789,7 @@ export default function MrdDataTable({
                 className="form-control form-control-sm shadow-none"
                 value={dateFrom}
                 onChange={(e) => {
+                  setAllDates(false);
                   setDateFrom(e.target.value);
                   setCurrentPage(1);
                 }}
@@ -795,6 +805,7 @@ export default function MrdDataTable({
                 className="form-control form-control-sm shadow-none"
                 value={dateTo}
                 onChange={(e) => {
+                  setAllDates(false);
                   setDateTo(e.target.value);
                   setCurrentPage(1);
                 }}
@@ -824,22 +835,36 @@ export default function MrdDataTable({
                 onClick={handleApplyServerDates}
                 className="btn btn-sm btn-outline-primary flex-grow-1"
                 style={{ borderRadius: '8px', fontSize: '12px' }}
-                title="Query server across full historical date range"
+                title="Query server for the selected date range"
               >
                 <i className="bi bi-cloud-arrow-down me-1"></i> Query Server
               </button>
-              {(dateFrom || dateTo) && (
+              {allDates ? (
                 <button
                   type="button"
-                  onClick={() => {
-                    setDateFrom('');
-                    setDateTo('');
-                    setCurrentPage(1);
-                  }}
+                  onClick={() =>
+                    router.get('/reports/mrd', { date_basis: dateBasis }, { preserveState: false })
+                  }
                   className="btn btn-sm btn-light border text-secondary"
                   style={{ borderRadius: '8px', fontSize: '12px' }}
                 >
-                  Clear
+                  This Month
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() =>
+                    router.get(
+                      '/reports/mrd',
+                      { all_dates: '1', date_basis: dateBasis },
+                      { preserveState: false }
+                    )
+                  }
+                  className="btn btn-sm btn-light border text-secondary"
+                  style={{ borderRadius: '8px', fontSize: '12px' }}
+                  title="Load all historical MRD records across all dates"
+                >
+                  All Dates
                 </button>
               )}
             </div>

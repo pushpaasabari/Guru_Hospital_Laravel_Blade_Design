@@ -44,6 +44,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapse }: Sidebar
 
   const adminPaths = [
     '/templates',
+    '/procedure-templates',
     '/clinical-staff',
     '/anesthesia-types',
     '/users',
@@ -468,6 +469,17 @@ export default function Sidebar({ collapsed = false, onToggleCollapse }: Sidebar
                           >
                             <i className="bi bi-capsule icon-anesthesia"></i>
                             <span>Anesthesia Types</span>
+                          </Link>
+
+                          <Link
+                            href="/procedure-templates"
+                            prefetch
+                            className={`fg-sidebar-sublink ${isLinkActive('/procedure-templates') ? 'active' : ''}`}
+                            onClick={closeMobile}
+                            title="Procedure Templates & Surgery Names"
+                          >
+                            <i className="bi bi-file-earmark-medical icon-templates"></i>
+                            <span>Procedure Templates</span>
                           </Link>
 
                           <Link

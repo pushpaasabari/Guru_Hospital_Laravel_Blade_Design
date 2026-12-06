@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import StaffSelect, { ClinicalStaffMember } from '../../Components/StaffSelect';
 import { toUpperCaseValue } from '../../utils/inputNormalizers';
@@ -13,7 +13,7 @@ import QuickAddDropdownModal, {
   SavedDropdownOption,
 } from '../../Components/QuickAddDropdownModal';
 import AdmissionStageNav from '../../Components/AdmissionStageNav';
-import { PROCEDURE_TEMPLATES } from '../../constants/procedureTemplates';
+import { PROCEDURE_TEMPLATES, ProcedureTemplate } from '../../constants/procedureTemplates';
 import {
   COMPLICATION_PRESETS,
   DRAIN_PRESETS,
@@ -138,11 +138,19 @@ interface AdmissionData {
   newborns?: Newborn[];
 }
 
+export interface ServerProcedureTemplate extends Omit<ProcedureTemplate, 'id' | 'category'> {
+  id: number | string;
+  slug?: string | null;
+  key?: string;
+  category: string;
+}
+
 interface Props {
   admission: AdmissionData;
   clinicalStaff?: ClinicalStaffMember[];
   anesthesiaTypes?: AnesthesiaTypeItem[];
   postopOrderGroups?: PostopOrderGroup[];
+  procedureTemplates?: ServerProcedureTemplate[];
 }
 
 export default function AdmissionsSurgery({
@@ -150,7 +158,28 @@ export default function AdmissionsSurgery({
   clinicalStaff = [],
   anesthesiaTypes = [],
   postopOrderGroups = [],
+  procedureTemplates,
 }: Props) {
+  const { auth } = usePage<{ auth?: { user?: { is_admin?: boolean } } }>().props;
+  const isAdmin = Boolean(auth?.user?.is_admin);
+  const activeProcedureTemplates: ServerProcedureTemplate[] =
+    procedureTemplates !== undefined ? procedureTemplates : PROCEDURE_TEMPLATES;
+  const procedureNameSuggestions = Array.from(
+    new Set([
+      ...activeProcedureTemplates.map((t) => t.procedureName).filter(Boolean),
+      ...(procedureTemplates === undefined
+        ? QUICK_PROCEDURE_PRESETS.map((p) => p.procedureName)
+        : []),
+    ])
+  );
+  const procedureDoneSuggestions = Array.from(
+    new Set([
+      ...activeProcedureTemplates.map((t) => t.procedureDone).filter(Boolean),
+      ...(procedureTemplates === undefined
+        ? QUICK_PROCEDURE_PRESETS.map((p) => p.procedureDone)
+        : []),
+    ])
+  );
   const isDelivery = admission.surgery_type === 'delivery';
   const isObservation = admission.surgery_type === 'observation';
   const isNonSurgical = isNonSurgicalWorkflow(admission.surgery_type);
@@ -354,7 +383,12 @@ export default function AdmissionsSurgery({
   const handleLoadProcedureTemplate = (templateId: string) => {
     setSelectedTemplateId(templateId);
     if (!templateId) return;
-    const tpl = PROCEDURE_TEMPLATES.find((t) => t.id === templateId);
+    const tpl = activeProcedureTemplates.find(
+      (t) =>
+        String(t.id) === String(templateId) ||
+        t.slug === templateId ||
+        t.key === templateId
+    );
     if (!tpl) return;
 
     setData((prev) => ({
@@ -367,7 +401,7 @@ export default function AdmissionsSurgery({
       complications: tpl.complications || prev.complications,
       specimen: tpl.specimen || prev.specimen,
       drain: tpl.drain || prev.drain,
-      blood_loss_ml: tpl.bloodLossMl !== undefined ? String(tpl.bloodLossMl) : prev.blood_loss_ml,
+      blood_loss_ml: tpl.bloodLossMl !== undefined && tpl.bloodLossMl !== null ? String(tpl.bloodLossMl) : prev.blood_loss_ml,
       icd_code: tpl.icdCode || prev.icd_code,
       anaesthesia_type: tpl.anesthesiaType || prev.anaesthesia_type,
     }));
@@ -398,7 +432,13 @@ export default function AdmissionsSurgery({
     }));
 
     if (preset.templateId) {
-      setSelectedTemplateId(preset.templateId);
+      const matchedTpl = activeProcedureTemplates.find(
+        (t) =>
+          t.slug === preset.templateId ||
+          t.key === preset.templateId ||
+          String(t.id) === String(preset.templateId)
+      );
+      setSelectedTemplateId(matchedTpl ? String(matchedTpl.id) : preset.templateId);
     }
     if (preset.hasStent) {
       setHasStent(true);
@@ -714,7 +754,19 @@ export default function AdmissionsSurgery({
               )}
 
               <div className={isDelivery ? 'col-md-4' : 'col-md-5'}>
-                <label className="form-label">Procedure / Surgery Name</label>
+                <div className="d-flex justify-content-between align-items-center mb-1">
+                  <label className="form-label mb-0">Procedure / Surgery Name</label>
+                  {isAdmin && (
+                    <Link
+                      href="/procedure-templates"
+                      className="small text-primary text-decoration-none fw-semibold"
+                      style={{ fontSize: '11.5px' }}
+                      title="Add, edit, or delete Procedure Templates & Surgery Names"
+                    >
+                      <i className="bi bi-sliders me-1"></i>Manage
+                    </Link>
+                  )}
+                </div>
                 <input
                   type="text"
                   list="procedure-name-datalist"
@@ -735,7 +787,7 @@ export default function AdmissionsSurgery({
                   placeholder="e.g. Lower Segment Caesarean Section (LSCS) / Left URSL with DJ Stenting"
                 />
                 <datalist id="procedure-name-datalist">
-                  {Array.from(new Set(QUICK_PROCEDURE_PRESETS.map((p) => p.procedureName))).map((opt) => (
+                  {procedureNameSuggestions.map((opt) => (
                     <option key={opt} value={opt} />
                   ))}
                 </datalist>
@@ -791,7 +843,7 @@ export default function AdmissionsSurgery({
                   placeholder="e.g. Emergency LSCS with Pfannenstiel Incision & Bilateral Tubal Ligation"
                 />
                 <datalist id="procedure-done-datalist">
-                  {Array.from(new Set(QUICK_PROCEDURE_PRESETS.map((p) => p.procedureDone))).map((opt) => (
+                  {procedureDoneSuggestions.map((opt) => (
                     <option key={opt} value={opt} />
                   ))}
                 </datalist>
@@ -1019,16 +1071,28 @@ export default function AdmissionsSurgery({
                 aria-label="Quick Load Operative Procedure Template"
               >
                 <option value="">-- Quick Load Standard Note (Max 5 Lines) --</option>
-                {Array.from(new Set(PROCEDURE_TEMPLATES.map((t) => t.category))).map((cat) => (
+                {Array.from(new Set(activeProcedureTemplates.map((t) => t.category))).map((cat) => (
                   <optgroup key={cat} label={cat}>
-                    {PROCEDURE_TEMPLATES.filter((t) => t.category === cat).map((tpl) => (
-                      <option key={tpl.id} value={tpl.id}>
-                        {tpl.name}
-                      </option>
-                    ))}
+                    {activeProcedureTemplates
+                      .filter((t) => t.category === cat)
+                      .map((tpl) => (
+                        <option key={String(tpl.id)} value={String(tpl.id)}>
+                          {tpl.name}
+                        </option>
+                      ))}
                   </optgroup>
                 ))}
               </select>
+              {isAdmin && (
+                <Link
+                  href="/procedure-templates"
+                  className="btn btn-sm btn-outline-primary"
+                  style={{ borderRadius: '8px', fontSize: '12px' }}
+                  title="Add, edit, or delete Procedure Templates & Surgery Names"
+                >
+                  <i className="bi bi-sliders me-1"></i> Manage Templates
+                </Link>
+              )}
             </div>
           </div>
           <div className="card-body">

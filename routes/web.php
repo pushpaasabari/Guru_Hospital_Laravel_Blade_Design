@@ -14,6 +14,7 @@ use App\Http\Controllers\DocumentPackController;
 use App\Http\Controllers\DownloadsController;
 use App\Http\Controllers\FollowUpScheduleController;
 use App\Http\Controllers\PasswordSettingsController;
+use App\Http\Controllers\ProcedureTemplateController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\TemplateController;
 use App\Http\Controllers\UserController;
@@ -117,6 +118,13 @@ Route::middleware('auth')->group(function () {
     // Templates Management (Admins)
     Route::get('/templates', [TemplateController::class, 'index'])->name('templates.index');
     Route::put('/templates/{template}', [TemplateController::class, 'update'])->name('templates.update');
+
+    // Procedure Templates & Surgery Names Management (Admins)
+    Route::get('/procedure-templates', [ProcedureTemplateController::class, 'index'])->name('procedure-templates.index');
+    Route::post('/procedure-templates', [ProcedureTemplateController::class, 'store'])->name('procedure-templates.store');
+    Route::put('/procedure-templates/{procedureTemplate}', [ProcedureTemplateController::class, 'update'])->name('procedure-templates.update');
+    Route::delete('/procedure-templates/{procedureTemplate}', [ProcedureTemplateController::class, 'destroy'])->name('procedure-templates.destroy');
+    Route::patch('/procedure-templates/{procedureTemplate}/toggle', [ProcedureTemplateController::class, 'toggleActive'])->name('procedure-templates.toggle');
 
     // User Management (Admins)
     Route::get('/users', [UserController::class, 'index'])->name('users.index');

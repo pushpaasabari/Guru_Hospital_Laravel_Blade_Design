@@ -305,9 +305,22 @@ class DeliveryReportTest extends TestCase
         Newborn::create(['admission_id' => $decTwins->id, 'sex' => 'Male', 'birth_weight_kg' => '2.45']);
         Newborn::create(['admission_id' => $decTwins->id, 'sex' => 'Female', 'birth_weight_kg' => '2.30']);
 
-        // Default all-years view aggregates active months cleanly
+        // Default view scopes to current calendar month when no explicit filters are provided
+        $nowTz = now(config('app.timezone') ?: 'Asia/Kolkata');
         $this->actingAs($doctor)
             ->get(route('reports.delivery'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.year', (string) $nowTz->format('Y'))
+                ->where('filters.month', $nowTz->format('Y-m'))
+                ->where('metrics.total_cases', 1)
+                ->has('rows', 1)
+                ->where('rows.0.patient_name', 'DEC G3 TWINS')
+            );
+
+        // Explicit all-years / all-months view aggregates active months cleanly
+        $this->actingAs($doctor)
+            ->get(route('reports.delivery', ['year' => 'all', 'month' => 'all']))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->has('monthlyBreakdown', 2)
