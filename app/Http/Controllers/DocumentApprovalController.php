@@ -39,8 +39,7 @@ class DocumentApprovalController extends Controller
             );
         });
 
-        return redirect()->route('documents.preview', $admission)
-            ->with('status', 'Document pack submitted for clinical review.');
+        return $this->redirectAfterTransition($request, $admission, 'Document pack submitted for clinical review.');
     }
 
     public function approve(Request $request, Admission $admission): RedirectResponse
@@ -73,8 +72,11 @@ class DocumentApprovalController extends Controller
             );
         });
 
-        return redirect()->route('documents.preview', $admission)
-            ->with('status', 'Document pack has been clinically approved and is now ready for final PDF generation.');
+        return $this->redirectAfterTransition(
+            $request,
+            $admission,
+            'Document pack has been clinically approved and is now ready for final PDF generation.'
+        );
     }
 
     public function returnForCorrection(Request $request, Admission $admission): RedirectResponse
@@ -111,8 +113,16 @@ class DocumentApprovalController extends Controller
             );
         });
 
-        return redirect()->route('documents.preview', $admission)
-            ->with('status', 'Document pack has been returned for correction.');
+        return $this->redirectAfterTransition($request, $admission, 'Document pack has been returned for correction.');
+    }
+
+    private function redirectAfterTransition(Request $request, Admission $admission, string $message): RedirectResponse
+    {
+        if ($request->boolean('stay')) {
+            return back()->with('status', $message);
+        }
+
+        return redirect()->route('documents.preview', $admission)->with('status', $message);
     }
 }
 

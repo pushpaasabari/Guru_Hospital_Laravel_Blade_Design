@@ -10,6 +10,7 @@ import {
   formatSummaryFormatShortLabel,
 } from '../utils/dischargeFormatter';
 import { resolveMrdNo } from '../utils/inputNormalizers';
+import { openDocumentPreview } from '../utils/documentPreviewModal';
 
 export interface MrdRecord {
   id: number;
@@ -501,9 +502,9 @@ export default function MrdDataTable({
       className: 'fw-semibold',
     },
     {
-      type: 'inertia',
+      type: 'button',
       label: 'Review Document Pack',
-      href: `/admissions/${item.id}/documents/preview`,
+      onClick: () => openDocumentPreview(item.id),
       iconClass: 'bi bi-eye text-primary',
       className: 'fw-semibold',
     },

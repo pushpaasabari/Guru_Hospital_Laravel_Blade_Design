@@ -13,6 +13,7 @@ import {
 import AdmissionStageNav from '../../Components/AdmissionStageNav';
 import PatientNameInput from '../../Components/PatientNameInput';
 import PaymentInsuranceFields, { normalizePaymentMode } from '../../Components/PaymentInsuranceFields';
+import { openDocumentPreview } from '../../utils/documentPreviewModal';
 import {
   CLINICAL_WORKFLOW_OPTIONS,
   DISCHARGE_SUMMARY_FORMAT_OPTIONS,
@@ -219,9 +220,13 @@ export default function AdmissionsEdit({ admission, clinicalStaff = [] }: Props)
           </p>
         </div>
         <div className="d-flex flex-wrap gap-2">
-          <Link href={`/admissions/${admission.id}/documents/preview`} className="btn btn-sm btn-outline-secondary">
+          <button
+            type="button"
+            onClick={() => openDocumentPreview(admission.id)}
+            className="btn btn-sm btn-outline-secondary"
+          >
             <i className="bi bi-file-earmark-text me-1"></i> Preview Documents
-          </Link>
+          </button>
           <Link href="/admissions" className="btn btn-sm btn-outline-secondary">
             <i className="bi bi-arrow-left me-1"></i> Back to Archive
           </Link>

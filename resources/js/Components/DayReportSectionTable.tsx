@@ -1,5 +1,4 @@
 import React from 'react';
-import { Link } from '@inertiajs/react';
 import { formatDate, formatDateTime } from '../utils/dateFormatter';
 import {
   formatBirthVaccinesText,
@@ -7,6 +6,7 @@ import {
   formatSummaryFormatShortLabel,
 } from '../utils/dischargeFormatter';
 import { isNaturalDeliveryCase } from '../utils/deliveryMode';
+import { openDocumentPreview } from '../utils/documentPreviewModal';
 
 export interface NewbornItem {
   id: number;
@@ -626,13 +626,14 @@ export default function DayReportSectionTable({ sectionKey, items, censusDate }:
                     )}
 
                     <td className="text-end pe-3 no-print" data-label="Action">
-                      <Link
-                        href={`/admissions/${item.id}/documents/preview`}
+                      <button
+                        type="button"
+                        onClick={() => openDocumentPreview(item.id)}
                         className="btn btn-sm btn-outline-secondary"
                         style={{ borderRadius: '8px', fontSize: '11.5px', padding: '4px 8px' }}
                       >
                         <i className="bi bi-eye me-1"></i> Review
-                      </Link>
+                      </button>
                     </td>
                   </tr>
                 );

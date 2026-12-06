@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from '@inertiajs/react';
+import { openDocumentPreview } from '../utils/documentPreviewModal';
 
 export type ActionDropdownItem =
   | { type: 'header'; label: string }
@@ -234,35 +235,35 @@ export function buildDocumentPreviewMenuItems(admissionId: number): ActionDropdo
   return [
     { type: 'header', label: 'Separate Document Previews' },
     {
-      type: 'inertia',
+      type: 'button',
       label: '1. Discharge Summary',
-      href: `/admissions/${admissionId}/documents/preview?doc=discharge_summary`,
+      onClick: () => openDocumentPreview(admissionId, { doc: 'discharge_summary' }),
       iconClass: 'bi bi-file-earmark-text text-primary',
     },
     {
-      type: 'inertia',
+      type: 'button',
       label: '2. Operation Theatre Notes',
-      href: `/admissions/${admissionId}/documents/preview?doc=operation_notes`,
+      onClick: () => openDocumentPreview(admissionId, { doc: 'operation_notes' }),
       iconClass: 'bi bi-journal-medical text-success',
     },
     {
-      type: 'inertia',
+      type: 'button',
       label: '3. MRD Inpatient Form',
-      href: `/admissions/${admissionId}/documents/preview?doc=mrd_form`,
+      onClick: () => openDocumentPreview(admissionId, { doc: 'mrd_form' }),
       iconClass: 'bi bi-file-earmark-check text-warning',
     },
     { type: 'divider' },
     {
-      type: 'inertia',
+      type: 'button',
       label: 'All Documents (Pack)',
-      href: `/admissions/${admissionId}/documents/preview?doc=all`,
+      onClick: () => openDocumentPreview(admissionId, { doc: 'all' }),
       iconClass: 'bi bi-collection text-dark',
       className: 'fw-semibold',
     },
     {
-      type: 'inertia',
+      type: 'button',
       label: 'Playwright PDF Preview',
-      href: `/admissions/${admissionId}/documents/preview?mode=pdf`,
+      onClick: () => openDocumentPreview(admissionId, { doc: 'all', mode: 'pdf' }),
       iconClass: 'bi bi-file-earmark-pdf-fill text-danger',
       className: 'text-danger fw-semibold',
     },
@@ -384,9 +385,9 @@ export function buildAdmissionRowActionMenuItems(
   const items: ActionDropdownItem[] = [
     { type: 'header', label: 'Review & Separate Previews' },
     {
-      type: 'inertia',
+      type: 'button',
       label: options.isArchive ? 'Preview Document Pack' : 'Review Document Pack',
-      href: `/admissions/${admissionId}/documents/preview`,
+      onClick: () => openDocumentPreview(admissionId, { doc: 'all' }),
       iconClass: 'bi bi-eye text-primary',
       className: 'fw-semibold',
     },

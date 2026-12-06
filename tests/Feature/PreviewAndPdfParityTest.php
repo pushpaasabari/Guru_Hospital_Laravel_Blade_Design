@@ -82,5 +82,15 @@ class PreviewAndPdfParityTest extends TestCase
         $this->assertStringContainsString('28.12.2026', $a4Html);
         $this->assertStringContainsString('Alive <strong>FEMALE</strong> baby', $a4Html);
         $this->assertStringContainsString('26.11.2026 at 10:05 PM', $a4Html);
+
+        $modalResponse = $this->actingAs($doctor)->getJson(
+            route('documents.preview-data', ['admission' => $admission, 'doc' => 'operation_notes', 'mode' => 'pdf'])
+        );
+        $modalResponse->assertOk()
+            ->assertJsonPath('admission.id', $admission->id)
+            ->assertJsonPath('initialDoc', 'operation_notes')
+            ->assertJsonPath('initialMode', 'pdf')
+            ->assertJsonPath('digitalSummary.admission_at_formatted', '25.11.2026, 08:15 PM')
+            ->assertJsonPath('digitalSummary.newborn_cards.0.born', '26.11.2026 at 10:05 PM');
     }
 }

@@ -11,6 +11,7 @@ import QuickAddDropdownModal, {
 } from '../../Components/QuickAddDropdownModal';
 import { defaultMrdFromIp, resolveMrdNo, toUpperCaseValue } from '../../utils/inputNormalizers';
 import { isNonSurgicalWorkflow } from '../../utils/dischargeFormatter';
+import { openDocumentPreview } from '../../utils/documentPreviewModal';
 
 interface AdmissionData {
   id: number;
@@ -400,9 +401,13 @@ export default function AdmissionsDischarge({
           <Link href={`/admissions/${admission.id}/surgery`} className="btn btn-outline-secondary">
             <i className="bi bi-arrow-left me-1"></i> Back to Stage 4: {isNonSurgicalWorkflow(admission.surgery_type) ? 'Clinical Notes' : 'Labour / Surgery'}
           </Link>
-          <Link href={`/admissions/${admission.id}/documents/preview`} className="btn btn-outline-secondary">
+          <button
+            type="button"
+            onClick={() => openDocumentPreview(admission.id)}
+            className="btn btn-outline-secondary"
+          >
             <i className="bi bi-file-earmark-text me-1"></i> Preview Documents
-          </Link>
+          </button>
         </div>
       </div>
 

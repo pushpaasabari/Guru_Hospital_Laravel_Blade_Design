@@ -9,6 +9,7 @@ import ActionDropdown, {
 import DischargeIntimationModal from './DischargeIntimationModal';
 import Pagination from './Pagination';
 import { formatDate, parseWallClockParts } from '../utils/dateFormatter';
+import { openDocumentPreview } from '../utils/documentPreviewModal';
 import {
   CLINICAL_WORKFLOW_OPTIONS,
   DISCHARGE_SUMMARY_FORMAT_OPTIONS,
@@ -981,13 +982,13 @@ export default function AdmissionsDataTable({
                       </div>
 
                       <div className="d-flex flex-wrap align-items-center gap-2 pt-2 border-top border-light-subtle">
-                        <Link
-                          href={`/admissions/${item.id}/documents/preview`}
-                          prefetch
+                        <button
+                          type="button"
+                          onClick={() => openDocumentPreview(item.id)}
                           className="btn btn-sm btn-outline-secondary flex-grow-1 fw-semibold"
                         >
                           <i className="bi bi-eye me-1"></i> {isArchive ? 'Preview' : 'Review'}
-                        </Link>
+                        </button>
                         {renderRowActionDropdowns(item)}
                       </div>
                     </div>

@@ -4,6 +4,7 @@ import AppLayout from '../../Layouts/AppLayout';
 import Pagination from '../../Components/Pagination';
 import { formatDate, formatDateTime } from '../../utils/dateFormatter';
 import { downloadReportFile } from '../../utils/reportDownload';
+import { openDocumentPreview } from '../../utils/documentPreviewModal';
 
 interface Newborn {
   id: number;
@@ -537,13 +538,14 @@ export default function BirthReport({ deliveries, metrics, filters, clinicalStaf
                       </span>
                     </td>
                     <td className="text-end pe-4" data-label="Actions">
-                      <Link
-                        href={`/admissions/${item.id}/documents/preview`}
+                      <button
+                        type="button"
+                        onClick={() => openDocumentPreview(item.id)}
                         className="btn btn-sm btn-outline-secondary"
                         style={{ borderRadius: '8px', fontSize: '12px', padding: '4px 8px' }}
                       >
                         <i className="bi bi-eye me-1"></i> Review
-                      </Link>
+                      </button>
                     </td>
                   </tr>
                 ))

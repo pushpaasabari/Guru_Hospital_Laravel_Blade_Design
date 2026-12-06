@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import Pagination from '../../Components/Pagination';
 import { formatDate } from '../../utils/dateFormatter';
+import { openDocumentPreview } from '../../utils/documentPreviewModal';
 import {
   CLINICAL_WORKFLOW_OPTIONS,
   formatSummaryFormatShortLabel,
@@ -487,13 +488,14 @@ export default function MonthWiseReport({
                       </span>
                     </td>
                     <td className="text-end pe-4" data-label="Actions">
-                      <Link
-                        href={`/admissions/${item.id}/documents/preview`}
+                      <button
+                        type="button"
+                        onClick={() => openDocumentPreview(item.id)}
                         className="btn btn-sm btn-outline-secondary"
                         style={{ borderRadius: '8px', fontSize: '12px', padding: '4px 8px' }}
                       >
                         <i className="bi bi-eye me-1"></i> Review
-                      </Link>
+                      </button>
                     </td>
                   </tr>
                 ))

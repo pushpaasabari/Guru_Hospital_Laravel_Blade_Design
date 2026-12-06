@@ -4,6 +4,7 @@ import AppLayout from '@/Layouts/AppLayout';
 import AdmissionStageNav from '@/Components/AdmissionStageNav';
 import ActionDropdown from '@/Components/ActionDropdown';
 import { isNonSurgicalWorkflow } from '@/utils/dischargeFormatter';
+import { openDocumentPreview } from '@/utils/documentPreviewModal';
 import { handleClinicalDelimitedInputChange, toUpperCaseValue } from '@/utils/inputNormalizers';
 import {
   CLINICAL_EXAM_PRESET_GROUPS,
@@ -120,9 +121,13 @@ export default function AdmissionsClinical({ admission }: Props) {
           <Link href={`/admissions/${admission.id}/edit`} className="btn btn-outline-secondary">
             <i className="bi bi-arrow-left me-1"></i> Back to Stage 1: Admission
           </Link>
-          <Link href={`/admissions/${admission.id}/documents/preview`} className="btn btn-outline-secondary">
+          <button
+            type="button"
+            onClick={() => openDocumentPreview(admission.id)}
+            className="btn btn-outline-secondary"
+          >
             <i className="bi bi-file-earmark-text me-1"></i> Preview Documents
-          </Link>
+          </button>
         </div>
       </div>
 

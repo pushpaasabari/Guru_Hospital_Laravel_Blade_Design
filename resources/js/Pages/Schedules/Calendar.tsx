@@ -3,6 +3,7 @@ import { Head, Link, router } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import { downloadReportFile } from '../../utils/reportDownload';
 import { CLINICAL_WORKFLOW_OPTIONS } from '../../utils/dischargeFormatter';
+import { openDocumentPreview } from '../../utils/documentPreviewModal';
 
 export type ScheduleType = 'stent_removal' | 'review' | 'suture_removal';
 
@@ -292,13 +293,14 @@ function ScheduleEventCard({
         </div>
 
         <div className="d-flex gap-2">
-          <Link
-            href={`/admissions/${ev.admission_id}/documents/preview`}
+          <button
+            type="button"
+            onClick={() => openDocumentPreview(ev.admission_id)}
             className="btn btn-sm btn-outline-dark py-1 px-2"
             style={{ fontSize: '12px' }}
           >
             <i className="bi bi-eye me-1"></i>Review
-          </Link>
+          </button>
           <Link
             href={
               ev.type === 'stent_removal'
@@ -1855,13 +1857,14 @@ export default function ScheduleCalendar({ calendar }: Props) {
                               </td>
                               <td className="text-end no-print">
                                 <div className="d-inline-flex gap-1">
-                                  <Link
-                                    href={`/admissions/${ev.admission_id}/documents/preview`}
+                                  <button
+                                    type="button"
+                                    onClick={() => openDocumentPreview(ev.admission_id)}
                                     className="btn btn-sm btn-outline-dark"
                                     title="Preview Document Pack"
                                   >
                                     <i className="bi bi-eye"></i>
-                                  </Link>
+                                  </button>
                                   <Link
                                     href={
                                       ev.type === 'stent_removal'
@@ -2041,12 +2044,13 @@ export default function ScheduleCalendar({ calendar }: Props) {
                                 </td>
                                 <td className="text-end">
                                   <div className="d-inline-flex gap-1">
-                                    <Link
-                                      href={`/admissions/${ev.admission_id}/documents/preview`}
+                                    <button
+                                      type="button"
+                                      onClick={() => openDocumentPreview(ev.admission_id)}
                                       className="btn btn-sm btn-outline-dark"
                                     >
                                       Review
-                                    </Link>
+                                    </button>
                                     <Link
                                       href={
                                         ev.type === 'stent_removal'

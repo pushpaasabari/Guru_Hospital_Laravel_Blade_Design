@@ -1,5 +1,6 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
+import { openDocumentPreview } from '../../utils/documentPreviewModal';
 
 interface User {
   id: number;
@@ -72,9 +73,13 @@ export default function History({ admission }: Props) {
             {admission.uhid}, IP: {admission.ip_no})
           </p>
         </div>
-        <Link href={`/admissions/${admission.id}/documents/preview`} prefetch className="btn btn-outline-secondary">
-          <i className="bi bi-arrow-left me-1"></i> Back to Document Pack
-        </Link>
+        <button
+          type="button"
+          onClick={() => openDocumentPreview(admission.id)}
+          className="btn btn-outline-secondary"
+        >
+          <i className="bi bi-eye me-1"></i> Preview Document Pack
+        </button>
       </div>
 
       <div className="row g-4">

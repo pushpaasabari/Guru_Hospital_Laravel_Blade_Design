@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Admission;
 use App\Services\DischargeSummaryFormatter;
 use App\Services\DocumentPackPdfService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Inertia\Inertia;
@@ -13,6 +14,19 @@ use Inertia\Response as InertiaResponse;
 class DocumentPackController extends Controller
 {
     public function preview(Request $request, Admission $admission): InertiaResponse
+    {
+        return Inertia::render('Documents/Pack', $this->buildPreviewPayload($request, $admission));
+    }
+
+    public function modalData(Request $request, Admission $admission): JsonResponse
+    {
+        return response()->json($this->buildPreviewPayload($request, $admission));
+    }
+
+    /**
+     * Build the authorized clinical pack payload shared by standalone page and modal preview.
+     */
+    private function buildPreviewPayload(Request $request, Admission $admission): array
     {
         $this->authorize('view', $admission);
         $admission->loadDocumentRelations(true);
@@ -50,12 +64,12 @@ class DocumentPackController extends Controller
             'surgical_advice' => $admission->isSurgical() ? $admission->formatted_surgical_advice : null,
         ];
 
-        return Inertia::render('Documents/Pack', [
+        return [
             'admission' => $admission,
             'digitalSummary' => $digitalSummary,
             'initialDoc' => $initialDoc,
             'initialMode' => $initialMode,
-        ]);
+        ];
     }
 
     public function pdf(Request $request, Admission $admission, DocumentPackPdfService $pdfService, ?string $type = null): Response

@@ -13,6 +13,7 @@ import QuickAddDropdownModal, {
   SavedDropdownOption,
 } from '../../Components/QuickAddDropdownModal';
 import AdmissionStageNav from '../../Components/AdmissionStageNav';
+import { openDocumentPreview } from '../../utils/documentPreviewModal';
 import { PROCEDURE_TEMPLATES, ProcedureTemplate } from '../../constants/procedureTemplates';
 import {
   COMPLICATION_PRESETS,
@@ -705,9 +706,13 @@ export default function AdmissionsSurgery({
           <Link href={`/admissions/${admission.id}/test-reports`} className="btn btn-outline-secondary">
             <i className="bi bi-arrow-left me-1"></i> Back to Stage 3: Test Reports
           </Link>
-          <Link href={`/admissions/${admission.id}/documents/preview`} className="btn btn-outline-secondary">
+          <button
+            type="button"
+            onClick={() => openDocumentPreview(admission.id)}
+            className="btn btn-outline-secondary"
+          >
             <i className="bi bi-file-earmark-text me-1"></i> Preview Documents
-          </Link>
+          </button>
         </div>
       </div>
 

@@ -3,6 +3,7 @@ import { Head, Link, router } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import { downloadReportFile } from '../../utils/reportDownload';
 import { DISCHARGE_SUMMARY_FORMAT_OPTIONS } from '../../utils/dischargeFormatter';
+import { openDocumentPreview } from '../../utils/documentPreviewModal';
 
 export type DeliveryCategoryKey =
   | 'all'
@@ -1289,13 +1290,14 @@ export default function DeliveryReport({
                       : '—'}
                   </span>
                   <div className="d-flex gap-1">
-                    <Link
-                      href={`/admissions/${row.id}/documents/preview`}
+                    <button
+                      type="button"
+                      onClick={() => openDocumentPreview(row.id)}
                       className="btn btn-sm btn-outline-dark py-1 px-2"
                       style={{ fontSize: '12px' }}
                     >
                       <i className="bi bi-eye me-1"></i>Review
-                    </Link>
+                    </button>
                     <Link
                       href={`/admissions/${row.id}/edit`}
                       className="btn btn-sm btn-outline-primary py-1 px-2"
@@ -1392,13 +1394,14 @@ export default function DeliveryReport({
                       )}
                     </td>
                     <td className="text-end pe-4 no-print">
-                      <Link
-                        href={`/admissions/${row.id}/documents/preview`}
+                      <button
+                        type="button"
+                        onClick={() => openDocumentPreview(row.id)}
                         className="btn btn-sm btn-outline-secondary"
                         style={{ borderRadius: '8px', fontSize: '12px' }}
                       >
                         <i className="bi bi-eye me-1"></i> Review
-                      </Link>
+                      </button>
                     </td>
                   </tr>
                 ))

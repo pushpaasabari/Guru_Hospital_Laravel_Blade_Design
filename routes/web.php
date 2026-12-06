@@ -73,6 +73,8 @@ Route::middleware('auth')->group(function () {
     // Document Review, Approval & PDF Generation
     Route::get('/admissions/{admission}/documents/preview', [DocumentPackController::class, 'preview'])->name('documents.preview');
     Route::get('/documents/{admission}/preview', [DocumentPackController::class, 'preview']);
+    Route::get('/admissions/{admission}/documents/preview-data', [DocumentPackController::class, 'modalData'])->name('documents.preview-data');
+    Route::get('/documents/{admission}/preview-data', [DocumentPackController::class, 'modalData']);
     Route::post('/admissions/{admission}/documents/submit-review', [DocumentApprovalController::class, 'submitForReview'])->name('documents.submit-review');
     Route::post('/admissions/{admission}/documents/approve', [DocumentApprovalController::class, 'approve'])->name('documents.approve');
     Route::post('/admissions/{admission}/documents/return', [DocumentApprovalController::class, 'returnForCorrection'])->name('documents.return');

@@ -1,6 +1,7 @@
 import { ReactNode, useState } from 'react';
 import { usePage } from '@inertiajs/react';
 import Sidebar from '../Components/Sidebar';
+import DocumentPreviewModal from '../Components/DocumentPreviewModal';
 
 interface Props {
   children: ReactNode;
@@ -75,6 +76,8 @@ export default function AppLayout({ children }: Props) {
           {children}
         </main>
       </div>
+
+      <DocumentPreviewModal />
     </div>
   );
 }

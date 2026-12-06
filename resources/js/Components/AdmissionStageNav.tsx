@@ -6,6 +6,7 @@ import {
   isNonSurgicalWorkflow,
 } from '../utils/dischargeFormatter';
 import { getPatientNameInitial } from '../utils/inputNormalizers';
+import { openDocumentPreview } from '../utils/documentPreviewModal';
 
 export interface AdmissionStageNavProps {
   currentStage: 'admission' | 'clinical' | 'surgery' | 'test-reports' | 'discharge';
@@ -148,14 +149,14 @@ export default function AdmissionStageNav({ currentStage, admission }: Admission
             </div>
 
             <div className="d-flex gap-2 w-100 w-sm-auto justify-content-sm-end">
-              <Link
-                href={`/admissions/${admission.id}/documents/preview`}
-                prefetch
+              <button
+                type="button"
+                onClick={() => openDocumentPreview(admission.id)}
                 className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center justify-content-center gap-1.5 flex-grow-1 flex-sm-grow-0"
               >
                 <i className="bi bi-file-earmark-text"></i>
                 <span>Preview Document Pack</span>
-              </Link>
+              </button>
             </div>
           </div>
         </div>

@@ -174,5 +174,20 @@ class DocumentApprovalWorkflowTest extends TestCase
             'approved_by' => $this->doctor->id,
         ]);
     }
+
+    public function test_modal_preview_data_requires_auth_and_approval_supports_stay_on_origin_page(): void
+    {
+        $this->getJson(route('documents.preview-data', $this->admission))
+            ->assertUnauthorized();
+
+        $this->admission->update(['status' => 'ready_for_review']);
+
+        $response = $this->actingAs($this->doctor)
+            ->from('/dashboard')
+            ->post(route('documents.approve', $this->admission), ['stay' => 1]);
+
+        $response->assertRedirect('/dashboard');
+        $this->assertEquals('approved', $this->admission->fresh()->status);
+    }
 }
 
