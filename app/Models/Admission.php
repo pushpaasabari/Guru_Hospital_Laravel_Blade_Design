@@ -221,14 +221,65 @@ class Admission extends Model
      *
      * @return array{counts: array<string, int>, admissions: \Illuminate\Contracts\Pagination\LengthAwarePaginator, filters: array<string, mixed>}
      */
-    public static function buildDirectoryListing(Request $request, int $defaultPerPage = 50): array
-    {
-        $statusCounts = static::query()
+    public static function buildDirectoryListing(
+        Request $request,
+        int $defaultPerPage = 50,
+        bool $defaultCurrentMonth = false
+    ): array {
+        $timezone = (string) (config('app.timezone') ?: 'Asia/Kolkata');
+        $resolvedFrom = $request->input('date_from');
+        $resolvedTo = $request->input('date_to');
+        $allDates = false;
+
+        if ($defaultCurrentMonth) {
+            if ($request->boolean('all_dates')) {
+                $resolvedFrom = null;
+                $resolvedTo = null;
+                $allDates = true;
+            } elseif ($request->exists('date_from') || $request->exists('date_to')) {
+                $rawFrom = trim((string) $request->input('date_from', ''));
+                $rawTo = trim((string) $request->input('date_to', ''));
+                if ($rawFrom === '' && $rawTo === '') {
+                    $resolvedFrom = null;
+                    $resolvedTo = null;
+                    $allDates = true;
+                } else {
+                    $resolvedFrom = $rawFrom !== '' ? $rawFrom : null;
+                    $resolvedTo = $rawTo !== '' ? $rawTo : null;
+                }
+            } else {
+                $requestedMonth = trim((string) $request->input('month', ''));
+                $anchor = ($requestedMonth !== '' && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $requestedMonth))
+                    ? Carbon::createFromFormat('Y-m', $requestedMonth, $timezone)->startOfMonth()
+                    : Carbon::now($timezone)->startOfMonth();
+
+                $resolvedFrom = $anchor->toDateString();
+                $resolvedTo = $anchor->copy()->endOfMonth()->toDateString();
+            }
+        }
+
+        $applyDateBounds = static function (Builder $builder) use ($resolvedFrom, $resolvedTo): Builder {
+            if ($resolvedFrom) {
+                $builder->whereDate('admission_at', '>=', $resolvedFrom);
+            }
+            if ($resolvedTo) {
+                $builder->whereDate('admission_at', '<=', $resolvedTo);
+            }
+
+            return $builder;
+        };
+
+        $countsBase = static::query();
+        if ($defaultCurrentMonth) {
+            $applyDateBounds($countsBase);
+        }
+
+        $statusCounts = (clone $countsBase)
             ->selectRaw('status, COUNT(*) as total')
             ->groupBy('status')
             ->pluck('total', 'status');
 
-        $inAdmissionCount = (int) static::query()
+        $inAdmissionCount = (int) (clone $countsBase)
             ->whereNull('discharge_at')
             ->count();
 
@@ -246,8 +297,13 @@ class Admission extends Model
         $query = static::query()
             ->summaryColumns()
             ->with('newborns:id,admission_id')
-            ->applyDirectoryFilters($request)
-            ->latest('id');
+            ->applyDirectoryFilters($request);
+
+        if ($defaultCurrentMonth && !$allDates && !$request->filled('date_from') && !$request->filled('date_to')) {
+            $applyDateBounds($query);
+        }
+
+        $query->latest('id');
 
         $perPage = (int) $request->input('per_page', $defaultPerPage);
         if ($perPage < 5 || $perPage > 250) {
@@ -261,9 +317,10 @@ class Admission extends Model
             'format',
             'surgery_type',
             'consultant',
-            'date_from',
-            'date_to',
         ]);
+        $filters['date_from'] = $resolvedFrom ?: '';
+        $filters['date_to'] = $resolvedTo ?: '';
+        $filters['all_dates'] = $allDates;
         $filters['per_page'] = $perPage;
 
         return compact('counts', 'admissions', 'filters');

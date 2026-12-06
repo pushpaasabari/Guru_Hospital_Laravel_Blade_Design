@@ -1,5 +1,5 @@
-import React, { useState, useMemo } from 'react';
-import { Link } from '@inertiajs/react';
+import React, { useEffect, useState, useMemo } from 'react';
+import { Link, router } from '@inertiajs/react';
 import ActionDropdown, {
   buildAdmissionRowActionMenuItems,
   buildClinicalExamExportMenuItems,
@@ -67,6 +67,7 @@ export interface AdmissionsDataTableProps {
     consultant?: string;
     date_from?: string;
     date_to?: string;
+    all_dates?: boolean;
     per_page?: string | number;
   };
   auth: {
@@ -108,12 +109,34 @@ export default function AdmissionsDataTable({
   const [consultantFilter, setConsultantFilter] = useState(filters.consultant || 'all');
   const [dateFrom, setDateFrom] = useState(filters.date_from || '');
   const [dateTo, setDateTo] = useState(filters.date_to || '');
-  const [showDateFilters, setShowDateFilters] = useState<boolean>(Boolean(filters.date_from || filters.date_to));
+  const [showDateFilters, setShowDateFilters] = useState<boolean>(
+    isArchive ? Boolean(filters.date_from || filters.date_to) : false
+  );
   const [sortField, setSortField] = useState<SortField>('id');
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
   const [pageSize, setPageSize] = useState<number>(isArchive ? 25 : 10);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [intimationAdmission, setIntimationAdmission] = useState<any>(null);
+
+  useEffect(() => {
+    setSearchQuery(filters.search || '');
+    setStatusFilter(filters.status || 'all');
+    setFormatFilter(filters.format || 'all');
+    setWorkflowFilter(filters.surgery_type || 'all');
+    setConsultantFilter(filters.consultant || 'all');
+    setDateFrom(filters.date_from || '');
+    setDateTo(filters.date_to || '');
+    setCurrentPage(1);
+  }, [
+    filters.search,
+    filters.status,
+    filters.format,
+    filters.surgery_type,
+    filters.consultant,
+    filters.date_from,
+    filters.date_to,
+    filters.all_dates,
+  ]);
 
   const inAdmissionCount =
     counts.in_admission ?? admissions.data.filter((item) => !item.discharge_at || String(item.discharge_at).trim() === '').length;
@@ -169,6 +192,9 @@ export default function AdmissionsDataTable({
     setCurrentPage(1);
   };
 
+  const defaultDateFrom = !isArchive ? (filters.date_from || '') : '';
+  const defaultDateTo = !isArchive ? (filters.date_to || '') : '';
+
   // Reset all filters
   const handleResetFilters = () => {
     setSearchQuery('');
@@ -176,12 +202,20 @@ export default function AdmissionsDataTable({
     setFormatFilter('all');
     setWorkflowFilter('all');
     setConsultantFilter('all');
-    setDateFrom('');
-    setDateTo('');
+    setDateFrom(defaultDateFrom);
+    setDateTo(defaultDateTo);
     setSortField('id');
     setSortDirection('desc');
     setCurrentPage(1);
+
+    if (!isArchive && filters.all_dates) {
+      router.get('/dashboard', {}, { preserveScroll: true });
+    }
   };
+
+  const hasDateFilterOverride = isArchive
+    ? dateFrom !== '' || dateTo !== ''
+    : Boolean(filters.all_dates) || dateFrom !== defaultDateFrom || dateTo !== defaultDateTo;
 
   const isFiltered =
     searchQuery.trim() !== '' ||
@@ -189,8 +223,7 @@ export default function AdmissionsDataTable({
     formatFilter !== 'all' ||
     workflowFilter !== 'all' ||
     consultantFilter !== 'all' ||
-    dateFrom !== '' ||
-    dateTo !== '';
+    hasDateFilterOverride;
 
   // 1. Dynamic filtering
   const filteredItems = useMemo(() => {
@@ -436,9 +469,27 @@ export default function AdmissionsDataTable({
               <i className="bi bi-hospital fs-6"></i>
             </span>
             <div>
-              <h5 className="card-title mb-0 fw-bold text-dark" style={{ fontSize: '16px', letterSpacing: '-0.01em' }}>
-                {title}
-              </h5>
+              <div className="d-flex flex-wrap align-items-center gap-2">
+                <h5 className="card-title mb-0 fw-bold text-dark" style={{ fontSize: '16px', letterSpacing: '-0.01em' }}>
+                  {title}
+                </h5>
+                {!isArchive && (
+                  <span
+                    className={`badge border ${
+                      filters.all_dates
+                        ? 'bg-secondary-subtle text-dark border-secondary-subtle'
+                        : 'bg-primary-subtle text-primary border-primary-subtle'
+                    }`}
+                    style={{ fontSize: '11px', fontWeight: 600 }}
+                  >
+                    {filters.all_dates
+                      ? 'All Dates'
+                      : dateFrom && dateTo
+                      ? `${formatDate(dateFrom)} – ${formatDate(dateTo)}`
+                      : 'Current Month'}
+                  </span>
+                )}
+              </div>
               <div className="text-muted small" style={{ fontSize: '12px' }}>
                 {subtitle} &bull; {totalEntries} {totalEntries === 1 ? 'patient' : 'patients'} matching
               </div>
@@ -446,6 +497,30 @@ export default function AdmissionsDataTable({
           </div>
 
           <div className="d-flex flex-wrap align-items-center gap-2">
+            {!isArchive && (
+              <button
+                type="button"
+                onClick={() =>
+                  router.get(
+                    '/dashboard',
+                    filters.all_dates ? {} : { all_dates: 1 },
+                    { preserveScroll: true }
+                  )
+                }
+                className={`btn btn-sm d-flex align-items-center gap-1 shadow-none ${
+                  filters.all_dates ? 'btn-primary' : 'btn-outline-secondary'
+                }`}
+                style={{ borderRadius: '8px', fontSize: '12.5px' }}
+                title={
+                  filters.all_dates
+                    ? 'Switch back to Current Month Admissions Directory'
+                    : 'Show all historical admissions across all months'
+                }
+              >
+                <i className="bi bi-calendar3"></i>
+                <span>{filters.all_dates ? 'Current Month' : 'All Dates'}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={exportToCSV}
@@ -743,13 +818,46 @@ export default function AdmissionsDataTable({
                   className="btn btn-sm btn-outline-danger"
                   style={{ borderRadius: '8px', fontSize: '12px' }}
                   onClick={() => {
+                    if (!isArchive) {
+                      router.get('/dashboard', { all_dates: 1 }, { preserveScroll: true });
+                      return;
+                    }
                     setDateFrom('');
                     setDateTo('');
                     setCurrentPage(1);
                   }}
                 >
-                  Clear Dates
+                  {isArchive ? 'Clear Dates' : 'All Dates'}
                 </button>
+              )}
+              {!isArchive && (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline-primary"
+                    style={{ borderRadius: '8px', fontSize: '12px' }}
+                    onClick={() =>
+                      router.get(
+                        '/dashboard',
+                        dateFrom || dateTo
+                          ? { date_from: dateFrom, date_to: dateTo }
+                          : { all_dates: 1 },
+                        { preserveScroll: true }
+                      )
+                    }
+                    title="Fetch selected Admission Date range from database"
+                  >
+                    <i className="bi bi-cloud-arrow-down me-1"></i> Query Range
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-light border text-secondary"
+                    style={{ borderRadius: '8px', fontSize: '12px' }}
+                    onClick={() => router.get('/dashboard', {}, { preserveScroll: true })}
+                  >
+                    This Month
+                  </button>
+                </>
               )}
             </div>
           </div>

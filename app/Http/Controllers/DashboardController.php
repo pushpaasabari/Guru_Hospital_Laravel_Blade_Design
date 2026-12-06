@@ -12,7 +12,7 @@ class DashboardController extends Controller
 {
     public function index(Request $request): Response
     {
-        $listing = Admission::buildDirectoryListing($request, 50);
+        $listing = Admission::buildDirectoryListing($request, 50, true);
         $listing['monthlySummary'] = Admission::buildMonthlyDashboardSummary(
             $request->input('month')
         );

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import AppLayout from '../Layouts/AppLayout';
 import AdmissionsDataTable, { AdmissionItem } from '../Components/AdmissionsDataTable';
 
@@ -49,6 +49,9 @@ interface Props {
     status?: string;
     format?: string;
     surgery_type?: string;
+    date_from?: string;
+    date_to?: string;
+    all_dates?: boolean;
     per_page?: string | number;
   };
   auth: {
@@ -135,6 +138,15 @@ export default function Dashboard({ counts, monthlySummary, admissions, filters 
     setSelectedMonth(nextMonthKey);
     selectedMonthRef.current = nextMonthKey;
     fetchMonthlySummary(nextMonthKey);
+    router.get(
+      '/dashboard',
+      { month: nextMonthKey },
+      {
+        only: ['admissions', 'counts', 'filters'],
+        preserveState: true,
+        preserveScroll: true,
+      }
+    );
   };
 
   // Auto-refresh counts when the calendar month rolls over (e.g. midnight on the 1st in hospital timezone)

@@ -133,13 +133,17 @@ class DashboardMonthlySummaryTest extends TestCase
         $this->assertSame('2026-12-05 15:00:00', $novSubmittedInDec->fresh()->submitted_for_review_at?->format('Y-m-d H:i:s'));
         $this->assertSame('2026-12-05 15:00:00', $novApprovedInDec->fresh()->approved_at?->format('Y-m-d H:i:s'));
 
-        // Dashboard page keeps all-time datatable counts while scoping monthlySummary to Dec 2026
+        // Dashboard page scopes both monthlySummary AND Inpatient Admissions Directory to current month (Dec 2026)
         $this->actingAs($doctor)
             ->get(route('dashboard'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Dashboard')
-                ->where('counts.total', 8)
+                ->where('counts.total', 4)
+                ->has('admissions.data', 4)
+                ->where('filters.date_from', '2026-12-01')
+                ->where('filters.date_to', '2026-12-31')
+                ->where('filters.all_dates', false)
                 ->where('monthlySummary.totalPatients', 4)
                 ->where('monthlySummary.reviewPending', 2)
                 ->where('monthlySummary.approvedReady', 3)
@@ -150,6 +154,27 @@ class DashboardMonthlySummaryTest extends TestCase
                 ->where('monthlySummary.currentMonthKey', '2026-12')
                 ->where('monthlySummary.isCurrentMonth', true)
                 ->where('monthlySummary.timezone', 'Asia/Kolkata')
+            );
+
+        // Explicit all_dates=1 mode loads all historical admissions in Directory
+        $this->actingAs($doctor)
+            ->get(route('dashboard', ['all_dates' => 1]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('counts.total', 8)
+                ->has('admissions.data', 8)
+                ->where('filters.all_dates', true)
+            );
+
+        // Selecting a prior month via ?month=2026-11 scopes Directory to November 2026 cleanly
+        $this->actingAs($doctor)
+            ->get(route('dashboard', ['month' => '2026-11']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('counts.total', 4)
+                ->has('admissions.data', 4)
+                ->where('filters.date_from', '2026-11-01')
+                ->where('filters.date_to', '2026-11-30')
             );
 
         // API endpoint: default current month (December 2026)
