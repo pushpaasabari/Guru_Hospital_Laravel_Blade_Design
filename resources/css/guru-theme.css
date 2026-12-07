@@ -2584,6 +2584,16 @@ input[style*="text-transform: uppercase"]::placeholder {
   vertical-align: top;
 }
 
+.a4-preview-sheet .a4-inv-matrix-table,
+.a4-preview-sheet .a4-inv-matrix-table th,
+.a4-preview-sheet .a4-inv-matrix-table td,
+.a4-preview-sheet .a4-inv-param-cell,
+.a4-preview-sheet .a4-inv-val-cell,
+.a4-preview-sheet .a4-inv-val,
+.a4-preview-sheet .a4-inv-unit {
+  font-family: 'Courier New', Courier, monospace;
+}
+
 .a4-preview-sheet .a4-inv-matrix-table {
   margin-bottom: 7px;
 }

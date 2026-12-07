@@ -325,6 +325,7 @@
         margin-bottom: 4px;
         background: transparent;
         align-items: stretch;
+        font-family: 'Courier New', Courier, monospace;
     }
     .a4-inv-card {
         border: 0.75pt solid #D5E0E2;
@@ -404,6 +405,15 @@
         line-height: 1.16;
     }
     /* 6. Investigations Unified Matrix Table */
+    .a4-inv-matrix-table,
+    .a4-inv-matrix-table th,
+    .a4-inv-matrix-table td,
+    .a4-inv-param-cell,
+    .a4-inv-val-cell,
+    .a4-inv-val,
+    .a4-inv-unit {
+        font-family: 'Courier New', Courier, monospace;
+    }
     .a4-inv-matrix-table {
         margin-bottom: 4px;
     }
