@@ -13,6 +13,9 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
+    public const ROLE_SUPER_ADMIN = 'super_admin';
+    public const ROLE_ADMINISTRATOR = 'administrator';
+
     /**
      * The attributes that are mass assignable.
      *
@@ -58,9 +61,24 @@ class User extends Authenticatable
         ];
     }
 
+    public function isSuperAdmin(): bool
+    {
+        return $this->role === self::ROLE_SUPER_ADMIN;
+    }
+
     public function isAdmin(): bool
     {
-        return $this->role === 'administrator';
+        return in_array($this->role, [self::ROLE_SUPER_ADMIN, self::ROLE_ADMINISTRATOR], true);
+    }
+
+    public function canAccessBackupAndRestore(): bool
+    {
+        return $this->isSuperAdmin();
+    }
+
+    public function canManageEmailSecurity(): bool
+    {
+        return $this->isSuperAdmin();
     }
 
     public function isDoctor(): bool

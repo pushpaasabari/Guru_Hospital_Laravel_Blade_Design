@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\EmailSecuritySetting;
 use App\Services\AuditService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -12,9 +13,15 @@ use Inertia\Response;
 
 class AuthController extends Controller
 {
-    public function showLoginForm(): Response
+    public function showLoginForm(Request $request): Response
     {
-        return Inertia::render('Auth/Login');
+        $setting = EmailSecuritySetting::current();
+
+        return Inertia::render('Auth/Login', [
+            'smtpReady' => $setting->hasCompleteSmtpCredentials(),
+            'otpExpiryMinutes' => (int) ($setting->otp_expiry_minutes ?: 10),
+            'openForgotPassword' => $request->routeIs('password.request'),
+        ]);
     }
 
     public function login(Request $request): RedirectResponse

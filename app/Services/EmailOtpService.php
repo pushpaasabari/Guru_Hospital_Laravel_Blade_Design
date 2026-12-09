@@ -90,13 +90,14 @@ class EmailOtpService
     }
 
     /**
-     * Generate, persist (hashed), and email a 6-digit OTP to the authenticated user's email.
+     * Generate, persist (hashed), and email a 6-digit OTP to the user's email.
      */
     public function issueAndSendOtp(
         User $user,
         EmailSecuritySetting $setting,
         ?string $ipAddress = null,
-        ?string $userAgent = null
+        ?string $userAgent = null,
+        bool $isForgotPassword = false
     ): PasswordChangeOtp {
         $this->applyMailerConfiguration($setting);
 
@@ -130,6 +131,7 @@ class EmailOtpService
                 replyToEmail: $setting->reply_to_address ?: null,
                 senderFromAddress: $setting->from_address,
                 senderFromName: $setting->from_name ?: 'Guru Hospital',
+                isForgotPassword: $isForgotPassword,
             ));
         } catch (\Throwable $e) {
             $otpRecord->consumed_at = now();

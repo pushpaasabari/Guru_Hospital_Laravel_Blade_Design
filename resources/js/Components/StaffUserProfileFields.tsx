@@ -1,7 +1,8 @@
 import { useState } from 'react';
 
 export const STAFF_ROLE_OPTIONS = [
-  { value: 'administrator', label: 'Administrator (Full Access)' },
+  { value: 'super_admin', label: 'Super Admin (Full System, Backups & SMTP)' },
+  { value: 'administrator', label: 'Administrator (Users & Clinical Admin)' },
   { value: 'doctor', label: 'Doctor / Clinician (Can Review & Approve)' },
   { value: 'nursing_staff', label: 'Nursing Staff (Can Enter & Draft)' },
   { value: 'ot_staff', label: 'OT Staff (Can Enter OT Notes)' },
@@ -26,6 +27,7 @@ interface StaffUserProfileFieldsProps {
   onChange: (field: any, value: any) => void;
   includePassword?: boolean;
   lockRole?: boolean;
+  allowSuperAdmin?: boolean;
   layout?: 'stack' | 'grid';
 }
 
@@ -36,10 +38,14 @@ export default function StaffUserProfileFields({
   onChange,
   includePassword = false,
   lockRole = false,
+  allowSuperAdmin = false,
   layout = 'stack',
 }: StaffUserProfileFieldsProps) {
   const [showPassword, setShowPassword] = useState(false);
   const colClass = layout === 'grid' ? 'col-12 col-md-6' : 'col-12';
+  const availableRoleOptions = STAFF_ROLE_OPTIONS.filter(
+    (opt) => opt.value !== 'super_admin' || allowSuperAdmin || values.role === 'super_admin'
+  );
 
   return (
     <div className="row g-3">
@@ -104,7 +110,7 @@ export default function StaffUserProfileFields({
           disabled={lockRole}
           required
         >
-          {STAFF_ROLE_OPTIONS.map((option) => (
+          {availableRoleOptions.map((option) => (
             <option key={option.value} value={option.value}>
               {option.label}
             </option>
@@ -112,7 +118,7 @@ export default function StaffUserProfileFields({
         </select>
         {lockRole && (
           <div className="form-text text-muted">
-            Your own Administrator role cannot be changed from this screen.
+            Your own role cannot be changed from this screen.
           </div>
         )}
         {errors.role && <div className="invalid-feedback">{errors.role}</div>}

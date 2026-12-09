@@ -14,12 +14,13 @@ class DatabaseSeeder extends Seeder
         // 1. Hospital Users
         $users = [
             [
-                'name' => 'Hospital Administrator',
+                'name' => 'Hospital Super Admin',
                 'email' => 'admin@guruhospital.local',
                 'password' => Hash::make('Admin@Guru2026'),
-                'role' => 'administrator',
+                'role' => 'super_admin',
                 'department' => 'Administration',
                 'is_active' => true,
+                'password_change_enabled' => true,
             ],
             [
                 'name' => 'Dr. Karthik Rajan MS, MCh',

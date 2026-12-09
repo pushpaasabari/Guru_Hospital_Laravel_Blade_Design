@@ -8,6 +8,7 @@ interface Props {
     name: string;
     email: string;
     role: string;
+    is_super_admin?: boolean;
     is_admin: boolean;
     password_changed_at?: string | null;
   };
@@ -131,11 +132,11 @@ export default function PasswordSettings({ account, securityStatus }: Props) {
     securityStatus.can_change_password && securityStatus.smtp_configured;
 
   const permissionReason = !securityStatus.system_enabled
-    ? 'Password change settings have not been activated by the Hospital Administrator yet.'
+    ? 'Password change settings have not been activated by the Super Admin yet.'
     : !securityStatus.user_permitted
     ? 'Your account does not currently have Administrator permission to change password.'
     : !securityStatus.smtp_configured
-    ? 'Email OTP SMTP credentials are not configured yet by the Administrator.'
+    ? 'Email OTP SMTP credentials are not configured yet by the Super Admin.'
     : null;
 
   return (
@@ -163,7 +164,7 @@ export default function PasswordSettings({ account, securityStatus }: Props) {
           </div>
         </div>
 
-        {account.is_admin && (
+        {account.is_super_admin && (
           <Link
             href="/admin/email-security"
             className="btn btn-outline-primary d-inline-flex align-items-center gap-2"
@@ -302,7 +303,7 @@ export default function PasswordSettings({ account, securityStatus }: Props) {
                     <i className="bi bi-shield-exclamation fs-6 flex-shrink-0"></i>
                     <span>{permissionReason}</span>
                   </div>
-                  {account.is_admin && (
+                  {account.is_super_admin && (
                     <Link
                       href="/admin/email-security"
                       className="btn btn-sm fw-semibold"

@@ -20,6 +20,7 @@ class PasswordChangeOtpAndEmailSettingsTest extends TestCase
     use RefreshDatabase;
 
     protected User $admin;
+    protected User $standardAdmin;
     protected User $doctor;
 
     protected function setUp(): void
@@ -27,9 +28,18 @@ class PasswordChangeOtpAndEmailSettingsTest extends TestCase
         parent::setUp();
 
         $this->admin = User::create([
-            'name' => 'Hospital Administrator',
+            'name' => 'Hospital Super Admin',
             'email' => 'admin@guruhospital.local',
             'password' => bcrypt('Admin@Guru2026'),
+            'role' => 'super_admin',
+            'is_active' => true,
+            'password_change_enabled' => true,
+        ]);
+
+        $this->standardAdmin = User::create([
+            'name' => 'Standard Administrator',
+            'email' => 'subadmin@guruhospital.local',
+            'password' => bcrypt('SubAdmin@2026'),
             'role' => 'administrator',
             'is_active' => true,
             'password_change_enabled' => true,
@@ -47,10 +57,19 @@ class PasswordChangeOtpAndEmailSettingsTest extends TestCase
 
     public function test_non_admin_cannot_access_email_security_or_toggle_password_permissions(): void
     {
-        $this->actingAs($this->doctor)->get(route('admin.email-security.index'))->assertStatus(403);
-        $this->actingAs($this->doctor)->put(route('admin.email-security.update'), [])->assertStatus(403);
-        $this->actingAs($this->doctor)->post(route('admin.email-security.test'), [])->assertStatus(403);
-        $this->actingAs($this->doctor)->post(route('admin.email-security.activate-all'))->assertStatus(403);
+        // Only Super Admin may access SMTP Email Credentials & Security Settings
+        foreach ([$this->standardAdmin, $this->doctor] as $nonSuperAdmin) {
+            $this->actingAs($nonSuperAdmin)->get(route('admin.email-security.index'))->assertStatus(403);
+            $this->actingAs($nonSuperAdmin)->put(route('admin.email-security.update'), [])->assertStatus(403);
+            $this->actingAs($nonSuperAdmin)->post(route('admin.email-security.test'), [])->assertStatus(403);
+            $this->actingAs($nonSuperAdmin)->post(route('admin.email-security.activate-all'))->assertStatus(403);
+        }
+
+        // Standard Administrator cannot modify Super Admin permissions, and clinical staff cannot toggle permissions
+        $this->actingAs($this->standardAdmin)
+            ->patch(route('users.toggle-password-permission', $this->admin))
+            ->assertStatus(403);
+
         $this->actingAs($this->doctor)
             ->patch(route('users.toggle-password-permission', $this->doctor))
             ->assertStatus(403);
@@ -587,5 +606,114 @@ class PasswordChangeOtpAndEmailSettingsTest extends TestCase
         $setting->save();
 
         return $setting;
+    }
+
+    public function test_forgot_password_email_otp_resets_password_rotates_sessions_and_enforces_security_guards(): void
+    {
+        Mail::fake();
+
+        // Missing SMTP config is cleanly reported on /login and POST /forgot-password/send-otp
+        $this->get(route('login'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Auth/Login')
+                ->where('smtpReady', false)
+            );
+
+        $this->from(route('login'))
+            ->post(route('password.forgot.send-otp'), ['email' => $this->doctor->email])
+            ->assertSessionHasErrors('forgot_email');
+
+        // Configure valid SMTP (even with allow_password_change=false, forgot password uses hospital SMTP)
+        $this->configureValidEmailSettings(allowPasswordChange: false);
+
+        $this->get(route('login'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Auth/Login')
+                ->where('smtpReady', true)
+            );
+
+        // Unknown email and deactivated account are blocked
+        $this->from(route('login'))
+            ->post(route('password.forgot.send-otp'), ['email' => 'missing@guruhospital.local'])
+            ->assertSessionHasErrors('forgot_email');
+
+        $inactive = $this->createStaffUser([
+            'email' => 'inactive@guruhospital.local',
+            'is_active' => false,
+        ]);
+        $this->from(route('login'))
+            ->post(route('password.forgot.send-otp'), ['email' => $inactive->email])
+            ->assertSessionHasErrors('forgot_email');
+        Mail::assertNothingSent();
+
+        // Valid active user requests Forgot Password Email OTP
+        $capturedOtp = null;
+        $this->from(route('login'))
+            ->post(route('password.forgot.send-otp'), ['email' => "  AMBIKA@GuruHospital.LOCAL\r\n  "])
+            ->assertSessionHas('forgot_otp_sent', true)
+            ->assertSessionHas('forgot_email', 'ambika@guruhospital.local')
+            ->assertSessionHas('status');
+
+        Mail::assertSent(PasswordChangeOtpMail::class, function (PasswordChangeOtpMail $mail) use (&$capturedOtp) {
+            if ($mail->isForgotPassword === true && $mail->hasTo('ambika@guruhospital.local')) {
+                $capturedOtp = $mail->otpCode;
+                return true;
+            }
+            return false;
+        });
+
+        $this->assertMatchesRegularExpression('/^\d{6}$/', (string) $capturedOtp);
+
+        // Cooldown prevents immediate second Forgot Password OTP request
+        $this->from(route('login'))
+            ->post(route('password.forgot.send-otp'), ['email' => 'ambika@guruhospital.local'])
+            ->assertSessionHasErrors('forgot_email');
+
+        // Wrong OTP fails & increments attempt counter without changing password
+        $otpRow = PasswordChangeOtp::where('user_id', $this->doctor->id)->latest('id')->firstOrFail();
+        $this->from(route('login'))
+            ->post(route('password.forgot.reset'), [
+                'email' => 'ambika@guruhospital.local',
+                'otp' => '999999',
+                'new_password' => 'ResetDoctor@2026',
+                'new_password_confirmation' => 'ResetDoctor@2026',
+            ])
+            ->assertSessionHasErrors('forgot_otp');
+
+        $this->assertSame(1, $otpRow->fresh()->attempts);
+        $this->assertTrue(Hash::check('Doctor@Guru2026', $this->doctor->fresh()->password));
+
+        // Valid OTP resets password, consumes OTP, and rotates session version
+        $oldRememberToken = $this->doctor->remember_token;
+        $this->post(route('password.forgot.reset'), [
+            'email' => 'ambika@guruhospital.local',
+            'otp' => " {$capturedOtp} ",
+            'new_password' => 'ResetDoctor@2026',
+            'new_password_confirmation' => 'ResetDoctor@2026',
+        ])->assertRedirect(route('login'))
+            ->assertSessionHas('status');
+
+        $freshDoctor = $this->doctor->fresh();
+        $this->assertTrue(Hash::check('ResetDoctor@2026', $freshDoctor->password));
+        $this->assertNotNull($freshDoctor->password_changed_at);
+        $this->assertSame(2, $freshDoctor->session_version);
+        $this->assertNotSame($oldRememberToken, $freshDoctor->remember_token);
+        $this->assertNotNull($otpRow->fresh()->consumed_at);
+
+        // Replay is rejected & user can sign in with new password
+        $this->post(route('password.forgot.reset'), [
+            'email' => 'ambika@guruhospital.local',
+            'otp' => $capturedOtp,
+            'new_password' => 'AnotherPass@2026',
+            'new_password_confirmation' => 'AnotherPass@2026',
+        ])->assertSessionHasErrors('forgot_otp');
+
+        $this->post('/login', [
+            'email' => 'ambika@guruhospital.local',
+            'password' => 'ResetDoctor@2026',
+        ])->assertRedirect(route('dashboard'));
+        $this->assertAuthenticatedAs($freshDoctor);
     }
 }

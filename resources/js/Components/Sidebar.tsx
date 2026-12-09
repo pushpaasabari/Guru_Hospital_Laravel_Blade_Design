@@ -8,11 +8,14 @@ interface AuthUser {
   role: string;
   doctor_reg_no?: string;
   department?: string;
+  is_super_admin?: boolean;
   is_admin?: boolean;
   can_edit?: boolean;
   can_approve?: boolean;
   can_view_audit?: boolean;
   can_generate_pdf?: boolean;
+  unread_chat_count?: number;
+  pending_tasks_count?: number;
 }
 
 interface SidebarProps {
@@ -55,7 +58,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapse }: Sidebar
   ];
   const isAnyAdminActive = adminPaths.some((p) => isLinkActive(p));
 
-  const reportPaths = ['/reports/day', '/reports/mrd', '/reports/birth', '/reports/delivery', '/reports/surgery', '/reports/medical', '/reports/month-wise', '/reports'];
+  const reportPaths = ['/reports/day', '/reports/inpatient', '/reports/discharge', '/reports/mrd', '/reports/birth', '/reports/delivery', '/reports/surgery', '/reports/medical', '/reports/month-wise', '/reports'];
   const isAnyReportActive = reportPaths.some((p) => isLinkActive(p));
 
   const [adminMenuOpen, setAdminMenuOpen] = useState<boolean>(() => {
@@ -91,6 +94,46 @@ export default function Sidebar({ collapsed = false, onToggleCollapse }: Sidebar
       setReportMenuOpen(true);
     }
   }, [isAnyReportActive, currentPath]);
+
+  const [liveUnreadChat, setLiveUnreadChat] = useState<number>(user?.unread_chat_count ?? 0);
+
+  useEffect(() => {
+    setLiveUnreadChat(user?.unread_chat_count ?? 0);
+  }, [user?.unread_chat_count]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+
+    const handleUnreadUpdate = (event: Event) => {
+      const custom = event as CustomEvent<number>;
+      if (typeof custom.detail === 'number') {
+        setLiveUnreadChat(custom.detail);
+      }
+    };
+
+    window.addEventListener('guru-chat-unread-updated', handleUnreadUpdate);
+
+    const pollTimer = window.setInterval(async () => {
+      try {
+        const res = await fetch('/chat/unread-count', {
+          headers: { Accept: 'application/json' },
+          credentials: 'same-origin',
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (typeof data?.unread_count === 'number') {
+          setLiveUnreadChat(data.unread_count);
+        }
+      } catch {
+        // Ignore transient network failures
+      }
+    }, 20000);
+
+    return () => {
+      window.removeEventListener('guru-chat-unread-updated', handleUnreadUpdate);
+      window.clearInterval(pollTimer);
+    };
+  }, [user?.id]);
 
   // Click outside listener to close floating flyouts when collapsed
   useEffect(() => {
@@ -324,7 +367,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapse }: Sidebar
                   ></i>
                 </button>
 
-                {/* Submenu with 6 Sub-Items */}
+                {/* Submenu with Report Items */}
                 {reportMenuOpen && (
                   <div className="fg-sidebar-submenu" role="menu" aria-label="Report Submenu">
                     <Link
@@ -336,6 +379,28 @@ export default function Sidebar({ collapsed = false, onToggleCollapse }: Sidebar
                     >
                       <i className="bi bi-calendar-day text-info"></i>
                       <span>Day Report</span>
+                    </Link>
+
+                    <Link
+                      href="/reports/inpatient"
+                      prefetch
+                      className={`fg-sidebar-sublink ${isLinkActive('/reports/inpatient') ? 'active' : ''}`}
+                      onClick={closeMobile}
+                      title="Inpatient Report"
+                    >
+                      <i className="bi bi-hospital text-primary"></i>
+                      <span>Inpatient Report</span>
+                    </Link>
+
+                    <Link
+                      href="/reports/discharge"
+                      prefetch
+                      className={`fg-sidebar-sublink ${isLinkActive('/reports/discharge') ? 'active' : ''}`}
+                      onClick={closeMobile}
+                      title="Discharge Report"
+                    >
+                      <i className="bi bi-file-earmark-check text-success"></i>
+                      <span>Discharge Report</span>
                     </Link>
 
                     <Link
@@ -408,7 +473,55 @@ export default function Sidebar({ collapsed = false, onToggleCollapse }: Sidebar
               </div>
             </div>
 
-            {/* Group 2: Administration (Collapsible Single Menu with Sub-Items) */}
+            {/* Group 2: Staff Workspace */}
+            <div className="fg-sidebar-group">
+              <div className="fg-sidebar-group-title">Staff Workspace</div>
+
+              <Link
+                href="/attendance"
+                prefetch
+                className={`fg-sidebar-link ${isLinkActive('/attendance') ? 'active' : ''}`}
+                onClick={closeMobile}
+                title="Daily Staff Attendance"
+              >
+                <i className="bi bi-calendar2-check text-success"></i>
+                <span>Daily Attendance</span>
+              </Link>
+
+              <Link
+                href="/tasks"
+                prefetch
+                className={`fg-sidebar-link ${isLinkActive('/tasks') ? 'active' : ''}`}
+                onClick={closeMobile}
+                title="Personal Task Management"
+              >
+                <i className="bi bi-check2-square text-primary"></i>
+                <span className="flex-grow-1">My Tasks</span>
+                {(user?.pending_tasks_count ?? 0) > 0 && (
+                  <span className="badge rounded-pill bg-secondary ms-1" style={{ fontSize: '0.7rem' }}>
+                    {user?.pending_tasks_count}
+                  </span>
+                )}
+              </Link>
+
+              <Link
+                href="/chat"
+                prefetch
+                className={`fg-sidebar-link ${isLinkActive('/chat') ? 'active' : ''}`}
+                onClick={closeMobile}
+                title="Staff Chat & File Sharing"
+              >
+                <i className="bi bi-chat-dots text-info"></i>
+                <span className="flex-grow-1">Staff Chat</span>
+                {liveUnreadChat > 0 && (
+                  <span className="badge rounded-pill bg-danger ms-1" style={{ fontSize: '0.7rem' }}>
+                    {liveUnreadChat}
+                  </span>
+                )}
+              </Link>
+            </div>
+
+            {/* Group 3: Administration (Collapsible Single Menu with Sub-Items) */}
             {(user?.is_admin || user?.can_view_audit) && (
               <div className="fg-sidebar-group">
                 <div className="fg-sidebar-group-title">Administration</div>
@@ -504,38 +617,42 @@ export default function Sidebar({ collapsed = false, onToggleCollapse }: Sidebar
                             <span>Create User</span>
                           </Link>
 
-                          <Link
-                            href="/admin/email-security"
-                            prefetch
-                            className={`fg-sidebar-sublink ${isLinkActive('/admin/email-security') ? 'active' : ''}`}
-                            onClick={closeMobile}
-                            title="Email Credentials & Password Security Settings"
-                          >
-                            <i className="bi bi-shield-lock text-primary"></i>
-                            <span>Email &amp; Password</span>
-                          </Link>
+                          {user.is_super_admin && (
+                            <>
+                              <Link
+                                href="/admin/email-security"
+                                prefetch
+                                className={`fg-sidebar-sublink ${isLinkActive('/admin/email-security') ? 'active' : ''}`}
+                                onClick={closeMobile}
+                                title="Email Credentials & Password Security Settings (Super Admin Only)"
+                              >
+                                <i className="bi bi-shield-lock text-primary"></i>
+                                <span>Email &amp; Password</span>
+                              </Link>
 
-                          <Link
-                            href="/backups"
-                            prefetch
-                            className={`fg-sidebar-sublink ${isLinkActive('/backups', true) ? 'active' : ''}`}
-                            onClick={closeMobile}
-                            title="Protected Database Backups & Email Delivery"
-                          >
-                            <i className="bi bi-database-lock text-success"></i>
-                            <span>Database Backups</span>
-                          </Link>
+                              <Link
+                                href="/backups"
+                                prefetch
+                                className={`fg-sidebar-sublink ${isLinkActive('/backups', true) ? 'active' : ''}`}
+                                onClick={closeMobile}
+                                title="Protected Database Backups & Email Delivery (Super Admin Only)"
+                              >
+                                <i className="bi bi-database-lock text-success"></i>
+                                <span>Database Backups</span>
+                              </Link>
 
-                          <Link
-                            href="/backups/restore"
-                            prefetch
-                            className={`fg-sidebar-sublink ${isLinkActive('/backups/restore') ? 'active' : ''}`}
-                            onClick={closeMobile}
-                            title="Restore Database Backup"
-                          >
-                            <i className="bi bi-arrow-counterclockwise text-warning"></i>
-                            <span>Restore Backup</span>
-                          </Link>
+                              <Link
+                                href="/backups/restore"
+                                prefetch
+                                className={`fg-sidebar-sublink ${isLinkActive('/backups/restore') ? 'active' : ''}`}
+                                onClick={closeMobile}
+                                title="Restore Database Backup (Super Admin Only)"
+                              >
+                                <i className="bi bi-arrow-counterclockwise text-warning"></i>
+                                <span>Restore Backup</span>
+                              </Link>
+                            </>
+                          )}
                         </>
                       )}
 

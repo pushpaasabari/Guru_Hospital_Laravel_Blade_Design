@@ -365,8 +365,8 @@ class DatabaseBackupController extends Controller
     private function authorizeAdmin(Request $request): User
     {
         $user = $request->user();
-        if (!$user || !$user->isAdmin()) {
-            abort(403, 'Unauthorized access to database backup management.');
+        if (!$user || !$user->isSuperAdmin()) {
+            abort(403, 'Only Super Admin can access database backups and restore.');
         }
 
         return $user;

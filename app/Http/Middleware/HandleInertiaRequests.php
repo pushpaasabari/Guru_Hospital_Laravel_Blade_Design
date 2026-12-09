@@ -2,7 +2,9 @@
 
 namespace App\Http\Middleware;
 
+use App\Http\Controllers\ChatController;
 use App\Models\EmailSecuritySetting;
+use App\Models\PersonalTask;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -49,6 +51,7 @@ class HandleInertiaRequests extends Middleware
                     'role' => $user->role,
                     'doctor_reg_no' => $user->doctor_reg_no,
                     'department' => $user->department,
+                    'is_super_admin' => $user->isSuperAdmin(),
                     'is_admin' => $user->isAdmin(),
                     'can_edit' => $user->canEditAdmissions(),
                     'can_approve' => $user->canApproveDocuments(),
@@ -56,11 +59,18 @@ class HandleInertiaRequests extends Middleware
                     'can_generate_pdf' => $user->canGeneratePdfs(),
                     'password_change_enabled' => (bool) $user->password_change_enabled,
                     'can_change_password' => $user->canChangeOwnPassword($emailSetting),
+                    'unread_chat_count' => ChatController::totalUnreadCountForUser((int) $user->id),
+                    'pending_tasks_count' => (int) PersonalTask::where('user_id', $user->id)
+                        ->whereIn('status', ['todo', 'in_progress'])
+                        ->count(),
                 ] : null,
             ],
             'flash' => [
                 'status' => fn () => $request->session()->get('status'),
                 'error' => fn () => $request->session()->get('error'),
+                'forgot_email' => fn () => $request->session()->get('forgot_email'),
+                'forgot_otp_sent' => fn () => (bool) $request->session()->get('forgot_otp_sent'),
+                'forgot_cooldown' => fn () => $request->session()->get('forgot_cooldown'),
             ],
         ];
     }

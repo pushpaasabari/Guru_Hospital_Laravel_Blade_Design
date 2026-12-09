@@ -265,20 +265,69 @@ class SecurityAndRoleAccessTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page->component('ProcedureTemplates/Index'));
 
-        $this->actingAs($this->admin)
+        // Standard Administrator cannot access Super Admin-only Backups, Restore, or SMTP Email Security
+        $this->actingAs($this->admin)->get(route('backups.index'))->assertForbidden();
+        $this->actingAs($this->admin)->get(route('backups.restore.index'))->assertForbidden();
+        $this->actingAs($this->admin)->get(route('admin.email-security.index'))->assertForbidden();
+        $this->actingAs($this->admin)->post(route('users.store'), [
+            'name' => 'Unauthorized Super Admin',
+            'email' => 'unauth.super@guruhospital.local',
+            'password' => 'StrongPass@2026',
+            'role' => 'super_admin',
+        ])->assertForbidden();
+
+        $superAdmin = User::create([
+            'name' => 'Hospital Super Admin',
+            'email' => 'super@guruhospital.local',
+            'password' => bcrypt('Secret123!'),
+            'role' => 'super_admin',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($superAdmin)
             ->get(route('backups.index'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page->component('Backups/Index'));
 
-        $this->actingAs($this->admin)
+        $this->actingAs($superAdmin)
             ->get(route('backups.restore.index'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page->component('Backups/Restore'));
+
+        $this->actingAs($superAdmin)
+            ->get(route('admin.email-security.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('Admin/EmailSecurity'));
 
         $this->actingAs($this->admin)
             ->get(route('downloads.index'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page->component('Downloads/Index'));
+
+        $this->actingAs($this->admin)
+            ->get(route('attendance.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('Attendance/Index'));
+
+        $this->actingAs($this->admin)
+            ->get(route('tasks.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('Tasks/Index'));
+
+        $this->actingAs($this->admin)
+            ->get(route('chat.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('Chat/Index'));
+
+        $this->actingAs($this->admin)
+            ->get(route('reports.inpatient'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('Reports/InpatientReport'));
+
+        $this->actingAs($this->admin)
+            ->get(route('reports.discharge'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('Reports/DischargeReport'));
     }
 }
 

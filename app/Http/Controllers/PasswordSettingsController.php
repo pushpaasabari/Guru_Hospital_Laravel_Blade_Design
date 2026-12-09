@@ -47,6 +47,7 @@ class PasswordSettingsController extends Controller
                 'name' => $user->name,
                 'email' => $user->email,
                 'role' => $user->role,
+                'is_super_admin' => $user->isSuperAdmin(),
                 'is_admin' => $user->isAdmin(),
                 'password_changed_at' => $user->password_changed_at?->toIso8601String(),
             ],

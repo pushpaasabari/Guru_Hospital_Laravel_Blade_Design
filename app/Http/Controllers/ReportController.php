@@ -1741,4 +1741,419 @@ class ReportController extends Controller
             'Content-Type' => 'text/csv',
         ]);
     }
+
+    /**
+     * Inpatient Report (Ward Admissions, Stay Status & Active Census Register)
+     */
+    public function inpatient(Request $request, DocumentPackPdfService $pdfService)
+    {
+        $dateRange = $this->resolveDateRangeFilter($request);
+        $dateFrom = $dateRange['date_from'];
+        $dateTo = $dateRange['date_to'];
+        $allDates = $dateRange['all_dates'];
+
+        $stayStatus = trim((string) $request->input('stay_status', 'all'));
+        if (!in_array($stayStatus, ['all', 'in_admission', 'discharged'], true)) {
+            $stayStatus = 'all';
+        }
+
+        $query = Admission::query()
+            ->latest('admission_at')
+            ->latest('id');
+
+        $this->applyDateBounds($query, 'admission_at', $dateFrom, $dateTo);
+        $this->applyCommonRegisterFilters($query, $request);
+
+        if ($stayStatus === 'in_admission') {
+            $query->whereNull('discharge_at');
+        } elseif ($stayStatus === 'discharged') {
+            $query->whereNotNull('discharge_at');
+        }
+
+        [, , $now] = $this->currentMonthWindow();
+        $todayIso = $now->toDateString();
+        $censusDate = (!$allDates && $dateTo && $dateTo < $todayIso) ? $dateTo : $todayIso;
+
+        $allMatches = $this->enrichDayAdmissions((clone $query)->get(), $censusDate);
+
+        if ($request->input('export') === 'csv') {
+            return $this->exportInpatientCsv($allMatches);
+        }
+
+        $insuranceCount = $allMatches->filter(fn ($a) => $a->isInsurance() || in_array($a->format, ['cmchistn', 'private'], true))->count();
+        $stayAvg = $allMatches->whereNotNull('stay_days')->avg('stay_days');
+
+        $metrics = [
+            'total_inpatients' => $allMatches->count(),
+            'active_in_ward' => $allMatches->filter(fn ($a) => empty($a->discharge_at))->count(),
+            'discharged_count' => $allMatches->filter(fn ($a) => !empty($a->discharge_at))->count(),
+            'avg_stay_days' => $stayAvg !== null ? round((float) $stayAvg, 1) : 0,
+            'insurance_count' => $insuranceCount,
+            'cash_count' => $allMatches->count() - $insuranceCount,
+            'delivery_count' => $allMatches->where('surgery_type', Admission::WORKFLOW_DELIVERY)->count(),
+            'surgical_count' => $allMatches->where('surgery_type', Admission::WORKFLOW_SURGICAL)->count(),
+            'medical_count' => $allMatches->where('surgery_type', Admission::WORKFLOW_MEDICAL)->count(),
+            'observation_count' => $allMatches->where('surgery_type', Admission::WORKFLOW_OBSERVATION)->count(),
+        ];
+
+        $exportFormat = strtolower(trim((string) $request->input('export', '')));
+        if (in_array($exportFormat, ['pdf', 'image'], true)) {
+            $periodLabel = ($dateFrom || $dateTo)
+                ? trim(($dateFrom ? Carbon::parse($dateFrom)->format('d.m.Y') : 'Start') . ' to ' . ($dateTo ? Carbon::parse($dateTo)->format('d.m.Y') : 'End'))
+                : 'All Historical Dates';
+            $rangeSlug = ($dateFrom || $dateTo) ? trim(($dateFrom ?: 'start') . '_to_' . ($dateTo ?: 'end')) : 'all';
+
+            return $this->streamPlaywrightReport(
+                'pdf.inpatient-report-image',
+                [
+                    'records' => $allMatches,
+                    'metrics' => $metrics,
+                    'filters' => [
+                        'search' => trim((string) $request->input('search', '')),
+                        'stay_status' => $stayStatus,
+                        'surgery_type' => trim((string) $request->input('surgery_type', '')),
+                        'format' => trim((string) $request->input('format', '')),
+                        'consultant' => trim((string) $request->input('consultant', '')),
+                        'payment_mode' => trim((string) $request->input('payment_mode', '')),
+                        'date_from' => $dateFrom ?? '',
+                        'date_to' => $dateTo ?? '',
+                        'all_dates' => $allDates,
+                    ],
+                    'periodLabel' => $periodLabel,
+                ],
+                "inpatient_report_{$rangeSlug}",
+                "GURU HOSPITAL — Inpatient Report ({$periodLabel})",
+                $exportFormat,
+                $pdfService
+            );
+        }
+
+        $perPage = (int) $request->input('per_page', 25);
+        if ($perPage < 5 || $perPage > 200) {
+            $perPage = 25;
+        }
+
+        $records = $query->paginate($perPage)->withQueryString();
+        $this->enrichDayAdmissions($records->getCollection(), $censusDate);
+
+        $filters = $request->only(['search', 'surgery_type', 'format', 'consultant', 'payment_mode', 'per_page']);
+        $filters['stay_status'] = $stayStatus;
+        $filters['date_from'] = $dateFrom ?? '';
+        $filters['date_to'] = $dateTo ?? '';
+        $filters['all_dates'] = $allDates;
+        $filters['per_page'] = $perPage;
+
+        $clinicalStaff = ClinicalStaff::cachedActive();
+
+        return Inertia::render('Reports/InpatientReport', compact('records', 'metrics', 'filters', 'clinicalStaff'));
+    }
+
+    /**
+     * Discharge Report (Discharged Patients Register, LOS, Discharge Condition & Follow-up)
+     */
+    public function discharge(Request $request, DocumentPackPdfService $pdfService)
+    {
+        $dateRange = $this->resolveDateRangeFilter($request);
+        $dateFrom = $dateRange['date_from'];
+        $dateTo = $dateRange['date_to'];
+        $allDates = $dateRange['all_dates'];
+
+        $query = Admission::query()
+            ->whereNotNull('discharge_at')
+            ->latest('discharge_at')
+            ->latest('id');
+
+        $this->applyDateBounds($query, 'discharge_at', $dateFrom, $dateTo);
+        $this->applyCommonRegisterFilters($query, $request);
+
+        if ($status = $request->input('status')) {
+            $normalizedStatus = $status === 'returned' ? 'returned_for_correction' : (string) $status;
+            $query->where('status', $normalizedStatus);
+        }
+
+        [, , $now] = $this->currentMonthWindow();
+        $todayIso = $now->toDateString();
+        $censusDate = (!$allDates && $dateTo && $dateTo < $todayIso) ? $dateTo : $todayIso;
+
+        $allMatches = $this->enrichDayAdmissions((clone $query)->get(), $censusDate);
+
+        if ($request->input('export') === 'csv') {
+            return $this->exportDischargeCsv($allMatches);
+        }
+
+        $insuranceCount = $allMatches->filter(fn ($a) => $a->isInsurance() || in_array($a->format, ['cmchistn', 'private'], true))->count();
+        $stayAvg = $allMatches->whereNotNull('stay_days')->avg('stay_days');
+
+        $metrics = [
+            'total_discharges' => $allMatches->count(),
+            'avg_stay_days' => $stayAvg !== null ? round((float) $stayAvg, 1) : 0,
+            'approved_generated_count' => $allMatches->whereIn('status', ['approved', 'generated'])->count(),
+            'at_request_count' => $allMatches->where('format', Admission::FORMAT_AT_REQUEST)->count(),
+            'insurance_count' => $insuranceCount,
+            'cash_count' => $allMatches->count() - $insuranceCount,
+            'delivery_count' => $allMatches->where('surgery_type', Admission::WORKFLOW_DELIVERY)->count(),
+            'surgical_count' => $allMatches->where('surgery_type', Admission::WORKFLOW_SURGICAL)->count(),
+            'medical_count' => $allMatches->where('surgery_type', Admission::WORKFLOW_MEDICAL)->count(),
+            'observation_count' => $allMatches->where('surgery_type', Admission::WORKFLOW_OBSERVATION)->count(),
+        ];
+
+        $exportFormat = strtolower(trim((string) $request->input('export', '')));
+        if (in_array($exportFormat, ['pdf', 'image'], true)) {
+            $periodLabel = ($dateFrom || $dateTo)
+                ? trim(($dateFrom ? Carbon::parse($dateFrom)->format('d.m.Y') : 'Start') . ' to ' . ($dateTo ? Carbon::parse($dateTo)->format('d.m.Y') : 'End'))
+                : 'All Historical Dates';
+            $rangeSlug = ($dateFrom || $dateTo) ? trim(($dateFrom ?: 'start') . '_to_' . ($dateTo ?: 'end')) : 'all';
+
+            return $this->streamPlaywrightReport(
+                'pdf.discharge-report-image',
+                [
+                    'records' => $allMatches,
+                    'metrics' => $metrics,
+                    'filters' => [
+                        'search' => trim((string) $request->input('search', '')),
+                        'surgery_type' => trim((string) $request->input('surgery_type', '')),
+                        'format' => trim((string) $request->input('format', '')),
+                        'consultant' => trim((string) $request->input('consultant', '')),
+                        'payment_mode' => trim((string) $request->input('payment_mode', '')),
+                        'status' => trim((string) $request->input('status', '')),
+                        'date_from' => $dateFrom ?? '',
+                        'date_to' => $dateTo ?? '',
+                        'all_dates' => $allDates,
+                    ],
+                    'periodLabel' => $periodLabel,
+                ],
+                "discharge_report_{$rangeSlug}",
+                "GURU HOSPITAL — Discharge Report ({$periodLabel})",
+                $exportFormat,
+                $pdfService
+            );
+        }
+
+        $perPage = (int) $request->input('per_page', 25);
+        if ($perPage < 5 || $perPage > 200) {
+            $perPage = 25;
+        }
+
+        $records = $query->paginate($perPage)->withQueryString();
+        $this->enrichDayAdmissions($records->getCollection(), $censusDate);
+
+        $filters = $request->only(['search', 'surgery_type', 'format', 'consultant', 'payment_mode', 'status', 'per_page']);
+        $filters['date_from'] = $dateFrom ?? '';
+        $filters['date_to'] = $dateTo ?? '';
+        $filters['all_dates'] = $allDates;
+        $filters['per_page'] = $perPage;
+
+        $clinicalStaff = ClinicalStaff::cachedActive();
+
+        return Inertia::render('Reports/DischargeReport', compact('records', 'metrics', 'filters', 'clinicalStaff'));
+    }
+
+    /**
+     * Apply shared search, workflow, format, consultant, and payment filters for inpatient and discharge reports.
+     */
+    protected function applyCommonRegisterFilters(Builder $query, Request $request): void
+    {
+        if ($search = trim((string) $request->input('search'))) {
+            $query->where(function ($q) use ($search) {
+                $q->where('patient_name', 'like', "%{$search}%")
+                    ->orWhere('uhid', 'like', "%{$search}%")
+                    ->orWhere('ip_no', 'like', "%{$search}%")
+                    ->orWhere('mrd_no', 'like', "%{$search}%")
+                    ->orWhere('diagnosis', 'like', "%{$search}%")
+                    ->orWhere('icd_code', 'like', "%{$search}%")
+                    ->orWhere('consultant', 'like', "%{$search}%")
+                    ->orWhere('surgeon', 'like', "%{$search}%")
+                    ->orWhere('department', 'like', "%{$search}%")
+                    ->orWhere('procedure_done', 'like', "%{$search}%")
+                    ->orWhere('procedure_name', 'like', "%{$search}%");
+            });
+        }
+
+        if ($workflow = $request->input('surgery_type')) {
+            $query->where('surgery_type', $workflow);
+        }
+
+        if ($format = $request->input('format')) {
+            $query->where('format', $format);
+        }
+
+        if ($consultant = trim((string) $request->input('consultant'))) {
+            $query->where(function ($q) use ($consultant) {
+                $q->where('consultant', 'like', "%{$consultant}%")
+                    ->orWhere('surgeon', 'like', "%{$consultant}%");
+            });
+        }
+
+        if ($paymentMode = $request->input('payment_mode')) {
+            $normalized = strtolower((string) $paymentMode);
+            if ($normalized === 'insurance') {
+                $query->where(function ($q) {
+                    $q->where('payment_mode', 'insurance')
+                        ->orWhereIn('format', ['cmchistn', 'private']);
+                });
+            } elseif ($normalized === 'cash') {
+                $query->where(function ($q) {
+                    $q->whereNull('payment_mode')
+                        ->orWhereIn('payment_mode', ['cash', 'self', 'Cash', 'Self']);
+                })->where(function ($q) {
+                    $q->whereNull('format')
+                        ->orWhereNotIn('format', ['cmchistn', 'private']);
+                });
+            }
+        }
+    }
+
+    /**
+     * CSV Exporter for Inpatient Report
+     */
+    protected function exportInpatientCsv($admissions): StreamedResponse
+    {
+        $filename = 'inpatient_report_' . date('Y-m-d_His') . '.csv';
+
+        return response()->streamDownload(function () use ($admissions) {
+            $handle = fopen('php://output', 'w');
+            fputcsv($handle, [
+                'S.No',
+                'Patient Name',
+                'UHID',
+                'IP No',
+                'MRD File No',
+                'Age',
+                'Sex',
+                'Contact',
+                'Department',
+                'Consultant / Treating Doctor',
+                'Workflow',
+                'Format / Payment',
+                'Admission Date & Time',
+                'Discharge Date & Time',
+                'Stay Status',
+                'Stay Days',
+                'Diagnosis / ICD',
+                'Admitting Vitals',
+                'Workflow Status',
+            ]);
+
+            foreach ($admissions->values() as $idx => $adm) {
+                $stayStatus = empty($adm->discharge_at) ? 'In Admission (Active)' : 'Discharged';
+                $diag = implode(' | ', array_filter([
+                    $adm->diagnosis,
+                    $adm->icd_code ? 'ICD: ' . $adm->icd_code : null,
+                ]));
+                $vitals = $this->formatVitalsText($adm->vital_bp, $adm->vital_pulse, $adm->vital_spo2);
+
+                fputcsv($handle, [
+                    $idx + 1,
+                    $adm->patient_name,
+                    $adm->uhid,
+                    $adm->ip_no,
+                    $adm->resolved_mrd_no,
+                    $adm->age,
+                    $adm->sex,
+                    $adm->contact,
+                    $adm->department,
+                    $adm->consultant ?: $adm->surgeon,
+                    strtoupper((string) $adm->surgery_type),
+                    trim(strtoupper(Admission::formatDisplayLabel($adm->format)) . ($adm->payment_summary && $adm->payment_summary !== '—' ? ' — ' . $adm->payment_summary : '')),
+                    $adm->admission_at ? Carbon::parse($adm->admission_at)->format('d.m.Y h:i A') : '',
+                    $adm->discharge_at ? Carbon::parse($adm->discharge_at)->format('d.m.Y h:i A') : '',
+                    $stayStatus,
+                    $adm->stay_days ?? '',
+                    $diag,
+                    $vitals,
+                    strtoupper(str_replace('_', ' ', (string) $adm->status)),
+                ]);
+            }
+
+            fclose($handle);
+        }, $filename, [
+            'Content-Type' => 'text/csv',
+        ]);
+    }
+
+    /**
+     * CSV Exporter for Discharge Report
+     */
+    protected function exportDischargeCsv($admissions): StreamedResponse
+    {
+        $filename = 'discharge_report_' . date('Y-m-d_His') . '.csv';
+
+        return response()->streamDownload(function () use ($admissions) {
+            $handle = fopen('php://output', 'w');
+            fputcsv($handle, [
+                'S.No',
+                'Patient Name',
+                'UHID',
+                'IP No',
+                'MRD File No',
+                'Age',
+                'Sex',
+                'Contact',
+                'Department',
+                'Consultant / Surgeon',
+                'Workflow',
+                'Format / Payment',
+                'Admission Date & Time',
+                'Discharge Date & Time',
+                'Stay Days',
+                'Diagnosis / ICD',
+                'Procedure Done',
+                'Discharge Condition & Vitals',
+                'Advice & Follow-Up',
+                'MRD / Handover',
+                'Status',
+            ]);
+
+            foreach ($admissions->values() as $idx => $adm) {
+                $diag = implode(' | ', array_filter([
+                    $adm->diagnosis,
+                    $adm->icd_code ? 'ICD: ' . $adm->icd_code : null,
+                ]));
+                $dischVitals = $this->formatVitalsText($adm->discharge_bp, $adm->discharge_pulse, $adm->discharge_spo2);
+                $conditionSummary = implode(' | ', array_filter([
+                    $adm->discharge_condition,
+                    $dischVitals ?: null,
+                ]));
+                $adviceFollowup = implode(' | ', array_filter([
+                    $adm->discharge_advice,
+                    $adm->follow_up ? 'Follow-up: ' . $adm->follow_up : null,
+                    $adm->suture_removal_date ? 'Suture Removal: ' . Carbon::parse($adm->suture_removal_date)->format('d.m.Y') : null,
+                    $adm->stent_removal_date ? 'Stent Removal: ' . Carbon::parse($adm->stent_removal_date)->format('d.m.Y') : null,
+                ]));
+                $handover = implode(' | ', array_filter([
+                    $adm->handover_name ? 'Handover: ' . $adm->handover_name : null,
+                    $adm->floor_incharge_name ? 'Floor: ' . $adm->floor_incharge_name : null,
+                    $adm->mrd_incharge_name ? 'MRD: ' . $adm->mrd_incharge_name : null,
+                ]));
+
+                fputcsv($handle, [
+                    $idx + 1,
+                    $adm->patient_name,
+                    $adm->uhid,
+                    $adm->ip_no,
+                    $adm->resolved_mrd_no,
+                    $adm->age,
+                    $adm->sex,
+                    $adm->contact,
+                    $adm->department,
+                    $adm->consultant ?: $adm->surgeon,
+                    strtoupper((string) $adm->surgery_type),
+                    trim(strtoupper(Admission::formatDisplayLabel($adm->format)) . ($adm->payment_summary && $adm->payment_summary !== '—' ? ' — ' . $adm->payment_summary : '')),
+                    $adm->admission_at ? Carbon::parse($adm->admission_at)->format('d.m.Y h:i A') : '',
+                    $adm->discharge_at ? Carbon::parse($adm->discharge_at)->format('d.m.Y h:i A') : '',
+                    $adm->stay_days ?? '',
+                    $diag,
+                    $adm->procedure_done ?: $adm->procedure_name,
+                    $conditionSummary,
+                    $adviceFollowup,
+                    $handover,
+                    strtoupper(str_replace('_', ' ', (string) $adm->status)),
+                ]);
+            }
+
+            fclose($handle);
+        }, $filename, [
+            'Content-Type' => 'text/csv',
+        ]);
+    }
 }

@@ -16,15 +16,17 @@ interface User {
 
 interface Props {
   users: User[];
+  canManageSuperAdmin?: boolean;
   emailSecurity?: {
     allow_password_change?: boolean;
     is_smtp_configured?: boolean;
   };
 }
 
-export default function Index({ users, emailSecurity }: Props) {
+export default function Index({ users, canManageSuperAdmin = false, emailSecurity }: Props) {
   const { auth } = usePage<{ auth: { user: any } }>().props;
   const currentUser = auth.user;
+  const isSuperAdminActor = Boolean(canManageSuperAdmin || currentUser?.is_super_admin);
   const [editingUser, setEditingUser] = useState<User | null>(null);
 
   const editForm = useForm({
@@ -93,9 +95,11 @@ export default function Index({ users, emailSecurity }: Props) {
           </p>
         </div>
         <div className="d-flex flex-wrap gap-2">
-          <Link href="/admin/email-security" className="btn btn-outline-secondary">
-            <i className="bi bi-shield-lock me-1"></i> Email &amp; Password Settings
-          </Link>
+          {isSuperAdminActor && (
+            <Link href="/admin/email-security" className="btn btn-outline-secondary">
+              <i className="bi bi-shield-lock me-1"></i> Email &amp; Password Settings
+            </Link>
+          )}
           <Link href="/users/create" className="btn btn-primary">
             <i className="bi bi-person-plus-fill me-1"></i> Create Admin / Staff User
           </Link>
@@ -106,10 +110,18 @@ export default function Index({ users, emailSecurity }: Props) {
         <div className="alert alert-info border-0 shadow-sm d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
           <span className="small">
             <i className="bi bi-info-circle-fill me-2"></i>
-            Global <strong>Password Change via Email OTP</strong> is currently disabled in{' '}
-            <Link href="/admin/email-security" className="fw-semibold">
-              Email &amp; Password Settings
-            </Link>. Both global activation and per-user permission are required before staff can update their passwords.
+            Global <strong>Password Change via Email OTP</strong> is currently disabled{' '}
+            {isSuperAdminActor ? (
+              <>
+                in{' '}
+                <Link href="/admin/email-security" className="fw-semibold">
+                  Email &amp; Password Settings
+                </Link>
+              </>
+            ) : (
+              '(Super Admin Email & Password Settings)'
+            )}
+            . Both global activation and per-user permission are required before staff can update their passwords.
           </span>
         </div>
       )}
@@ -129,7 +141,10 @@ export default function Index({ users, emailSecurity }: Props) {
               </tr>
             </thead>
             <tbody>
-              {users.map((u) => (
+              {users.map((u) => {
+                const isTargetSuperAdmin = u.role === 'super_admin';
+                const canMutateTarget = !isTargetSuperAdmin || isSuperAdminActor;
+                return (
                 <tr key={u.id}>
                   <td data-label="Staff Name & Email">
                     <div className="fw-bold text-dark">{u.name}</div>
@@ -137,9 +152,12 @@ export default function Index({ users, emailSecurity }: Props) {
                   </td>
                   <td data-label="Role & Permissions">
                     <span
-                      className="badge bg-secondary text-uppercase"
+                      className={`badge text-uppercase ${
+                        isTargetSuperAdmin ? 'bg-dark text-white' : 'bg-secondary'
+                      }`}
                       style={{ fontSize: '0.7rem' }}
                     >
+                      {isTargetSuperAdmin && <i className="bi bi-shield-fill-check me-1"></i>}
                       {u.role.replace(/_/g, ' ')}
                     </span>
                   </td>
@@ -174,42 +192,51 @@ export default function Index({ users, emailSecurity }: Props) {
                       >
                         {u.password_change_enabled ? 'Activated' : 'Not Activated'}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => handleTogglePasswordPermission(u)}
-                        className={`btn btn-sm py-0 px-2 ${
-                          u.password_change_enabled ? 'btn-outline-warning' : 'btn-outline-primary'
-                        }`}
-                        style={{ fontSize: '11px', borderRadius: '6px' }}
-                      >
-                        {u.password_change_enabled ? 'Revoke' : 'Activate'}
-                      </button>
+                      {canMutateTarget && (
+                        <button
+                          type="button"
+                          onClick={() => handleTogglePasswordPermission(u)}
+                          className={`btn btn-sm py-0 px-2 ${
+                            u.password_change_enabled ? 'btn-outline-warning' : 'btn-outline-primary'
+                          }`}
+                          style={{ fontSize: '11px', borderRadius: '6px' }}
+                        >
+                          {u.password_change_enabled ? 'Revoke' : 'Activate'}
+                        </button>
+                      )}
                     </div>
                   </td>
                   <td className="text-end" data-label="Actions">
                     <div className="d-inline-flex align-items-center justify-content-end gap-2 flex-wrap">
-                      <button
-                        type="button"
-                        onClick={() => handleOpenEditModal(u)}
-                        className="btn btn-sm btn-outline-primary"
-                      >
-                        <i className="bi bi-pencil-square me-1"></i>Edit
-                      </button>
-                      {u.id !== currentUser?.id ? (
-                        <button
-                          type="button"
-                          onClick={() => handleToggle(u)}
-                          className={`btn btn-sm ${u.is_active ? 'btn-outline-danger' : 'btn-outline-success'}`}
-                        >
-                          {u.is_active ? 'Deactivate' : 'Activate'}
-                        </button>
+                      {canMutateTarget ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEditModal(u)}
+                            className="btn btn-sm btn-outline-primary"
+                          >
+                            <i className="bi bi-pencil-square me-1"></i>Edit
+                          </button>
+                          {u.id !== currentUser?.id ? (
+                            <button
+                              type="button"
+                              onClick={() => handleToggle(u)}
+                              className={`btn btn-sm ${u.is_active ? 'btn-outline-danger' : 'btn-outline-success'}`}
+                            >
+                              {u.is_active ? 'Deactivate' : 'Activate'}
+                            </button>
+                          ) : (
+                            <span className="badge bg-light text-muted border">Current User</span>
+                          )}
+                        </>
                       ) : (
-                        <span className="badge bg-light text-muted border">Current User</span>
+                        <span className="badge bg-light text-muted border">Super Admin Protected</span>
                       )}
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -240,6 +267,7 @@ export default function Index({ users, emailSecurity }: Props) {
                   values={editForm.data}
                   errors={editForm.errors}
                   onChange={editForm.setData}
+                  allowSuperAdmin={isSuperAdminActor}
                   lockRole={editingUser.id === currentUser?.id}
                 />
               </div>

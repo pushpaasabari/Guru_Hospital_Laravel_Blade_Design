@@ -23,6 +23,7 @@ class DatabaseBackupTest extends TestCase
     use RefreshDatabase;
 
     private User $admin;
+    private User $standardAdmin;
     private User $nurse;
     private User $doctor;
     private User $auditor;
@@ -36,8 +37,16 @@ class DatabaseBackupTest extends TestCase
         config(['backup.local_directory' => $this->testBackupDir]);
 
         $this->admin = User::create([
-            'name' => 'Hospital Admin',
+            'name' => 'Hospital Super Admin',
             'email' => 'admin@guruhospital.local',
+            'password' => bcrypt('Secret123!'),
+            'role' => 'super_admin',
+            'is_active' => true,
+        ]);
+
+        $this->standardAdmin = User::create([
+            'name' => 'Standard Admin',
+            'email' => 'standard.admin@guruhospital.local',
             'password' => bcrypt('Secret123!'),
             'role' => 'administrator',
             'is_active' => true,
@@ -79,7 +88,7 @@ class DatabaseBackupTest extends TestCase
         $this->get(route('backups.index'))->assertRedirect(route('login'));
         $this->get(route('backups.restore.index'))->assertRedirect(route('login'));
 
-        foreach ([$this->nurse, $this->doctor, $this->auditor] as $user) {
+        foreach ([$this->standardAdmin, $this->nurse, $this->doctor, $this->auditor] as $user) {
             $this->actingAs($user)->get(route('backups.index'))->assertForbidden();
             $this->actingAs($user)->put(route('backups.settings.update'), [])->assertForbidden();
             $this->actingAs($user)->post(route('backups.run'))->assertForbidden();

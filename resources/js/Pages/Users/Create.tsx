@@ -5,34 +5,36 @@ import StaffUserProfileFields, { STAFF_ROLE_OPTIONS } from '../../Components/Sta
 
 interface Props {
   defaultRole?: string;
+  canManageSuperAdmin?: boolean;
   emailSecurity?: {
     allow_password_change?: boolean;
     is_smtp_configured?: boolean;
   };
 }
 
-export default function Create({ defaultRole = 'administrator', emailSecurity }: Props) {
+export default function Create({ defaultRole = 'administrator', canManageSuperAdmin = false, emailSecurity }: Props) {
   const { data, setData, post, processing, errors } = useForm({
     name: '',
     email: '',
     password: '',
     role: defaultRole,
     doctor_reg_no: '',
-    department: defaultRole === 'administrator' ? 'Administration' : '',
-    password_change_enabled: defaultRole === 'administrator',
+    department: defaultRole === 'administrator' || defaultRole === 'super_admin' ? 'Administration' : '',
+    password_change_enabled: defaultRole === 'administrator' || defaultRole === 'super_admin',
   });
 
   const handleSelectRolePreset = (roleValue: string) => {
+    const isAdminLevel = roleValue === 'administrator' || roleValue === 'super_admin';
     setData((prev) => ({
       ...prev,
       role: roleValue,
       department:
-        roleValue === 'administrator' && !prev.department
+        isAdminLevel && !prev.department
           ? 'Administration'
-          : roleValue !== 'administrator' && prev.department === 'Administration'
+          : !isAdminLevel && prev.department === 'Administration'
           ? ''
           : prev.department,
-      password_change_enabled: roleValue === 'administrator' ? true : prev.password_change_enabled,
+      password_change_enabled: isAdminLevel ? true : prev.password_change_enabled,
     }));
   };
 
@@ -41,7 +43,11 @@ export default function Create({ defaultRole = 'administrator', emailSecurity }:
     post('/users');
   };
 
-  const isAdminRole = data.role === 'administrator';
+  const isSuperAdminRole = data.role === 'super_admin';
+  const isAdminRole = data.role === 'administrator' || isSuperAdminRole;
+  const rolePresetOptions = STAFF_ROLE_OPTIONS.filter(
+    (opt) => opt.value !== 'super_admin' || canManageSuperAdmin
+  );
 
   return (
     <AppLayout>
@@ -57,9 +63,11 @@ export default function Create({ defaultRole = 'administrator', emailSecurity }:
           </p>
         </div>
         <div className="d-flex flex-wrap gap-2">
-          <Link href="/admin/email-security" className="btn btn-outline-secondary">
-            <i className="bi bi-shield-lock me-1"></i> Email &amp; Password Settings
-          </Link>
+          {canManageSuperAdmin && (
+            <Link href="/admin/email-security" className="btn btn-outline-secondary">
+              <i className="bi bi-shield-lock me-1"></i> Email &amp; Password Settings
+            </Link>
+          )}
           <Link href="/users" className="btn btn-outline-secondary">
             <i className="bi bi-arrow-left me-1"></i> Back to Staff Users
           </Link>
@@ -75,7 +83,7 @@ export default function Create({ defaultRole = 'administrator', emailSecurity }:
                 <span>New Account Details</span>
               </div>
               <div className="d-flex flex-wrap gap-1">
-                {STAFF_ROLE_OPTIONS.map((opt) => (
+                {rolePresetOptions.map((opt) => (
                   <button
                     key={opt.value}
                     type="button"
@@ -85,7 +93,11 @@ export default function Create({ defaultRole = 'administrator', emailSecurity }:
                     }`}
                     style={{ fontSize: '12px', borderRadius: '8px' }}
                   >
-                    {opt.value === 'administrator' ? 'Admin' : opt.label.split(' (')[0]}
+                    {opt.value === 'super_admin'
+                      ? 'Super Admin'
+                      : opt.value === 'administrator'
+                      ? 'Admin'
+                      : opt.label.split(' (')[0]}
                   </button>
                 ))}
               </div>
@@ -96,13 +108,23 @@ export default function Create({ defaultRole = 'administrator', emailSecurity }:
                 <div className="alert alert-warning border-0 bg-warning-subtle text-warning-emphasis small d-flex align-items-center gap-2 mb-4">
                   <i className="bi bi-shield-exclamation fs-5"></i>
                   <span>
-                    <strong>Administrator Role Selected:</strong> This user will have full access to Staff Users,
-                    Email &amp; Password settings, Templates, Backups, and Audit Logs.
+                    {isSuperAdminRole ? (
+                      <>
+                        <strong>Super Admin Role Selected:</strong> This user will have unrestricted access
+                        to Database Backups, Restore, SMTP Email Credentials, Staff Users, Templates, and Audit Logs.
+                      </>
+                    ) : (
+                      <>
+                        <strong>Administrator Role Selected:</strong> This user will have full access to
+                        Staff Users, Templates, Clinical Management, and Audit Logs. Backups, Restore &amp;
+                        SMTP Credentials remain Super Admin only.
+                      </>
+                    )}
                   </span>
                 </div>
               )}
 
-              {emailSecurity && !emailSecurity.allow_password_change && (
+              {canManageSuperAdmin && emailSecurity && !emailSecurity.allow_password_change && (
                 <div className="alert alert-info border-0 small d-flex align-items-center gap-2 mb-4">
                   <i className="bi bi-info-circle-fill"></i>
                   <span>
@@ -121,6 +143,7 @@ export default function Create({ defaultRole = 'administrator', emailSecurity }:
                 values={data}
                 errors={errors}
                 onChange={setData}
+                allowSuperAdmin={canManageSuperAdmin}
                 includePassword
               />
             </div>
@@ -133,6 +156,8 @@ export default function Create({ defaultRole = 'administrator', emailSecurity }:
                 <i className="bi bi-check-lg me-1"></i>
                 {processing
                   ? 'Creating Account...'
+                  : isSuperAdminRole
+                  ? 'Create Super Admin Account'
                   : isAdminRole
                   ? 'Create Admin Account'
                   : 'Create User Account'}

@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\EmailSecuritySettingsController;
 use App\Http\Controllers\AnesthesiaTypeController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\ChatController;
 use App\Http\Controllers\ClinicalDropdownOptionController;
 use App\Http\Controllers\ClinicalStaffController;
 use App\Http\Controllers\DashboardController;
@@ -13,22 +14,32 @@ use App\Http\Controllers\DocumentApprovalController;
 use App\Http\Controllers\DocumentPackController;
 use App\Http\Controllers\DownloadsController;
 use App\Http\Controllers\FollowUpScheduleController;
+use App\Http\Controllers\ForgotPasswordController;
 use App\Http\Controllers\PasswordSettingsController;
+use App\Http\Controllers\PersonalTaskController;
 use App\Http\Controllers\ProcedureTemplateController;
 use App\Http\Controllers\ReportController;
+use App\Http\Controllers\StaffAttendanceController;
 use App\Http\Controllers\TemplateController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
 // Granular UI Click & Interaction Telemetry (Guest + Authenticated)
 Route::post('/audit-logs/events', [AuditLogController::class, 'storeEvents'])
-    ->middleware('throttle:180,1')
+    ->middleware('throttle:audit-events')
     ->name('audit.events.store');
 
 // Authentication Routes
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLoginForm'])->name('login');
-    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
+    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
+    Route::get('/forgot-password', [AuthController::class, 'showLoginForm'])->name('password.request');
+    Route::post('/forgot-password/send-otp', [ForgotPasswordController::class, 'sendOtp'])
+        ->middleware('throttle:forgot-password-otp')
+        ->name('password.forgot.send-otp');
+    Route::post('/forgot-password/reset', [ForgotPasswordController::class, 'reset'])
+        ->middleware('throttle:forgot-password-otp')
+        ->name('password.forgot.reset');
 });
 
 Route::middleware('auth')->group(function () {
@@ -91,6 +102,8 @@ Route::middleware('auth')->group(function () {
     // Clinical Reports
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
     Route::get('/reports/day', [ReportController::class, 'day'])->name('reports.day');
+    Route::get('/reports/inpatient', [ReportController::class, 'inpatient'])->name('reports.inpatient');
+    Route::get('/reports/discharge', [ReportController::class, 'discharge'])->name('reports.discharge');
     Route::get('/reports/mrd', [ReportController::class, 'mrd'])->name('reports.mrd');
     Route::get('/reports/birth', [ReportController::class, 'birth'])->name('reports.birth');
     Route::get('/reports/delivery', [ReportController::class, 'delivery'])->name('reports.delivery');
@@ -175,5 +188,35 @@ Route::middleware('auth')->group(function () {
     Route::get('/backups/{databaseBackup}/download', [DatabaseBackupController::class, 'download'])->whereNumber('databaseBackup')->name('backups.download');
     Route::post('/backups/{databaseBackup}/restore', [DatabaseBackupController::class, 'restoreFromBackup'])->whereNumber('databaseBackup')->name('backups.restore.stored');
     Route::delete('/backups/{databaseBackup}', [DatabaseBackupController::class, 'destroy'])->whereNumber('databaseBackup')->name('backups.destroy');
+
+    // Daily Staff Attendance Register
+    Route::get('/attendance', [StaffAttendanceController::class, 'index'])->name('attendance.index');
+    Route::post('/attendance/mark', [StaffAttendanceController::class, 'markSingle'])->name('attendance.mark');
+    Route::post('/attendance/bulk', [StaffAttendanceController::class, 'markBulk'])->name('attendance.bulk');
+    Route::post('/attendance/members', [StaffAttendanceController::class, 'storeMember'])->name('attendance.members.store');
+    Route::put('/attendance/members/{member}', [StaffAttendanceController::class, 'updateMember'])->whereNumber('member')->name('attendance.members.update');
+    Route::patch('/attendance/members/{member}/toggle', [StaffAttendanceController::class, 'toggleMember'])->whereNumber('member')->name('attendance.members.toggle');
+    Route::get('/attendance/export', [StaffAttendanceController::class, 'exportCsv'])->name('attendance.export');
+
+    // Personal Task Management (Strictly Scoped per Authenticated User)
+    Route::get('/tasks', [PersonalTaskController::class, 'index'])->name('tasks.index');
+    Route::post('/tasks', [PersonalTaskController::class, 'store'])->name('tasks.store');
+    Route::put('/tasks/{personalTask}', [PersonalTaskController::class, 'update'])->whereNumber('personalTask')->name('tasks.update');
+    Route::patch('/tasks/{personalTask}/status', [PersonalTaskController::class, 'toggleStatus'])->whereNumber('personalTask')->name('tasks.status');
+    Route::delete('/tasks/{personalTask}', [PersonalTaskController::class, 'destroy'])->whereNumber('personalTask')->name('tasks.destroy');
+
+    // Internal Staff Chat & Private File Sharing
+    Route::get('/chat', [ChatController::class, 'index'])->name('chat.index');
+    Route::get('/chat/unread-count', [ChatController::class, 'unreadCount'])->name('chat.unread-count');
+    Route::post('/chat/direct', [ChatController::class, 'startDirect'])->name('chat.direct');
+    Route::post('/chat/group', [ChatController::class, 'createGroup'])->name('chat.group');
+    Route::get('/chat/{conversation}/messages', [ChatController::class, 'messages'])->whereNumber('conversation')->name('chat.messages');
+    Route::post('/chat/{conversation}/messages', [ChatController::class, 'sendMessage'])
+        ->whereNumber('conversation')
+        ->middleware('throttle:chat-send')
+        ->name('chat.messages.store');
+    Route::get('/chat/attachments/{attachment}', [ChatController::class, 'downloadAttachment'])
+        ->whereNumber('attachment')
+        ->name('chat.attachments.download');
 });
 

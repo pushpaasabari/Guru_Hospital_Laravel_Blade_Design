@@ -169,8 +169,8 @@ class EmailSecuritySettingsController extends Controller
     private function authorizeAdmin(Request $request): User
     {
         $user = $request->user();
-        if (!$user || !$user->isAdmin()) {
-            abort(403, 'Unauthorized access to Administrator Email & Security settings.');
+        if (!$user || !$user->isSuperAdmin()) {
+            abort(403, 'Only Super Admin can access SMTP Email Credentials & Security settings.');
         }
 
         return $user;

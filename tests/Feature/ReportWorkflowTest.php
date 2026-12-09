@@ -50,6 +50,8 @@ class ReportWorkflowTest extends TestCase
     {
         $this->get('/reports')->assertRedirect('/login');
         $this->get('/reports/day')->assertRedirect('/login');
+        $this->get('/reports/inpatient')->assertRedirect('/login');
+        $this->get('/reports/discharge')->assertRedirect('/login');
         $this->get('/reports/mrd')->assertRedirect('/login');
         $this->get('/reports/birth')->assertRedirect('/login');
         $this->get('/reports/surgery')->assertRedirect('/login');
@@ -868,6 +870,204 @@ class ReportWorkflowTest extends TestCase
         $this->assertStringStartsWith('%PDF-', (string) $pdfResp->getContent());
 
         $imgResp = $this->actingAs($this->user)->get('/reports/birth?export=image');
+        $imgResp->assertOk();
+        $this->assertSame('image/png', (string) $imgResp->headers->get('content-type'));
+        $this->assertStringStartsWith("\x89PNG\r\n\x1a\n", (string) $imgResp->getContent());
+    }
+
+    public function test_inpatient_report_filters_metrics_and_exports_csv_pdf_and_image(): void
+    {
+        $nowTz = \Carbon\Carbon::now(config('app.timezone') ?: 'Asia/Kolkata');
+        $monthStart = $nowTz->copy()->startOfMonth()->toDateString();
+        $monthEnd = $nowTz->copy()->endOfMonth()->toDateString();
+
+        $activeCurrent = $this->createAdmission([
+            'patient_name' => 'ACTIVE CURRENT IP',
+            'uhid' => 'GH-IP-101',
+            'ip_no' => '2026/9101',
+            'surgery_type' => 'medical',
+            'format' => 'cmchistn',
+            'payment_mode' => 'insurance',
+            'diagnosis' => 'Dengue Fever',
+            'consultant' => 'DR. KARTHIK MS',
+            'admission_at' => $nowTz->copy()->format('Y-m-d 09:00:00'),
+            'discharge_at' => null,
+            'status' => 'draft',
+        ]);
+
+        $dischargedCurrent = $this->createAdmission([
+            'patient_name' => 'DISCHARGED CURRENT IP',
+            'uhid' => 'GH-IP-102',
+            'ip_no' => '2026/9102',
+            'surgery_type' => 'other',
+            'format' => 'general',
+            'payment_mode' => 'cash',
+            'diagnosis' => 'Appendicitis',
+            'admission_at' => $nowTz->copy()->subDay()->format('Y-m-d 10:00:00'),
+            'discharge_at' => $nowTz->copy()->format('Y-m-d 16:00:00'),
+            'status' => 'approved',
+        ]);
+
+        $activePrevMonth = $this->createAdmission([
+            'patient_name' => 'PREV MONTH ACTIVE IP',
+            'uhid' => 'GH-IP-103',
+            'ip_no' => '2026/9103',
+            'surgery_type' => 'delivery',
+            'format' => 'general',
+            'admission_at' => $nowTz->copy()->subMonthNoOverflow()->format('Y-m-d 11:00:00'),
+            'discharge_at' => null,
+            'status' => 'draft',
+        ]);
+
+        // Defaults to current month
+        $this->actingAs($this->user)
+            ->get('/reports/inpatient')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Reports/InpatientReport')
+                ->where('filters.date_from', $monthStart)
+                ->where('filters.date_to', $monthEnd)
+                ->where('filters.all_dates', false)
+                ->where('metrics.total_inpatients', 2)
+                ->where('metrics.active_in_ward', 1)
+                ->where('metrics.discharged_count', 1)
+                ->where('metrics.insurance_count', 1)
+                ->where('metrics.cash_count', 1)
+                ->where('records.data.0.stay_days', 1)
+            );
+
+        // Active In-Ward across all dates excludes discharged patients
+        $this->actingAs($this->user)
+            ->get('/reports/inpatient?stay_status=in_admission&all_dates=1')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.all_dates', true)
+                ->where('filters.stay_status', 'in_admission')
+                ->where('metrics.total_inpatients', 2)
+                ->where('metrics.active_in_ward', 2)
+                ->where('metrics.discharged_count', 0)
+            );
+
+        // CSV Export
+        $csvResp = $this->actingAs($this->user)->get('/reports/inpatient?export=csv');
+        $csvResp->assertOk();
+        $csv = $csvResp->streamedContent();
+        $this->assertStringContainsString('ACTIVE CURRENT IP', $csv);
+        $this->assertStringContainsString('DISCHARGED CURRENT IP', $csv);
+
+        // PDF & Image Exports
+        $pdfResp = $this->actingAs($this->user)->get('/reports/inpatient?export=pdf');
+        $pdfResp->assertOk();
+        $this->assertSame('application/pdf', (string) $pdfResp->headers->get('content-type'));
+        $this->assertStringStartsWith('%PDF-', (string) $pdfResp->getContent());
+
+        $imgResp = $this->actingAs($this->user)->get('/reports/inpatient?export=image');
+        $imgResp->assertOk();
+        $this->assertSame('image/png', (string) $imgResp->headers->get('content-type'));
+        $this->assertStringStartsWith("\x89PNG\r\n\x1a\n", (string) $imgResp->getContent());
+    }
+
+    public function test_discharge_report_filters_metrics_and_exports_csv_pdf_and_image(): void
+    {
+        $nowTz = \Carbon\Carbon::now(config('app.timezone') ?: 'Asia/Kolkata');
+        $monthStart = $nowTz->copy()->startOfMonth()->toDateString();
+        $monthEnd = $nowTz->copy()->endOfMonth()->toDateString();
+
+        // Still active inpatient — must NEVER appear on Discharge Report
+        $this->createAdmission([
+            'patient_name' => 'STILL ACTIVE PATIENT',
+            'uhid' => 'GH-DC-100',
+            'ip_no' => '2026/9200',
+            'admission_at' => $nowTz->copy()->format('Y-m-d 08:00:00'),
+            'discharge_at' => null,
+            'status' => 'draft',
+        ]);
+
+        $this->createAdmission([
+            'patient_name' => 'DISCHARGED INSURANCE OK',
+            'uhid' => 'GH-DC-101',
+            'ip_no' => '2026/9201',
+            'surgery_type' => 'other',
+            'format' => 'cmchistn',
+            'payment_mode' => 'insurance',
+            'diagnosis' => 'Laparoscopic Cholecystectomy',
+            'discharge_condition' => 'Afebrile, stable',
+            'follow_up' => 'Review after 7 days',
+            'admission_at' => $nowTz->copy()->subDays(2)->format('Y-m-d 09:00:00'),
+            'discharge_at' => $nowTz->copy()->format('Y-m-d 14:30:00'),
+            'status' => 'approved',
+        ]);
+
+        $this->createAdmission([
+            'patient_name' => 'DISCHARGED AT REQUEST',
+            'uhid' => 'GH-DC-102',
+            'ip_no' => '2026/9202',
+            'surgery_type' => 'medical',
+            'format' => 'discharge_at_request',
+            'payment_mode' => 'cash',
+            'discharge_condition' => 'Requested discharge',
+            'admission_at' => $nowTz->copy()->subDay()->format('Y-m-d 10:00:00'),
+            'discharge_at' => $nowTz->copy()->format('Y-m-d 17:00:00'),
+            'status' => 'draft',
+        ]);
+
+        $this->createAdmission([
+            'patient_name' => 'PREV MONTH DISCHARGED',
+            'uhid' => 'GH-DC-103',
+            'ip_no' => '2026/9203',
+            'admission_at' => $nowTz->copy()->subMonthNoOverflow()->subDays(2)->format('Y-m-d 09:00:00'),
+            'discharge_at' => $nowTz->copy()->subMonthNoOverflow()->format('Y-m-d 15:00:00'),
+            'status' => 'generated',
+        ]);
+
+        // Defaults to current month discharged patients only
+        $this->actingAs($this->user)
+            ->get('/reports/discharge')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Reports/DischargeReport')
+                ->where('filters.date_from', $monthStart)
+                ->where('filters.date_to', $monthEnd)
+                ->where('filters.all_dates', false)
+                ->where('metrics.total_discharges', 2)
+                ->where('metrics.approved_generated_count', 1)
+                ->where('metrics.at_request_count', 1)
+                ->where('metrics.insurance_count', 1)
+                ->where('metrics.cash_count', 1)
+            );
+
+        // Historical override + format filter
+        $this->actingAs($this->user)
+            ->get('/reports/discharge?all_dates=1')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.all_dates', true)
+                ->where('metrics.total_discharges', 3)
+            );
+
+        $this->actingAs($this->user)
+            ->get('/reports/discharge?all_dates=1&format=discharge_at_request')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('metrics.total_discharges', 1)
+                ->where('records.data.0.patient_name', 'DISCHARGED AT REQUEST')
+            );
+
+        // CSV Export must exclude active inpatient
+        $csvResp = $this->actingAs($this->user)->get('/reports/discharge?export=csv');
+        $csvResp->assertOk();
+        $csv = $csvResp->streamedContent();
+        $this->assertStringContainsString('DISCHARGED INSURANCE OK', $csv);
+        $this->assertStringContainsString('DISCHARGED AT REQUEST', $csv);
+        $this->assertStringNotContainsString('STILL ACTIVE PATIENT', $csv);
+
+        // PDF & Image Exports
+        $pdfResp = $this->actingAs($this->user)->get('/reports/discharge?export=pdf');
+        $pdfResp->assertOk();
+        $this->assertSame('application/pdf', (string) $pdfResp->headers->get('content-type'));
+        $this->assertStringStartsWith('%PDF-', (string) $pdfResp->getContent());
+
+        $imgResp = $this->actingAs($this->user)->get('/reports/discharge?export=image');
         $imgResp->assertOk();
         $this->assertSame('image/png', (string) $imgResp->headers->get('content-type'));
         $this->assertStringStartsWith("\x89PNG\r\n\x1a\n", (string) $imgResp->getContent());

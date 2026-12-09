@@ -17,6 +17,7 @@ use Inertia\Response;
 class UserController extends Controller
 {
     private const ALLOWED_ROLES = [
+        'super_admin',
         'administrator',
         'doctor',
         'nursing_staff',
@@ -27,33 +28,36 @@ class UserController extends Controller
 
     public function index(Request $request): Response
     {
-        $this->ensureAdmin($request);
+        $currentUser = $this->ensureAdmin($request);
 
         $users = User::orderBy('name')->get();
         $emailSecurity = EmailSecuritySetting::current()->toSafeArray();
+        $canManageSuperAdmin = $currentUser->isSuperAdmin();
 
-        return Inertia::render('Users/Index', compact('users', 'emailSecurity'));
+        return Inertia::render('Users/Index', compact('users', 'emailSecurity', 'canManageSuperAdmin'));
     }
 
     public function create(Request $request): Response
     {
-        $this->ensureAdmin($request);
+        $currentUser = $this->ensureAdmin($request);
 
         $requestedRole = strtolower(SecurityInputSanitizer::cleanText($request->query('role', '')));
-        $defaultRole = in_array($requestedRole, self::ALLOWED_ROLES, true)
+        $allowedForActor = $this->allowedRolesForActor($currentUser);
+        $defaultRole = in_array($requestedRole, $allowedForActor, true)
             ? $requestedRole
             : 'administrator';
 
         $emailSecurity = EmailSecuritySetting::current()->toSafeArray();
+        $canManageSuperAdmin = $currentUser->isSuperAdmin();
 
-        return Inertia::render('Users/Create', compact('defaultRole', 'emailSecurity'));
+        return Inertia::render('Users/Create', compact('defaultRole', 'emailSecurity', 'canManageSuperAdmin'));
     }
 
     public function store(Request $request): RedirectResponse
     {
         $currentUser = $this->ensureAdmin($request);
 
-        $validated = $this->sanitizeAndValidateProfile($request, requirePassword: true);
+        $validated = $this->sanitizeAndValidateProfile($request, requirePassword: true, currentUser: $currentUser);
         $validated['password'] = Hash::make($validated['password']);
         $validated['is_active'] = true;
 
@@ -74,9 +78,13 @@ class UserController extends Controller
     {
         $currentUser = $this->ensureAdmin($request);
 
-        $validated = $this->sanitizeAndValidateProfile($request, editingUser: $user);
+        if ($user->isSuperAdmin() && !$currentUser->isSuperAdmin()) {
+            abort(403, 'Only a Super Admin can modify a Super Admin account.');
+        }
 
-        if ($user->id === $currentUser->id && $validated['role'] !== 'administrator') {
+        $validated = $this->sanitizeAndValidateProfile($request, editingUser: $user, currentUser: $currentUser);
+
+        if ($user->id === $currentUser->id && $validated['role'] !== $currentUser->role) {
             return back()->withErrors([
                 'role' => 'You cannot remove your own Administrator role.',
             ]);
@@ -113,9 +121,17 @@ class UserController extends Controller
     private function sanitizeAndValidateProfile(
         Request $request,
         bool $requirePassword = false,
-        ?User $editingUser = null
+        ?User $editingUser = null,
+        ?User $currentUser = null
     ): array {
         $role = strtolower(SecurityInputSanitizer::cleanText($request->input('role')));
+        $actor = $currentUser ?? $request->user();
+
+        if ($role === User::ROLE_SUPER_ADMIN && (!$actor || !$actor->isSuperAdmin())) {
+            abort(403, 'Only a Super Admin can assign the Super Admin role.');
+        }
+
+        $isAdminLevelRole = in_array($role, [User::ROLE_SUPER_ADMIN, User::ROLE_ADMINISTRATOR], true);
 
         $merged = [
             'name' => SecurityInputSanitizer::cleanText($request->input('name')),
@@ -125,7 +141,7 @@ class UserController extends Controller
             'department' => SecurityInputSanitizer::cleanNullableText($request->input('department')),
             'password_change_enabled' => $request->has('password_change_enabled')
                 ? $request->boolean('password_change_enabled')
-                : ($editingUser ? (bool) $editingUser->password_change_enabled : ($role === 'administrator')),
+                : ($editingUser ? (bool) $editingUser->password_change_enabled : $isAdminLevelRole),
         ];
 
         if ($requirePassword) {
@@ -143,7 +159,7 @@ class UserController extends Controller
                 'max:150',
                 Rule::unique('users', 'email')->ignore($editingUser?->id),
             ],
-            'role' => ['required', Rule::in(self::ALLOWED_ROLES)],
+            'role' => ['required', Rule::in($this->allowedRolesForActor($actor))],
             'doctor_reg_no' => ['nullable', 'string', 'max:50'],
             'department' => ['nullable', 'string', 'max:100'],
             'password_change_enabled' => ['required', 'boolean'],
@@ -154,6 +170,21 @@ class UserController extends Controller
         }
 
         return $request->validate($rules);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function allowedRolesForActor(?User $actor): array
+    {
+        if ($actor && $actor->isSuperAdmin()) {
+            return self::ALLOWED_ROLES;
+        }
+
+        return array_values(array_filter(
+            self::ALLOWED_ROLES,
+            fn (string $role) => $role !== User::ROLE_SUPER_ADMIN
+        ));
     }
 
     private function ensureAdmin(Request $request): User
@@ -169,6 +200,10 @@ class UserController extends Controller
     public function togglePasswordPermission(Request $request, User $user): RedirectResponse
     {
         $currentUser = $this->ensureAdmin($request);
+
+        if ($user->isSuperAdmin() && !$currentUser->isSuperAdmin()) {
+            abort(403, 'Only a Super Admin can manage Super Admin accounts.');
+        }
 
         $user->password_change_enabled = !$user->password_change_enabled;
         $user->save();
@@ -189,6 +224,10 @@ class UserController extends Controller
     public function toggleActive(Request $request, User $user): RedirectResponse
     {
         $currentUser = $this->ensureAdmin($request);
+
+        if ($user->isSuperAdmin() && !$currentUser->isSuperAdmin()) {
+            abort(403, 'Only a Super Admin can deactivate or activate a Super Admin account.');
+        }
 
         if ($user->id === $currentUser->id) {
             return redirect()->route('users.index')

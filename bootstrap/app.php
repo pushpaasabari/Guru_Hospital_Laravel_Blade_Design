@@ -57,6 +57,10 @@ return Application::configure(basePath: dirname(__DIR__))
                     return back(303)->withErrors(['email' => $message]);
                 }
 
+                if ($request->is('forgot-password*')) {
+                    return back(303)->withErrors(['forgot_email' => $message]);
+                }
+
                 return back(303)->with('error', $message);
             }
         });

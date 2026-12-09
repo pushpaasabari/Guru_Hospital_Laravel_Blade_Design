@@ -200,6 +200,7 @@ class DocumentPackPdfTest extends TestCase
                 $html = view('pdf.discharge-summary-a4', ['admission' => $admission])->render();
                 $this->assertStringContainsString('Investigations', $html);
                 $this->assertStringContainsString("'Courier New', Courier, monospace", $html);
+                $this->assertStringContainsString('font-size: 7.3pt;', $html);
                 $this->assertStringNotContainsString('rounded font-monospace', $html);
             }
         }

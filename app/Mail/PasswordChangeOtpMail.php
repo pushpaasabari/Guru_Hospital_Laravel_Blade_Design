@@ -21,13 +21,16 @@ class PasswordChangeOtpMail extends Mailable
         public readonly ?string $replyToEmail = null,
         public readonly ?string $senderFromAddress = null,
         public readonly ?string $senderFromName = null,
+        public readonly bool $isForgotPassword = false,
     ) {}
 
     public function envelope(): Envelope
     {
         $subject = $this->isTestEmail
             ? 'Guru Hospital — SMTP Email Configuration Test'
-            : 'Guru Hospital — Password Change Verification OTP';
+            : ($this->isForgotPassword
+                ? 'Guru Hospital — Password Reset Verification OTP'
+                : 'Guru Hospital — Password Change Verification OTP');
 
         $from = $this->senderFromAddress
             ? new Address($this->senderFromAddress, $this->senderFromName ?: 'Guru Hospital')
@@ -54,10 +57,14 @@ class PasswordChangeOtpMail extends Mailable
         $expiry = (int) $this->expiryMinutes;
         $headerSub = $this->isTestEmail
             ? 'Email Credentials &amp; OTP Delivery Verification'
-            : 'Account Password Change Verification';
+            : ($this->isForgotPassword
+                ? 'Forgot Password Recovery Verification'
+                : 'Account Password Change Verification');
         $intro = $this->isTestEmail
-            ? 'This is a confirmation email verifying that your Administrator SMTP credentials stored in the database are working properly for sending Password Change OTPs.'
-            : 'A request was made to change your Guru Hospital account password. Enter the 6-digit verification OTP below to complete your password update:';
+            ? 'This is a confirmation email verifying that your Super Admin SMTP credentials stored in the database are working properly for sending OTPs.'
+            : ($this->isForgotPassword
+                ? 'A password reset was requested from the Guru Hospital login page for your account. Enter the 6-digit verification OTP below to reset your password:'
+                : 'A request was made to change your Guru Hospital account password. Enter the 6-digit verification OTP below to complete your password update:');
         $codeLabel = $this->isTestEmail ? 'Sample Verification Code' : 'One-Time Verification Code';
         $expiryFooter = $this->isTestEmail
             ? ''
