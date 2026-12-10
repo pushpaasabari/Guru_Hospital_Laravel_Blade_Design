@@ -220,3 +220,50 @@ export function buildFollowUpReminderMessage(ev: FollowUpReminderInput): string 
 
   return lines.join('\n');
 }
+
+export interface WhatsappTemplateItem {
+  id: number;
+  name: string;
+  slug: string;
+  category: WhatsappCategory;
+  category_label?: string;
+  body: string;
+  description?: string;
+  is_active: boolean;
+  sort_order: number;
+  updated_at?: string | null;
+}
+
+export interface WhatsappTemplatePatientContext {
+  patient_name?: string | null;
+  uhid?: string | null;
+  ip_no?: string | null;
+  consultant?: string | null;
+  diagnosis?: string | null;
+  procedure_done?: string | null;
+  procedure_name?: string | null;
+  follow_up?: string | null;
+}
+
+export function renderWhatsappTemplateBody(
+  body: string,
+  patient?: WhatsappTemplatePatientContext | null
+): string {
+  const name = String(patient?.patient_name || '').trim() || 'Patient';
+  const uhid = String(patient?.uhid || '').trim();
+  const ipNo = String(patient?.ip_no || '').trim();
+  const doctor = String(patient?.consultant || '').trim();
+  const diagnosis = String(patient?.diagnosis || '').trim();
+  const procedure = String(patient?.procedure_done || patient?.procedure_name || '').trim();
+  const followUp = String(patient?.follow_up || '').trim();
+
+  return String(body || '')
+    .replaceAll('{patient_name}', name)
+    .replaceAll('{uhid}', uhid)
+    .replaceAll('{ip_no}', ipNo)
+    .replaceAll('{doctor}', doctor)
+    .replaceAll('{diagnosis}', diagnosis)
+    .replaceAll('{procedure}', procedure)
+    .replaceAll('{follow_up}', followUp)
+    .trim();
+}

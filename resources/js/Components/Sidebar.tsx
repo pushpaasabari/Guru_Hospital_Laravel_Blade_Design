@@ -48,6 +48,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapse }: Sidebar
   const adminPaths = [
     '/templates',
     '/procedure-templates',
+    '/whatsapp-templates',
     '/clinical-staff',
     '/anesthesia-types',
     '/users',
@@ -604,6 +605,17 @@ export default function Sidebar({ collapsed = false, onToggleCollapse }: Sidebar
                           >
                             <i className="bi bi-file-earmark-medical icon-templates"></i>
                             <span>Procedure Templates</span>
+                          </Link>
+
+                          <Link
+                            href="/whatsapp-templates"
+                            prefetch
+                            className={`fg-sidebar-sublink ${isLinkActive('/whatsapp-templates') ? 'active' : ''}`}
+                            onClick={closeMobile}
+                            title="WhatsApp Message Templates CRUD"
+                          >
+                            <i className="bi bi-chat-square-text text-success"></i>
+                            <span>WhatsApp Templates</span>
                           </Link>
 
                           <Link

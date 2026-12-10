@@ -6,6 +6,7 @@ use App\Models\Admission;
 use App\Models\WhatsappBroadcast;
 use App\Models\WhatsappBroadcastRecipient;
 use App\Models\WhatsappMessageLog;
+use App\Models\WhatsappTemplate;
 use App\Services\AuditService;
 use App\Services\DocumentPackPdfService;
 use App\Services\WhatsappBridgeService;
@@ -93,6 +94,15 @@ class WhatsappController extends Controller
             $broadcastConsultants = $broadcastService->availableConsultants();
         }
 
+        $whatsappTemplates = WhatsappTemplate::query()
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get()
+            ->map(fn (WhatsappTemplate $tpl) => $tpl->toFrontendArray())
+            ->values()
+            ->all();
+
         return Inertia::render('Whatsapp/Index', [
             'logs' => $logs,
             'metrics' => $metrics,
@@ -107,6 +117,7 @@ class WhatsappController extends Controller
             'activeBroadcast' => $activeBroadcast,
             'recentBroadcasts' => $recentBroadcasts,
             'broadcastConsultants' => $broadcastConsultants,
+            'whatsappTemplates' => $whatsappTemplates,
         ]);
     }
 

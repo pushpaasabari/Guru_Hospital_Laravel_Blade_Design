@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Head, router } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import Pagination from '../../Components/Pagination';
 import WhatsappBulkGreetingsTab, { BroadcastSummary } from '../../Components/WhatsappBulkGreetingsTab';
@@ -11,8 +11,10 @@ import {
   formatWhatsAppPhoneDisplay,
   normalizeWhatsAppPhone,
   readCsrfHeaders,
+  renderWhatsappTemplateBody,
   sendWhatsAppInApp,
   WhatsappCategory,
+  WhatsappTemplateItem,
 } from '../../utils/whatsappFormatter';
 
 interface BridgeStatus {
@@ -104,6 +106,7 @@ interface Props {
   activeBroadcast?: BroadcastSummary | null;
   recentBroadcasts?: BroadcastSummary[];
   broadcastConsultants?: string[];
+  whatsappTemplates?: WhatsappTemplateItem[];
 }
 
 const CATEGORY_BADGE: Record<string, { label: string; badgeClass: string }> = {
@@ -136,6 +139,7 @@ export default function Index({
   activeBroadcast = null,
   recentBroadcasts = [],
   broadcastConsultants = [],
+  whatsappTemplates = [],
 }: Props) {
   const [bridgeStatus, setBridgeStatus] = useState<BridgeStatus>(initialBridgeStatus);
   const [connectingBridge, setConnectingBridge] = useState(false);
@@ -160,6 +164,7 @@ export default function Index({
   const [recipientName, setRecipientName] = useState('');
   const [phone, setPhone] = useState('');
   const [category, setCategory] = useState<WhatsappCategory>('discharge_intimation');
+  const [selectedTemplateKey, setSelectedTemplateKey] = useState<string>('discharge_intimation');
   const [attachPdf, setAttachPdf] = useState<'' | 'discharge-summary' | 'pack'>('');
   const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
   const [messageText, setMessageText] = useState('');
@@ -291,14 +296,32 @@ export default function Index({
     threadEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [patientMessages.length, selectedAdmissionId]);
 
-  const applyTemplateFromPatient = (patient: PatientOption | undefined, nextCategory: WhatsappCategory) => {
-    if (!patient) return;
-    setRecipientName(patient.patient_name);
-    setPhone(patient.contact || '');
+  const applyTemplateFromPatient = (
+    patient: PatientOption | undefined,
+    templateKey: string,
+    explicitCategory?: WhatsappCategory
+  ) => {
+    if (patient) {
+      setRecipientName(patient.patient_name);
+      setPhone(patient.contact || '');
+    }
 
-    if (nextCategory === 'discharge_intimation') {
+    if (templateKey.startsWith('tpl:')) {
+      const tplId = Number(templateKey.slice(4));
+      const savedTpl = whatsappTemplates.find((t) => t.id === tplId);
+      if (savedTpl) {
+        setCategory(savedTpl.category);
+        setMessageText(renderWhatsappTemplateBody(savedTpl.body, patient));
+        return;
+      }
+    }
+
+    if (!patient) return;
+    const nextCat = explicitCategory || category;
+
+    if (nextCat === 'discharge_intimation') {
       setMessageText(buildDischargeIntimationMessage(patient));
-    } else if (nextCategory === 'follow_up_reminder') {
+    } else if (nextCat === 'follow_up_reminder') {
       const scheduledIso = patient.stent_removal_date || patient.suture_removal_date;
       const typeLabel = patient.stent_removal_date
         ? 'Stent Removal'
@@ -325,7 +348,7 @@ export default function Index({
     if (prefillAdmissionId) {
       const found = recentPatients.find((p) => p.id === prefillAdmissionId);
       if (found) {
-        applyTemplateFromPatient(found, 'discharge_intimation');
+        applyTemplateFromPatient(found, 'discharge_intimation', 'discharge_intimation');
       }
     }
   }, [prefillAdmissionId]);
@@ -379,24 +402,28 @@ export default function Index({
       return;
     }
     const patient = findPatientById(idStr);
-    applyTemplateFromPatient(patient, category);
+    applyTemplateFromPatient(patient, selectedTemplateKey, category);
   };
 
   const handleSelectSidebarPatient = (patient: PatientOption) => {
     setSelectedAdmissionId(String(patient.id));
-    applyTemplateFromPatient(patient, category);
+    applyTemplateFromPatient(patient, selectedTemplateKey, category);
     setMobileShowThread(true);
     setSendError(null);
   };
 
-  const handleCategorySwitch = (nextCat: WhatsappCategory) => {
-    setCategory(nextCat);
+  const handleTemplateSelect = (nextKey: string) => {
+    setSelectedTemplateKey(nextKey);
     setSendError(null);
-    if (selectedAdmissionId) {
-      const patient = findPatientById(selectedAdmissionId);
-      if (patient && nextCat !== 'custom') {
-        applyTemplateFromPatient(patient, nextCat);
-      }
+    const patient = selectedAdmissionId ? findPatientById(selectedAdmissionId) : undefined;
+    if (nextKey.startsWith('tpl:')) {
+      applyTemplateFromPatient(patient, nextKey);
+      return;
+    }
+    const nextCat = nextKey as WhatsappCategory;
+    setCategory(nextCat);
+    if (patient && nextCat !== 'custom') {
+      applyTemplateFromPatient(patient, nextKey, nextCat);
     }
   };
 
@@ -483,6 +510,11 @@ export default function Index({
           </div>
 
           <div className="d-flex flex-wrap align-items-center gap-2 flex-shrink-0">
+            {isAdmin && (
+              <Link href="/whatsapp-templates" className="btn btn-outline-secondary btn-sm">
+                <i className="bi bi-chat-square-text me-1"></i> Manage Templates
+              </Link>
+            )}
             {isConnected ? (
               <>
                 <span className="badge bg-success-subtle text-success border border-success-subtle py-2 px-3">
@@ -662,6 +694,7 @@ export default function Index({
             consultants={broadcastConsultants}
             initialActiveBroadcast={activeBroadcast}
             initialRecentBroadcasts={recentBroadcasts}
+            whatsappTemplates={whatsappTemplates}
             onLogRecorded={recordLogLocally}
           />
         ) : activeTab === 'inbox' ? (
@@ -890,12 +923,23 @@ export default function Index({
                     <label className="form-label small fw-semibold mb-1">Template</label>
                     <select
                       className="form-select form-select-sm"
-                      value={category}
-                      onChange={(e) => handleCategorySwitch(e.target.value as WhatsappCategory)}
+                      value={selectedTemplateKey}
+                      onChange={(e) => handleTemplateSelect(e.target.value)}
                     >
-                      <option value="discharge_intimation">Discharge Intimation</option>
-                      <option value="follow_up_reminder">Follow-Up Reminder</option>
-                      <option value="custom">Custom Message</option>
+                      <optgroup label="Built-In Formats">
+                        <option value="discharge_intimation">Discharge Intimation</option>
+                        <option value="follow_up_reminder">Follow-Up Reminder</option>
+                        <option value="custom">Custom Message</option>
+                      </optgroup>
+                      {whatsappTemplates.length > 0 && (
+                        <optgroup label="Saved Hospital Templates">
+                          {whatsappTemplates.map((tpl) => (
+                            <option key={tpl.id} value={`tpl:${tpl.id}`}>
+                              {tpl.name}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
                     </select>
                   </div>
                 </div>

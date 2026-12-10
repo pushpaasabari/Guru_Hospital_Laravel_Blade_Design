@@ -1,6 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { formatDateTime } from '../utils/dateFormatter';
-import { formatWhatsAppPhoneDisplay, readCsrfHeaders } from '../utils/whatsappFormatter';
+import {
+  formatWhatsAppPhoneDisplay,
+  readCsrfHeaders,
+  renderWhatsappTemplateBody,
+  WhatsappTemplateItem,
+} from '../utils/whatsappFormatter';
 
 export interface BroadcastSummary {
   id: number;
@@ -52,6 +57,7 @@ interface Props {
   consultants: string[];
   initialActiveBroadcast?: BroadcastSummary | null;
   initialRecentBroadcasts?: BroadcastSummary[];
+  whatsappTemplates?: WhatsappTemplateItem[];
   onLogRecorded: (log: any) => void;
 }
 
@@ -103,17 +109,12 @@ const WORKFLOW_OPTIONS = [
 ];
 
 function renderSamplePreview(template: string, sample?: AudienceSampleRow): string {
-  const name = sample?.patient_name || 'MRS. LAKSHMI DEVI';
-  const uhid = sample?.uhid || 'UHID-2026-001';
-  const ipNo = sample?.ip_no || '2026/001';
-  const doctor = sample?.consultant || 'DR. K. AMBIKA JAYAPRAKASH M.S (O&G)';
-
-  return template
-    .replaceAll('{patient_name}', name)
-    .replaceAll('{uhid}', uhid)
-    .replaceAll('{ip_no}', ipNo)
-    .replaceAll('{doctor}', doctor)
-    .trim();
+  return renderWhatsappTemplateBody(template, {
+    patient_name: sample?.patient_name || 'MRS. LAKSHMI DEVI',
+    uhid: sample?.uhid || 'UHID-2026-001',
+    ip_no: sample?.ip_no || '2026/001',
+    consultant: sample?.consultant || 'DR. K. AMBIKA JAYAPRAKASH M.S (O&G)',
+  });
 }
 
 function formatDurationEstimate(count: number, delayMs: number): string {
@@ -129,6 +130,7 @@ export default function WhatsappBulkGreetingsTab({
   consultants,
   initialActiveBroadcast = null,
   initialRecentBroadcasts = [],
+  whatsappTemplates = [],
   onLogRecorded,
 }: Props) {
   const [scope, setScope] = useState<string>('all');
@@ -718,6 +720,24 @@ export default function WhatsappBulkGreetingsTab({
                     {preset.label}
                   </button>
                 ))}
+                {whatsappTemplates
+                  .filter((t) => t.category === 'greeting' || t.category === 'custom')
+                  .map((tpl) => (
+                    <button
+                      key={`saved-${tpl.id}`}
+                      type="button"
+                      className="btn btn-sm btn-outline-primary py-1 px-2"
+                      style={{ fontSize: '0.78rem' }}
+                      title={tpl.description || tpl.name}
+                      onClick={() => {
+                        setTitle(tpl.name);
+                        setMessageText(tpl.body);
+                      }}
+                    >
+                      <i className="bi bi-bookmark-star me-1"></i>
+                      {tpl.name}
+                    </button>
+                  ))}
               </div>
             </div>
 

@@ -68,6 +68,10 @@ class WhatsappBroadcastService
             'ip_no',
             'contact',
             'consultant',
+            'diagnosis',
+            'procedure_done',
+            'procedure_name',
+            'follow_up',
             'surgery_type',
             'admission_at',
             'discharge_at',
@@ -99,6 +103,9 @@ class WhatsappBroadcastService
                 'uhid' => $adm->uhid ?: '',
                 'ip_no' => $adm->ip_no ?: '',
                 'consultant' => $adm->consultant ?: '',
+                'diagnosis' => $adm->diagnosis ?: '',
+                'procedure' => $adm->procedure_done ?: ($adm->procedure_name ?: ''),
+                'follow_up' => $adm->follow_up ?: '',
                 'phone_raw' => $phoneRaw,
                 'phone_normalized' => $phoneNormalized,
             ];
@@ -128,12 +135,18 @@ class WhatsappBroadcastService
         $uhid = trim((string) ($recipient['uhid'] ?? ''));
         $ipNo = trim((string) ($recipient['ip_no'] ?? ''));
         $doctor = trim((string) ($recipient['consultant'] ?? ''));
+        $diagnosis = trim((string) ($recipient['diagnosis'] ?? ''));
+        $procedure = trim((string) ($recipient['procedure'] ?? ''));
+        $followUp = trim((string) ($recipient['follow_up'] ?? ''));
 
         $rendered = strtr($template, [
             '{patient_name}' => $patientName !== '' ? $patientName : 'Patient',
             '{uhid}' => $uhid,
             '{ip_no}' => $ipNo,
             '{doctor}' => $doctor,
+            '{diagnosis}' => $diagnosis,
+            '{procedure}' => $procedure,
+            '{follow_up}' => $followUp,
         ]);
 
         return trim((string) preg_replace('/[^\S\r\n]{2,}/', ' ', $rendered));

@@ -23,6 +23,7 @@ use App\Http\Controllers\StaffAttendanceController;
 use App\Http\Controllers\TemplateController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\WhatsappController;
+use App\Http\Controllers\WhatsappTemplateController;
 use Illuminate\Support\Facades\Route;
 
 // Granular UI Click & Interaction Telemetry (Guest + Authenticated)
@@ -142,6 +143,13 @@ Route::middleware('auth')->group(function () {
     Route::put('/procedure-templates/{procedureTemplate}', [ProcedureTemplateController::class, 'update'])->name('procedure-templates.update');
     Route::delete('/procedure-templates/{procedureTemplate}', [ProcedureTemplateController::class, 'destroy'])->name('procedure-templates.destroy');
     Route::patch('/procedure-templates/{procedureTemplate}/toggle', [ProcedureTemplateController::class, 'toggleActive'])->name('procedure-templates.toggle');
+
+    // WhatsApp Templates Management (Admins)
+    Route::get('/whatsapp-templates', [WhatsappTemplateController::class, 'index'])->name('whatsapp-templates.index');
+    Route::post('/whatsapp-templates', [WhatsappTemplateController::class, 'store'])->name('whatsapp-templates.store');
+    Route::put('/whatsapp-templates/{whatsappTemplate}', [WhatsappTemplateController::class, 'update'])->name('whatsapp-templates.update');
+    Route::delete('/whatsapp-templates/{whatsappTemplate}', [WhatsappTemplateController::class, 'destroy'])->name('whatsapp-templates.destroy');
+    Route::patch('/whatsapp-templates/{whatsappTemplate}/toggle', [WhatsappTemplateController::class, 'toggleActive'])->name('whatsapp-templates.toggle');
 
     // User Management (Admins)
     Route::get('/users', [UserController::class, 'index'])->name('users.index');
