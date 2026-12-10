@@ -69,38 +69,15 @@ let reconnectTimer = null;
 let isShuttingDown = false;
 let connectPromise = null;
 
-/** @type {{ chats: Record<string, any>, messages: Record<string, any[]> }} */
-let store = { chats: {}, messages: {} };
-
-function loadStore() {
+function purgeLegacyStoreFile() {
   try {
     if (fs.existsSync(STORE_PATH)) {
-      const parsed = JSON.parse(fs.readFileSync(STORE_PATH, 'utf8'));
-      if (parsed && typeof parsed === 'object') {
-        store = {
-          chats: parsed.chats && typeof parsed.chats === 'object' ? parsed.chats : {},
-          messages: parsed.messages && typeof parsed.messages === 'object' ? parsed.messages : {},
-        };
-      }
+      fs.unlinkSync(STORE_PATH);
     }
-  } catch {
-    store = { chats: {}, messages: {} };
-  }
+  } catch {}
 }
 
-let saveStoreTimer = null;
-function scheduleSaveStore() {
-  if (saveStoreTimer) return;
-  saveStoreTimer = setTimeout(() => {
-    saveStoreTimer = null;
-    try {
-      fs.mkdirSync(path.dirname(STORE_PATH), { recursive: true });
-      fs.writeFileSync(STORE_PATH, JSON.stringify(store));
-    } catch {}
-  }, 800);
-}
-
-loadStore();
+purgeLegacyStoreFile();
 
 function normalizePhone(raw) {
   let digits = String(raw || '').replace(/\D+/g, '');
@@ -114,88 +91,6 @@ function normalizePhone(raw) {
 function phoneFromJid(jid) {
   if (!jid) return '';
   return String(jid).split(':')[0].split('@')[0].replace(/\D+/g, '');
-}
-
-function unwrapMessageContent(content) {
-  if (!content || typeof content !== 'object') return null;
-  if (content.ephemeralMessage?.message) return unwrapMessageContent(content.ephemeralMessage.message);
-  if (content.viewOnceMessage?.message) return unwrapMessageContent(content.viewOnceMessage.message);
-  if (content.viewOnceMessageV2?.message) return unwrapMessageContent(content.viewOnceMessageV2.message);
-  if (content.documentWithCaptionMessage?.message) {
-    return unwrapMessageContent(content.documentWithCaptionMessage.message);
-  }
-  return content;
-}
-
-function extractMessageSummary(rawMsg) {
-  const inner = unwrapMessageContent(rawMsg?.message);
-  if (!inner) return null;
-
-  let text = '';
-  let attachmentName = null;
-
-  if (typeof inner.conversation === 'string') {
-    text = inner.conversation;
-  } else if (inner.extendedTextMessage?.text) {
-    text = inner.extendedTextMessage.text;
-  } else if (inner.imageMessage) {
-    text = inner.imageMessage.caption || '[Image]';
-    attachmentName = 'Image';
-  } else if (inner.documentMessage) {
-    attachmentName = inner.documentMessage.fileName || 'Document.pdf';
-    text = inner.documentMessage.caption || `[PDF/File: ${attachmentName}]`;
-  } else if (inner.videoMessage) {
-    text = inner.videoMessage.caption || '[Video]';
-  } else if (inner.audioMessage) {
-    text = '[Voice / Audio Message]';
-  } else {
-    return null;
-  }
-
-  const tsSec = Number(rawMsg.messageTimestamp?.low ?? rawMsg.messageTimestamp ?? Math.floor(Date.now() / 1000));
-  return {
-    id: String(rawMsg.key?.id || `${Date.now()}-${Math.random()}`),
-    fromMe: Boolean(rawMsg.key?.fromMe),
-    text,
-    attachmentName,
-    timestamp: tsSec > 1e12 ? tsSec : tsSec * 1000,
-  };
-}
-
-function upsertMessage(jid, msgObj, displayName) {
-  if (!jid || (!jid.endsWith('@s.whatsapp.net') && !jid.endsWith('@lid'))) return;
-  const canonical = phoneFromJid(jid);
-  const key = canonical || jid;
-
-  if (!Array.isArray(store.messages[key])) {
-    store.messages[key] = [];
-  }
-  if (!store.messages[key].some((m) => m.id === msgObj.id)) {
-    store.messages[key].push(msgObj);
-    store.messages[key].sort((a, b) => a.timestamp - b.timestamp);
-    if (store.messages[key].length > 80) {
-      store.messages[key] = store.messages[key].slice(-80);
-    }
-  }
-
-  const prevChat = store.chats[key] || {
-    key,
-    jid,
-    phone: canonical,
-    name: displayName || (canonical ? `+${canonical}` : jid),
-    unreadCount: 0,
-  };
-
-  store.chats[key] = {
-    ...prevChat,
-    jid: prevChat.jid || jid,
-    name: displayName && !/^\+?\d+$/.test(displayName) ? displayName : prevChat.name,
-    lastMessage: msgObj.text,
-    lastTimestamp: msgObj.timestamp,
-    unreadCount: msgObj.fromMe ? 0 : (prevChat.unreadCount || 0),
-  };
-
-  scheduleSaveStore();
 }
 
 function clearSessionDir() {
@@ -245,6 +140,7 @@ async function startSocket() {
       browser: Browsers.windows('Desktop'),
       markOnlineOnConnect: false,
       syncFullHistory: false,
+      shouldSyncHistoryMessage: () => false,
     });
 
     sock.ev.on('creds.update', saveCreds);
@@ -303,92 +199,6 @@ async function startSocket() {
         }
       }
     });
-
-    sock.ev.on('contacts.upsert', (contacts) => {
-      for (const c of contacts) {
-        const phone = phoneFromJid(c.id);
-        if (!phone) continue;
-        const displayName = c.notify || c.name || c.verifiedName;
-        if (!displayName) continue;
-        if (!store.chats[phone]) {
-          store.chats[phone] = {
-            key: phone,
-            jid: c.id,
-            phone,
-            name: displayName,
-            lastMessage: '',
-            lastTimestamp: 0,
-            unreadCount: 0,
-          };
-        } else {
-          store.chats[phone].name = displayName;
-        }
-      }
-      scheduleSaveStore();
-    });
-
-    sock.ev.on('chats.upsert', (chats) => {
-      for (const ch of chats) {
-        if (!ch.id || (!ch.id.endsWith('@s.whatsapp.net') && !ch.id.endsWith('@lid'))) continue;
-        const phone = phoneFromJid(ch.id);
-        if (!phone) continue;
-        const prev = store.chats[phone] || {};
-        store.chats[phone] = {
-          ...prev,
-          key: phone,
-          jid: ch.id,
-          phone,
-          name: ch.name || prev.name || `+${phone}`,
-          unreadCount: ch.unreadCount ?? prev.unreadCount ?? 0,
-          lastTimestamp: Number(ch.conversationTimestamp || prev.lastTimestamp || 0) * (Number(ch.conversationTimestamp || 0) < 1e12 ? 1000 : 1),
-        };
-      }
-      scheduleSaveStore();
-    });
-
-    sock.ev.on('messaging-history.set', ({ chats, contacts, messages }) => {
-      if (Array.isArray(contacts)) {
-        for (const c of contacts) {
-          const phone = phoneFromJid(c.id);
-          if (phone && (c.notify || c.name)) {
-            store.chats[phone] = {
-              ...(store.chats[phone] || { key: phone, jid: c.id, phone }),
-              name: c.notify || c.name,
-            };
-          }
-        }
-      }
-      if (Array.isArray(chats)) {
-        for (const ch of chats) {
-          if (!ch.id || (!ch.id.endsWith('@s.whatsapp.net') && !ch.id.endsWith('@lid'))) continue;
-          const phone = phoneFromJid(ch.id);
-          if (!phone) continue;
-          store.chats[phone] = {
-            ...(store.chats[phone] || { key: phone, jid: ch.id, phone }),
-            name: ch.name || store.chats[phone]?.name || `+${phone}`,
-          };
-        }
-      }
-      if (Array.isArray(messages)) {
-        for (const m of messages) {
-          const jid = m.key?.remoteJidAlt || m.key?.remoteJid;
-          const summary = extractMessageSummary(m);
-          if (jid && summary) {
-            upsertMessage(jid, summary, m.pushName);
-          }
-        }
-      }
-    });
-
-    sock.ev.on('messages.upsert', ({ messages }) => {
-      for (const m of messages || []) {
-        const jid = m.key?.remoteJidAlt || m.key?.remoteJid;
-        const summary = extractMessageSummary(m);
-        if (jid && summary) {
-          upsertMessage(jid, summary, m.pushName);
-        }
-      }
-    });
   })().finally(() => {
     connectPromise = null;
   });
@@ -403,7 +213,7 @@ function getStatusPayload() {
     qr_data_url: status === 'qr' ? qrDataUrl : null,
     connected_user: status === 'connected' ? connectedUser : null,
     last_error: lastError,
-    chats_count: Object.keys(store.chats).length,
+    chats_count: 0,
   };
 }
 
@@ -496,34 +306,18 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'GET' && pathname === '/chats') {
-      const search = (reqUrl.searchParams.get('search') || '').trim().toLowerCase();
-      let list = Object.values(store.chats);
-      if (search) {
-        list = list.filter(
-          (c) =>
-            String(c.name || '').toLowerCase().includes(search) ||
-            String(c.phone || '').toLowerCase().includes(search) ||
-            String(c.lastMessage || '').toLowerCase().includes(search)
-        );
-      }
-      list.sort((a, b) => (b.lastTimestamp || 0) - (a.lastTimestamp || 0));
-      sendJson(res, 200, { ok: true, chats: list.slice(0, 100), status });
+      sendJson(res, 200, { ok: true, chats: [], status });
       return;
     }
 
     if (req.method === 'GET' && pathname === '/messages') {
       const rawPhone = reqUrl.searchParams.get('phone') || reqUrl.searchParams.get('jid') || '';
       const phone = normalizePhone(rawPhone) || phoneFromJid(rawPhone);
-      const msgs = store.messages[phone] || [];
-      if (store.chats[phone]) {
-        store.chats[phone].unreadCount = 0;
-        scheduleSaveStore();
-      }
       sendJson(res, 200, {
         ok: true,
         phone,
-        chat: store.chats[phone] || null,
-        messages: msgs,
+        chat: null,
+        messages: [],
       });
       return;
     }
@@ -595,17 +389,6 @@ const server = http.createServer(async (req, res) => {
       }
 
       const msgId = String(sent?.key?.id || `local-${Date.now()}`);
-      upsertMessage(
-        targetJid,
-        {
-          id: msgId,
-          fromMe: true,
-          text: docBase64 ? (text ? `${text}\n[Attachment: ${filename}]` : `[Attachment: ${filename}]`) : text,
-          attachmentName: docBase64 ? filename : null,
-          timestamp: Date.now(),
-        },
-        displayName
-      );
 
       sendJson(res, 200, {
         ok: true,

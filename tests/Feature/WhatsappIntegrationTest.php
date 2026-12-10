@@ -187,12 +187,15 @@ class WhatsappIntegrationTest extends TestCase
         $this->actingAs($this->staff)
             ->getJson(route('whatsapp.bridge.chats'))
             ->assertOk()
-            ->assertJsonPath('ok', true);
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('chats', [])
+            ->assertJsonPath('status', 'hospital_only');
 
         $this->actingAs($this->staff)
             ->getJson(route('whatsapp.bridge.messages', ['phone' => '9876543210']))
             ->assertOk()
-            ->assertJsonPath('ok', true);
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('messages', []);
 
         // Administrator can start QR pairing and unlink device
         $this->actingAs($this->admin)
@@ -550,5 +553,81 @@ class WhatsappIntegrationTest extends TestCase
             ->assertOk()
             ->assertJsonPath('broadcast.status', 'cancelled')
             ->assertJsonPath('broadcast.skipped_count', 1);
+    }
+
+    public function test_staff_can_search_hospital_patients_and_view_only_hospital_dispatched_messages(): void
+    {
+        $adm1 = Admission::create([
+            'patient_name' => 'MRS. KAVITHA DEVI',
+            'uhid' => 'UHID-HP-1',
+            'ip_no' => '2026/9101',
+            'age' => '27',
+            'sex' => 'Female',
+            'contact' => '9876543210',
+            'format' => 'general',
+            'surgery_type' => 'delivery',
+            'diagnosis' => 'FTND',
+            'admission_at' => now(),
+            'status' => 'approved',
+            'created_by' => $this->staff->id,
+        ]);
+
+        $adm2 = Admission::create([
+            'patient_name' => 'MR. SUNDAR RAJ',
+            'uhid' => 'UHID-HP-2',
+            'ip_no' => '2026/9102',
+            'age' => '52',
+            'sex' => 'Male',
+            'contact' => '9443322110',
+            'format' => 'general',
+            'surgery_type' => 'medical',
+            'diagnosis' => 'DIABETES',
+            'admission_at' => now(),
+            'status' => 'approved',
+            'created_by' => $this->staff->id,
+        ]);
+
+        WhatsappMessageLog::create([
+            'user_id' => $this->staff->id,
+            'admission_id' => $adm1->id,
+            'patient_name' => $adm1->patient_name,
+            'phone_raw' => '9876543210',
+            'phone_normalized' => '919876543210',
+            'category' => WhatsappMessageLog::CATEGORY_DISCHARGE,
+            'message_text' => 'Discharge summary ready for Mrs. Kavitha Devi.',
+            'source' => 'whatsapp_hub',
+            'delivery_mode' => 'bridge',
+            'status' => 'sent',
+            'launched_at' => now(),
+        ]);
+
+        WhatsappMessageLog::create([
+            'user_id' => $this->staff->id,
+            'admission_id' => $adm2->id,
+            'patient_name' => $adm2->patient_name,
+            'phone_raw' => '9443322110',
+            'phone_normalized' => '919443322110',
+            'category' => WhatsappMessageLog::CATEGORY_CUSTOM,
+            'message_text' => 'Follow up on Tuesday.',
+            'source' => 'whatsapp_hub',
+            'delivery_mode' => 'bridge',
+            'status' => 'sent',
+            'launched_at' => now(),
+        ]);
+
+        // Search finds only matching Hospital Patients + includes sent_count
+        $this->actingAs($this->staff)
+            ->getJson(route('whatsapp.patients', ['search' => 'KAVITHA']))
+            ->assertOk()
+            ->assertJsonCount(1, 'patients')
+            ->assertJsonPath('patients.0.uhid', 'UHID-HP-1')
+            ->assertJsonPath('patients.0.sent_count', 1);
+
+        // Patient messages endpoint returns strictly that patient's hospital logs
+        $this->actingAs($this->staff)
+            ->getJson(route('whatsapp.patient_messages', ['admission_id' => $adm1->id]))
+            ->assertOk()
+            ->assertJsonCount(1, 'messages')
+            ->assertJsonPath('messages.0.message_text', 'Discharge summary ready for Mrs. Kavitha Devi.');
     }
 }

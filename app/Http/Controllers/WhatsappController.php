@@ -67,18 +67,8 @@ class WhatsappController extends Controller
             ->withQueryString()
             ->through(fn (WhatsappMessageLog $log) => $this->formatLog($log));
 
-        $recentPatients = Admission::query()
-            ->latest('id')
-            ->limit(60)
-            ->get([
-                'id', 'patient_name', 'uhid', 'ip_no', 'age', 'sex',
-                'attender_name', 'attender_relation', 'address', 'address_line1',
-                'address_line2', 'address_line3', 'contact', 'picme_no',
-                'vhn_name', 'phc', 'diagnosis', 'findings', 'procedure_done',
-                'procedure_name', 'discharge_condition', 'consultant',
-                'follow_up', 'suture_removal_date', 'stent_removal_date',
-                'discharge_at', 'admission_at',
-            ]);
+        $prefillAdmissionId = $request->query('admission_id') ? (int) $request->query('admission_id') : null;
+        $recentPatients = $this->queryPatients(null, 80, $prefillAdmissionId);
 
         $isAdmin = $request->user()?->isAdmin() ?? false;
         $activeBroadcast = null;
@@ -111,7 +101,7 @@ class WhatsappController extends Controller
                 'category' => $categoryFilter,
             ],
             'recentPatients' => $recentPatients,
-            'prefillAdmissionId' => $request->query('admission_id') ? (int) $request->query('admission_id') : null,
+            'prefillAdmissionId' => $prefillAdmissionId,
             'bridgeStatus' => $bridge->getStatus(),
             'isAdmin' => $isAdmin,
             'activeBroadcast' => $activeBroadcast,
@@ -157,14 +147,136 @@ class WhatsappController extends Controller
         return response()->json($status);
     }
 
-    public function bridgeChats(Request $request, WhatsappBridgeService $bridge): JsonResponse
+    public function bridgeChats(Request $request): JsonResponse
     {
-        return response()->json($bridge->listChats($request->query('search')));
+        return response()->json([
+            'ok' => true,
+            'chats' => [],
+            'status' => 'hospital_only',
+        ]);
     }
 
-    public function bridgeMessages(Request $request, WhatsappBridgeService $bridge): JsonResponse
+    public function bridgeMessages(Request $request): JsonResponse
     {
-        return response()->json($bridge->getMessages($request->query('phone')));
+        return response()->json([
+            'ok' => true,
+            'phone' => WhatsappMessageLog::normalizeIndianPhone((string) $request->query('phone', '')),
+            'messages' => [],
+        ]);
+    }
+
+    public function patients(Request $request): JsonResponse
+    {
+        $search = trim((string) $request->query('search', ''));
+        return response()->json([
+            'ok' => true,
+            'patients' => $this->queryPatients($search !== '' ? $search : null, 80),
+        ]);
+    }
+
+    public function patientMessages(Request $request): JsonResponse
+    {
+        $admissionId = $request->query('admission_id') ? (int) $request->query('admission_id') : null;
+        $phoneRaw = trim((string) $request->query('phone', ''));
+        $phoneNormalized = WhatsappMessageLog::normalizeIndianPhone($phoneRaw);
+
+        if ($admissionId) {
+            $admission = Admission::findOrFail($admissionId);
+            $this->authorize('view', $admission);
+            if ($phoneNormalized === '' && $admission->contact) {
+                $phoneNormalized = WhatsappMessageLog::normalizeIndianPhone($admission->contact);
+            }
+        }
+
+        if (!$admissionId && $phoneNormalized === '') {
+            return response()->json(['ok' => true, 'messages' => []]);
+        }
+
+        $logs = WhatsappMessageLog::query()
+            ->with(['user:id,name', 'admission:id,patient_name,uhid,ip_no'])
+            ->where(function ($q) use ($admissionId, $phoneNormalized) {
+                if ($admissionId) {
+                    $q->where('admission_id', $admissionId);
+                }
+                if ($phoneNormalized !== '') {
+                    if ($admissionId) {
+                        $q->orWhere('phone_normalized', $phoneNormalized);
+                    } else {
+                        $q->where('phone_normalized', $phoneNormalized);
+                    }
+                }
+            })
+            ->orderBy('launched_at')
+            ->orderBy('id')
+            ->limit(100)
+            ->get()
+            ->map(fn (WhatsappMessageLog $log) => $this->formatLog($log))
+            ->values()
+            ->all();
+
+        return response()->json([
+            'ok' => true,
+            'messages' => $logs,
+        ]);
+    }
+
+    /**
+     * Query Hospital Admissions formatted for the sidebar/auto-fill with hospital send counters.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function queryPatients(?string $search = null, int $limit = 80, ?int $ensureAdmissionId = null): array
+    {
+        $columns = [
+            'id', 'patient_name', 'uhid', 'ip_no', 'age', 'sex',
+            'attender_name', 'attender_relation', 'address', 'address_line1',
+            'address_line2', 'address_line3', 'contact', 'picme_no',
+            'vhn_name', 'phc', 'diagnosis', 'findings', 'procedure_done',
+            'procedure_name', 'discharge_condition', 'consultant',
+            'follow_up', 'suture_removal_date', 'stent_removal_date',
+            'discharge_at', 'admission_at',
+        ];
+
+        $rows = Admission::query()
+            ->when($search !== null && $search !== '', function ($q) use ($search) {
+                $like = '%' . $search . '%';
+                $q->where(function ($sub) use ($like) {
+                    $sub->where('patient_name', 'like', $like)
+                        ->orWhere('uhid', 'like', $like)
+                        ->orWhere('ip_no', 'like', $like)
+                        ->orWhere('contact', 'like', $like)
+                        ->orWhere('consultant', 'like', $like);
+                });
+            })
+            ->latest('id')
+            ->limit($limit)
+            ->get($columns);
+
+        if ($ensureAdmissionId && !$rows->contains('id', $ensureAdmissionId)) {
+            $prefilled = Admission::query()->whereKey($ensureAdmissionId)->first($columns);
+            if ($prefilled) {
+                $rows->prepend($prefilled);
+            }
+        }
+
+        $ids = $rows->pluck('id')->all();
+        $stats = $ids
+            ? WhatsappMessageLog::query()
+                ->whereIn('admission_id', $ids)
+                ->selectRaw('admission_id, COUNT(*) as sent_count, MAX(launched_at) as last_sent_at')
+                ->groupBy('admission_id')
+                ->get()
+                ->keyBy('admission_id')
+            : collect();
+
+        return $rows->map(function (Admission $adm) use ($stats) {
+            $arr = $adm->toArray();
+            $st = $stats->get($adm->id);
+            $arr['phone_normalized'] = WhatsappMessageLog::normalizeIndianPhone($adm->contact);
+            $arr['sent_count'] = $st ? (int) $st->sent_count : 0;
+            $arr['last_sent_at'] = $st?->last_sent_at ? Carbon::parse($st->last_sent_at)->toIso8601String() : null;
+            return $arr;
+        })->values()->all();
     }
 
     public function sendDirect(
