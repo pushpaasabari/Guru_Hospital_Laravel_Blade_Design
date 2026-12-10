@@ -9,11 +9,13 @@ class WhatsappMessageLog extends Model
 {
     public const CATEGORY_DISCHARGE = 'discharge_intimation';
     public const CATEGORY_FOLLOW_UP = 'follow_up_reminder';
+    public const CATEGORY_GREETING = 'greeting';
     public const CATEGORY_CUSTOM = 'custom';
 
     public const CATEGORIES = [
         self::CATEGORY_DISCHARGE,
         self::CATEGORY_FOLLOW_UP,
+        self::CATEGORY_GREETING,
         self::CATEGORY_CUSTOM,
     ];
 

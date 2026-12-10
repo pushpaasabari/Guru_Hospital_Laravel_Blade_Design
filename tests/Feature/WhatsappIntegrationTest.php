@@ -9,6 +9,7 @@ use App\Services\DocumentPackPdfService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -326,5 +327,228 @@ class WhatsappIntegrationTest extends TestCase
             ->assertJsonPath('bridge_required', true)
             ->assertJsonPath('log.status', 'failed')
             ->assertJsonPath('log.delivery_mode', 'bridge');
+    }
+
+    public function test_only_administrators_can_preview_start_and_control_bulk_greetings(): void
+    {
+        Admission::create([
+            'patient_name' => 'MRS. ANITHA',
+            'uhid' => 'UHID-B1',
+            'ip_no' => '2026/8801',
+            'age' => '26',
+            'sex' => 'Female',
+            'contact' => '9876543210',
+            'format' => 'general',
+            'surgery_type' => 'delivery',
+            'diagnosis' => 'FTND',
+            'admission_at' => now(),
+            'status' => 'approved',
+            'created_by' => $this->admin->id,
+        ]);
+
+        // Duplicate phone on a subsequent admission should merge cleanly
+        Admission::create([
+            'patient_name' => 'MRS. ANITHA REPEAT',
+            'uhid' => 'UHID-B1B',
+            'ip_no' => '2026/8802',
+            'age' => '26',
+            'sex' => 'Female',
+            'contact' => '+91 98765 43210',
+            'format' => 'general',
+            'surgery_type' => 'delivery',
+            'diagnosis' => 'FTND',
+            'admission_at' => now(),
+            'status' => 'approved',
+            'created_by' => $this->admin->id,
+        ]);
+
+        Admission::create([
+            'patient_name' => 'MR. INVALID PHONE',
+            'uhid' => 'UHID-B2',
+            'ip_no' => '2026/8803',
+            'age' => '40',
+            'sex' => 'Male',
+            'contact' => '123',
+            'format' => 'general',
+            'surgery_type' => 'medical',
+            'diagnosis' => 'FEVER',
+            'admission_at' => now(),
+            'status' => 'approved',
+            'created_by' => $this->admin->id,
+        ]);
+
+        // Non-admin blocked cleanly from preview and broadcast start
+        $this->actingAs($this->staff)
+            ->getJson(route('whatsapp.broadcast.preview', ['scope' => 'all']))
+            ->assertForbidden();
+
+        $this->actingAs($this->staff)
+            ->postJson(route('whatsapp.broadcast.start'), [
+                'title' => 'Wishes',
+                'scope' => 'all',
+                'message_text' => 'Happy Wishes {patient_name}',
+            ])
+            ->assertForbidden();
+
+        // Admin receives exact deduplication & invalid counts
+        $this->actingAs($this->admin)
+            ->getJson(route('whatsapp.broadcast.preview', ['scope' => 'all']))
+            ->assertOk()
+            ->assertJsonPath('total_matched', 3)
+            ->assertJsonPath('unique_count', 1)
+            ->assertJsonPath('duplicates_merged', 1)
+            ->assertJsonPath('invalid_skipped', 1);
+    }
+
+    public function test_admin_can_send_paced_bulk_greetings_with_image_and_pause_resume_without_duplicates(): void
+    {
+        Storage::fake('local');
+
+        Admission::create([
+            'patient_name' => 'MRS. KAVITHA',
+            'uhid' => 'UHID-GR1',
+            'ip_no' => '2026/8901',
+            'age' => '28',
+            'sex' => 'Female',
+            'contact' => '9876543210',
+            'format' => 'general',
+            'surgery_type' => 'delivery',
+            'diagnosis' => 'FTND',
+            'admission_at' => now(),
+            'status' => 'approved',
+            'created_by' => $this->admin->id,
+        ]);
+
+        Admission::create([
+            'patient_name' => 'MR. RAJA',
+            'uhid' => 'UHID-GR2',
+            'ip_no' => '2026/8902',
+            'age' => '45',
+            'sex' => 'Male',
+            'contact' => '9443322110',
+            'format' => 'general',
+            'surgery_type' => 'medical',
+            'diagnosis' => 'CHECKUP',
+            'admission_at' => now(),
+            'status' => 'approved',
+            'created_by' => $this->admin->id,
+        ]);
+
+        // Duplicate mobile number merged cleanly
+        Admission::create([
+            'patient_name' => 'MRS. KAVITHA FAMILY',
+            'uhid' => 'UHID-GR3',
+            'ip_no' => '2026/8903',
+            'age' => '30',
+            'sex' => 'Female',
+            'contact' => '09876543210',
+            'format' => 'general',
+            'surgery_type' => 'delivery',
+            'diagnosis' => 'FTND',
+            'admission_at' => now(),
+            'status' => 'approved',
+            'created_by' => $this->admin->id,
+        ]);
+
+        $cardImage = UploadedFile::fake()->image('pongal_card.png', 200, 200);
+
+        $startResp = $this->actingAs($this->admin)
+            ->post(route('whatsapp.broadcast.start'), [
+                'title' => 'Pongal Wishes',
+                'scope' => 'all',
+                'workflow' => 'all',
+                'delay_ms' => 2500,
+                'message_text' => 'Happy Pongal {patient_name}! Regards, Guru Hospital ({uhid})',
+                'attachment' => $cardImage,
+            ], ['Accept' => 'application/json']);
+
+        $startResp->assertCreated()
+            ->assertJsonPath('broadcast.status', 'running')
+            ->assertJsonPath('broadcast.total_recipients', 2)
+            ->assertJsonPath('broadcast.attachment_name', 'pongal_card.png');
+
+        $broadcastId = (int) $startResp->json('broadcast.id');
+
+        // Sequence: #1 succeeds, #2 sees bridge disconnect (pauses cleanly), then #2 succeeds after resume!
+        Http::fake([
+            'http://127.0.0.1:3100/send' => Http::sequence()
+                ->push(['ok' => true, 'message_id' => 'WA_B1', 'jid' => '919443322110@s.whatsapp.net'], 200)
+                ->push(['ok' => false, 'error' => 'Bridge disconnected temporarily'], 409)
+                ->push(['ok' => true, 'message_id' => 'WA_B2', 'jid' => '919876543210@s.whatsapp.net'], 200),
+        ]);
+
+        // Tick 1: first unique recipient delivered
+        $this->actingAs($this->admin)
+            ->postJson(route('whatsapp.broadcast.next', ['broadcast' => $broadcastId]))
+            ->assertOk()
+            ->assertJsonPath('broadcast.sent_count', 1)
+            ->assertJsonPath('broadcast.pending_count', 1)
+            ->assertJsonPath('log.category', WhatsappMessageLog::CATEGORY_GREETING)
+            ->assertJsonPath('log.attachment_name', 'pongal_card.png');
+
+        // Non-admin still cannot advance campaign
+        $this->actingAs($this->staff)
+            ->postJson(route('whatsapp.broadcast.next', ['broadcast' => $broadcastId]))
+            ->assertForbidden();
+
+        // Tick 2 hits 409 disconnect -> pauses cleanly without failing recipient #2
+        $this->actingAs($this->admin)
+            ->postJson(route('whatsapp.broadcast.next', ['broadcast' => $broadcastId]))
+            ->assertStatus(409)
+            ->assertJsonPath('bridge_required', true)
+            ->assertJsonPath('broadcast.status', 'paused')
+            ->assertJsonPath('broadcast.failed_count', 0)
+            ->assertJsonPath('broadcast.pending_count', 1);
+
+        // Resume and dispatch remaining recipient #2
+        $this->actingAs($this->admin)
+            ->postJson(route('whatsapp.broadcast.resume', ['broadcast' => $broadcastId]))
+            ->assertOk()
+            ->assertJsonPath('broadcast.status', 'running');
+
+        $this->actingAs($this->admin)
+            ->postJson(route('whatsapp.broadcast.next', ['broadcast' => $broadcastId]))
+            ->assertOk()
+            ->assertJsonPath('done', true)
+            ->assertJsonPath('broadcast.status', 'completed')
+            ->assertJsonPath('broadcast.sent_count', 2)
+            ->assertJsonPath('broadcast.failed_count', 0);
+
+        $this->assertDatabaseCount('whatsapp_message_logs', 2);
+        $this->assertEmpty(Storage::disk('local')->allFiles('whatsapp_broadcasts'));
+    }
+
+    public function test_admin_can_cancel_running_bulk_greeting_and_mark_remaining_skipped(): void
+    {
+        Admission::create([
+            'patient_name' => 'MRS. DEVI',
+            'uhid' => 'UHID-C1',
+            'ip_no' => '2026/8951',
+            'age' => '27',
+            'sex' => 'Female',
+            'contact' => '9876543210',
+            'format' => 'general',
+            'surgery_type' => 'delivery',
+            'diagnosis' => 'FTND',
+            'admission_at' => now(),
+            'status' => 'approved',
+            'created_by' => $this->admin->id,
+        ]);
+
+        $start = $this->actingAs($this->admin)
+            ->postJson(route('whatsapp.broadcast.start'), [
+                'title' => 'Cancelled Campaign',
+                'scope' => 'all',
+                'message_text' => 'Hello {patient_name}',
+            ])
+            ->assertCreated();
+
+        $id = (int) $start->json('broadcast.id');
+
+        $this->actingAs($this->admin)
+            ->postJson(route('whatsapp.broadcast.cancel', ['broadcast' => $id]))
+            ->assertOk()
+            ->assertJsonPath('broadcast.status', 'cancelled')
+            ->assertJsonPath('broadcast.skipped_count', 1);
     }
 }

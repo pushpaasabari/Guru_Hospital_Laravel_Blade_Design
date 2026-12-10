@@ -1,0 +1,431 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Admission;
+use App\Models\User;
+use App\Models\WhatsappBroadcast;
+use App\Models\WhatsappBroadcastRecipient;
+use App\Models\WhatsappMessageLog;
+use App\Support\SecurityInputSanitizer;
+use Carbon\Carbon;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+
+class WhatsappBroadcastService
+{
+    public const SCOPES = [
+        'all',
+        'current_month',
+        'discharged',
+        'inpatients',
+        'custom_dates',
+    ];
+
+    /**
+     * Resolve deduplicated patient recipients matching the selected broadcast filters.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array<string, mixed>
+     */
+    public function resolveAudience(array $filters): array
+    {
+        $scope = in_array($filters['scope'] ?? 'all', self::SCOPES, true)
+            ? (string) $filters['scope']
+            : 'all';
+        $workflow = trim((string) ($filters['workflow'] ?? 'all'));
+        $consultant = trim((string) ($filters['consultant'] ?? ''));
+        $fromDate = trim((string) ($filters['from_date'] ?? ''));
+        $toDate = trim((string) ($filters['to_date'] ?? ''));
+
+        $tz = config('app.timezone') ?: 'Asia/Kolkata';
+
+        $query = Admission::query()
+            ->when($scope === 'current_month', function ($q) use ($tz) {
+                $start = Carbon::now($tz)->startOfMonth()->startOfDay();
+                $end = Carbon::now($tz)->endOfMonth()->endOfDay();
+                $q->whereBetween('admission_at', [$start, $end]);
+            })
+            ->when($scope === 'discharged', fn ($q) => $q->whereNotNull('discharge_at'))
+            ->when($scope === 'inpatients', fn ($q) => $q->whereNull('discharge_at'))
+            ->when($scope === 'custom_dates' && ($fromDate !== '' || $toDate !== ''), function ($q) use ($fromDate, $toDate, $tz) {
+                if ($fromDate !== '') {
+                    $q->where('admission_at', '>=', Carbon::parse($fromDate, $tz)->startOfDay());
+                }
+                if ($toDate !== '') {
+                    $q->where('admission_at', '<=', Carbon::parse($toDate, $tz)->endOfDay());
+                }
+            })
+            ->when($workflow !== '' && $workflow !== 'all', fn ($q) => $q->where('surgery_type', $workflow))
+            ->when($consultant !== '', fn ($q) => $q->where('consultant', $consultant))
+            ->orderByDesc('id');
+
+        $admissions = $query->get([
+            'id',
+            'patient_name',
+            'uhid',
+            'ip_no',
+            'contact',
+            'consultant',
+            'surgery_type',
+            'admission_at',
+            'discharge_at',
+        ]);
+
+        $uniqueRecipients = [];
+        $seenPhones = [];
+        $invalidSkipped = 0;
+        $duplicatesMerged = 0;
+
+        foreach ($admissions as $adm) {
+            $phoneRaw = trim((string) $adm->contact);
+            $phoneNormalized = WhatsappMessageLog::normalizeIndianPhone($phoneRaw);
+
+            if ($phoneNormalized === '') {
+                $invalidSkipped++;
+                continue;
+            }
+
+            if (isset($seenPhones[$phoneNormalized])) {
+                $duplicatesMerged++;
+                continue;
+            }
+
+            $seenPhones[$phoneNormalized] = true;
+            $uniqueRecipients[] = [
+                'admission_id' => $adm->id,
+                'patient_name' => $adm->patient_name ?: 'Patient',
+                'uhid' => $adm->uhid ?: '',
+                'ip_no' => $adm->ip_no ?: '',
+                'consultant' => $adm->consultant ?: '',
+                'phone_raw' => $phoneRaw,
+                'phone_normalized' => $phoneNormalized,
+            ];
+        }
+
+        return [
+            'scope' => $scope,
+            'workflow' => $workflow ?: 'all',
+            'consultant' => $consultant,
+            'total_matched' => $admissions->count(),
+            'unique_count' => count($uniqueRecipients),
+            'invalid_skipped' => $invalidSkipped,
+            'duplicates_merged' => $duplicatesMerged,
+            'recipients' => $uniqueRecipients,
+            'sample' => array_slice($uniqueRecipients, 0, 15),
+        ];
+    }
+
+    /**
+     * Render a personalized greeting message for a single patient.
+     *
+     * @param  array<string, mixed>  $recipient
+     */
+    public function renderMessageForPatient(string $template, array $recipient): string
+    {
+        $patientName = trim((string) ($recipient['patient_name'] ?? 'Patient'));
+        $uhid = trim((string) ($recipient['uhid'] ?? ''));
+        $ipNo = trim((string) ($recipient['ip_no'] ?? ''));
+        $doctor = trim((string) ($recipient['consultant'] ?? ''));
+
+        $rendered = strtr($template, [
+            '{patient_name}' => $patientName !== '' ? $patientName : 'Patient',
+            '{uhid}' => $uhid,
+            '{ip_no}' => $ipNo,
+            '{doctor}' => $doctor,
+        ]);
+
+        return trim((string) preg_replace('/[^\S\r\n]{2,}/', ' ', $rendered));
+    }
+
+    /**
+     * Distinct consultants available for broadcast audience filtering.
+     *
+     * @return array<int, string>
+     */
+    public function availableConsultants(): array
+    {
+        return Admission::query()
+            ->whereNotNull('consultant')
+            ->where('consultant', '!=', '')
+            ->distinct()
+            ->orderBy('consultant')
+            ->pluck('consultant')
+            ->map(fn ($v) => trim((string) $v))
+            ->filter(fn ($v) => $v !== '')
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Create a persisted bulk greeting broadcast and pre-render personalized recipient rows.
+     *
+     * @param  array<string, mixed>  $data
+     * @param  array<int, array<string, mixed>>  $recipients
+     */
+    public function createCampaign(
+        User $actor,
+        array $data,
+        array $recipients,
+        ?UploadedFile $attachment = null
+    ): WhatsappBroadcast {
+        $attachmentPath = null;
+        $attachmentName = null;
+        $attachmentMime = null;
+
+        if ($attachment) {
+            $ext = strtolower((string) $attachment->getClientOriginalExtension());
+            $attachmentName = SecurityInputSanitizer::cleanText(basename((string) $attachment->getClientOriginalName()), 255)
+                ?: ('greeting.' . ($ext ?: 'pdf'));
+            $attachmentMime = strtolower((string) ($attachment->getMimeType() ?: 'application/octet-stream'));
+            $attachmentPath = $attachment->store('whatsapp_broadcasts', 'local');
+        }
+
+        return DB::transaction(function () use ($actor, $data, $recipients, $attachmentPath, $attachmentName, $attachmentMime) {
+            $now = now();
+            $broadcast = WhatsappBroadcast::create([
+                'user_id' => $actor->id,
+                'title' => SecurityInputSanitizer::cleanText((string) ($data['title'] ?? 'Patient Greeting'), 120),
+                'scope' => (string) ($data['scope'] ?? 'all'),
+                'filter_workflow' => ($data['workflow'] ?? 'all') !== 'all' ? (string) $data['workflow'] : null,
+                'filter_consultant' => trim((string) ($data['consultant'] ?? '')) ?: null,
+                'filter_from_date' => !empty($data['from_date']) ? $data['from_date'] : null,
+                'filter_to_date' => !empty($data['to_date']) ? $data['to_date'] : null,
+                'message_template' => (string) $data['message_text'],
+                'attachment_path' => $attachmentPath,
+                'attachment_name' => $attachmentName,
+                'attachment_mime' => $attachmentMime,
+                'delay_ms' => max(2000, min(10000, (int) ($data['delay_ms'] ?? 2500))),
+                'status' => WhatsappBroadcast::STATUS_RUNNING,
+                'total_recipients' => count($recipients),
+                'sent_count' => 0,
+                'failed_count' => 0,
+                'skipped_count' => 0,
+                'started_at' => $now,
+            ]);
+
+            $rows = [];
+            foreach ($recipients as $recipient) {
+                $rows[] = [
+                    'whatsapp_broadcast_id' => $broadcast->id,
+                    'admission_id' => $recipient['admission_id'],
+                    'patient_name' => SecurityInputSanitizer::cleanText((string) $recipient['patient_name'], 200),
+                    'phone_raw' => SecurityInputSanitizer::cleanText((string) $recipient['phone_raw'], 40),
+                    'phone_normalized' => $recipient['phone_normalized'],
+                    'rendered_message' => $this->renderMessageForPatient((string) $data['message_text'], $recipient),
+                    'status' => WhatsappBroadcastRecipient::STATUS_PENDING,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+            }
+
+            foreach (array_chunk($rows, 150) as $chunk) {
+                WhatsappBroadcastRecipient::insert($chunk);
+            }
+
+            return $broadcast->fresh('user:id,name');
+        });
+    }
+
+    /**
+     * Dispatch the next single pending recipient safely with anti-ban pause semantics.
+     *
+     * @return array<string, mixed>
+     */
+    public function dispatchNextRecipient(WhatsappBroadcast $broadcast, WhatsappBridgeService $bridge): array
+    {
+        $broadcast->refresh();
+
+        if ($broadcast->status !== WhatsappBroadcast::STATUS_RUNNING) {
+            return [
+                'ok' => false,
+                'http_status' => 409,
+                'message' => 'Broadcast is currently ' . $broadcast->status . '.',
+                'broadcast' => $this->formatBroadcast($broadcast),
+            ];
+        }
+
+        $recipient = DB::transaction(function () use ($broadcast) {
+            $candidate = $broadcast->recipients()
+                ->where('status', WhatsappBroadcastRecipient::STATUS_PENDING)
+                ->orderBy('id')
+                ->first();
+
+            if (!$candidate) {
+                return null;
+            }
+
+            $claimed = WhatsappBroadcastRecipient::query()
+                ->whereKey($candidate->id)
+                ->where('status', WhatsappBroadcastRecipient::STATUS_PENDING)
+                ->update(['status' => 'processing']);
+
+            return $claimed === 1 ? $candidate->fresh() : null;
+        });
+
+        if (!$recipient) {
+            $stillRemaining = $broadcast->recipients()
+                ->whereIn('status', [WhatsappBroadcastRecipient::STATUS_PENDING, 'processing'])
+                ->count();
+
+            if ($stillRemaining === 0) {
+                $broadcast->update([
+                    'status' => WhatsappBroadcast::STATUS_COMPLETED,
+                    'completed_at' => $broadcast->completed_at ?: now(),
+                ]);
+                $this->cleanupAttachment($broadcast);
+            }
+
+            return [
+                'ok' => true,
+                'http_status' => 200,
+                'done' => $stillRemaining === 0,
+                'remaining' => $stillRemaining,
+                'broadcast' => $this->formatBroadcast($broadcast->fresh('user:id,name')),
+            ];
+        }
+
+        $docBase64 = null;
+        $docFilename = null;
+        $docMime = null;
+
+        if ($broadcast->attachment_path && Storage::disk('local')->exists($broadcast->attachment_path)) {
+            $docBase64 = base64_encode((string) Storage::disk('local')->get($broadcast->attachment_path));
+            $docFilename = $broadcast->attachment_name;
+            $docMime = $broadcast->attachment_mime ?: 'application/octet-stream';
+        }
+
+        $sendResult = $bridge->sendMessage(
+            $recipient->phone_normalized,
+            $recipient->rendered_message,
+            $recipient->patient_name,
+            $docBase64,
+            $docFilename,
+            $docMime
+        );
+
+        $bridgeHttpStatus = (int) ($sendResult['http_status'] ?? 500);
+
+        // If the WhatsApp QR bridge itself went offline or disconnected, pause without marking patient failed
+        if (empty($sendResult['ok']) && in_array($bridgeHttpStatus, [409, 503], true)) {
+            $errMsg = (string) ($sendResult['error'] ?? 'WhatsApp QR session disconnected. Reconnect QR to resume.');
+            $recipient->update([
+                'status' => WhatsappBroadcastRecipient::STATUS_PENDING,
+            ]);
+            $broadcast->update([
+                'status' => WhatsappBroadcast::STATUS_PAUSED,
+                'last_error' => SecurityInputSanitizer::cleanNullableText($errMsg, 500),
+            ]);
+
+            return [
+                'ok' => false,
+                'http_status' => 409,
+                'bridge_required' => true,
+                'message' => $errMsg,
+                'broadcast' => $this->formatBroadcast($broadcast->fresh('user:id,name')),
+            ];
+        }
+
+        $sentOk = !empty($sendResult['ok']);
+        $errorMsg = $sentOk
+            ? null
+            : SecurityInputSanitizer::cleanNullableText((string) ($sendResult['error'] ?? 'Failed to deliver message.'), 500);
+
+        $recipient->update([
+            'status' => $sentOk ? WhatsappBroadcastRecipient::STATUS_SENT : WhatsappBroadcastRecipient::STATUS_FAILED,
+            'wa_message_id' => $sentOk ? SecurityInputSanitizer::cleanNullableText($sendResult['message_id'] ?? null, 120) : null,
+            'error_message' => $errorMsg,
+            'sent_at' => now(),
+        ]);
+
+        $log = WhatsappMessageLog::create([
+            'user_id' => $broadcast->user_id,
+            'admission_id' => $recipient->admission_id,
+            'patient_name' => $recipient->patient_name,
+            'phone_raw' => $recipient->phone_raw,
+            'phone_normalized' => $recipient->phone_normalized,
+            'category' => WhatsappMessageLog::CATEGORY_GREETING,
+            'message_text' => $recipient->rendered_message,
+            'source' => 'bulk_greetings',
+            'delivery_mode' => 'bridge',
+            'status' => $sentOk ? 'sent' : 'failed',
+            'wa_message_id' => $recipient->wa_message_id,
+            'attachment_name' => $docFilename,
+            'error_message' => $errorMsg,
+            'launched_at' => now(),
+        ]);
+
+        if ($sentOk) {
+            $broadcast->increment('sent_count');
+        } else {
+            $broadcast->increment('failed_count');
+        }
+
+        $broadcast->refresh();
+        $remaining = $broadcast->recipients()
+            ->whereIn('status', [WhatsappBroadcastRecipient::STATUS_PENDING, 'processing'])
+            ->count();
+
+        if ($remaining === 0) {
+            $broadcast->update([
+                'status' => WhatsappBroadcast::STATUS_COMPLETED,
+                'completed_at' => now(),
+                'last_error' => null,
+            ]);
+            $this->cleanupAttachment($broadcast);
+        } elseif ($broadcast->last_error !== null && $sentOk) {
+            $broadcast->update(['last_error' => null]);
+        }
+
+        return [
+            'ok' => true,
+            'http_status' => 200,
+            'done' => $remaining === 0,
+            'remaining' => $remaining,
+            'broadcast' => $this->formatBroadcast($broadcast->fresh('user:id,name')),
+            'last_recipient' => [
+                'id' => $recipient->id,
+                'patient_name' => $recipient->patient_name,
+                'phone_normalized' => $recipient->phone_normalized,
+                'status' => $recipient->status,
+                'error_message' => $recipient->error_message,
+            ],
+            'log' => $log->loadMissing(['user:id,name', 'admission:id,patient_name,uhid,ip_no']),
+        ];
+    }
+
+    public function cleanupAttachment(WhatsappBroadcast $broadcast): void
+    {
+        if ($broadcast->attachment_path && Storage::disk('local')->exists($broadcast->attachment_path)) {
+            Storage::disk('local')->delete($broadcast->attachment_path);
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function formatBroadcast(WhatsappBroadcast $broadcast): array
+    {
+        return [
+            'id' => $broadcast->id,
+            'title' => $broadcast->title,
+            'scope' => $broadcast->scope,
+            'filter_workflow' => $broadcast->filter_workflow,
+            'filter_consultant' => $broadcast->filter_consultant,
+            'message_template' => $broadcast->message_template,
+            'attachment_name' => $broadcast->attachment_name,
+            'delay_ms' => $broadcast->delay_ms,
+            'status' => $broadcast->status,
+            'total_recipients' => $broadcast->total_recipients,
+            'sent_count' => $broadcast->sent_count,
+            'failed_count' => $broadcast->failed_count,
+            'skipped_count' => $broadcast->skipped_count,
+            'pending_count' => $broadcast->pendingCount(),
+            'last_error' => $broadcast->last_error,
+            'sender_name' => $broadcast->user?->name ?? 'Administrator',
+            'started_at' => $broadcast->started_at?->toIso8601String(),
+            'completed_at' => $broadcast->completed_at?->toIso8601String(),
+        ];
+    }
+}

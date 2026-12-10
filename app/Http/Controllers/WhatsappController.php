@@ -3,10 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Models\Admission;
+use App\Models\WhatsappBroadcast;
+use App\Models\WhatsappBroadcastRecipient;
 use App\Models\WhatsappMessageLog;
 use App\Services\AuditService;
 use App\Services\DocumentPackPdfService;
 use App\Services\WhatsappBridgeService;
+use App\Services\WhatsappBroadcastService;
 use App\Support\SecurityInputSanitizer;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -24,8 +27,11 @@ class WhatsappController extends Controller
         'exe', 'dll', 'bat', 'cmd', 'sh', 'bash', 'ps1',
     ];
 
-    public function index(Request $request, WhatsappBridgeService $bridge): Response
-    {
+    public function index(
+        Request $request,
+        WhatsappBridgeService $bridge,
+        WhatsappBroadcastService $broadcastService
+    ): Response {
         $search = trim((string) $request->query('search', ''));
         $categoryFilter = trim((string) $request->query('category', 'all'));
         if ($categoryFilter !== 'all' && !in_array($categoryFilter, WhatsappMessageLog::CATEGORIES, true)) {
@@ -39,6 +45,7 @@ class WhatsappController extends Controller
             'sent_today' => WhatsappMessageLog::where('launched_at', '>=', $todayStart)->count(),
             'discharge_intimations' => WhatsappMessageLog::where('category', WhatsappMessageLog::CATEGORY_DISCHARGE)->count(),
             'follow_up_reminders' => WhatsappMessageLog::where('category', WhatsappMessageLog::CATEGORY_FOLLOW_UP)->count(),
+            'greetings_sent' => WhatsappMessageLog::where('category', WhatsappMessageLog::CATEGORY_GREETING)->count(),
             'custom_messages' => WhatsappMessageLog::where('category', WhatsappMessageLog::CATEGORY_CUSTOM)->count(),
         ];
 
@@ -73,6 +80,29 @@ class WhatsappController extends Controller
                 'discharge_at', 'admission_at',
             ]);
 
+        $isAdmin = $request->user()?->isAdmin() ?? false;
+        $activeBroadcast = null;
+        $recentBroadcasts = [];
+        $broadcastConsultants = [];
+
+        if ($isAdmin) {
+            $activeModel = WhatsappBroadcast::query()
+                ->with('user:id,name')
+                ->whereIn('status', [WhatsappBroadcast::STATUS_RUNNING, WhatsappBroadcast::STATUS_PAUSED])
+                ->latest('id')
+                ->first();
+
+            $activeBroadcast = $activeModel ? $broadcastService->formatBroadcast($activeModel) : null;
+            $recentBroadcasts = WhatsappBroadcast::query()
+                ->with('user:id,name')
+                ->latest('id')
+                ->limit(10)
+                ->get()
+                ->map(fn (WhatsappBroadcast $b) => $broadcastService->formatBroadcast($b))
+                ->all();
+            $broadcastConsultants = $broadcastService->availableConsultants();
+        }
+
         return Inertia::render('Whatsapp/Index', [
             'logs' => $logs,
             'metrics' => $metrics,
@@ -83,7 +113,10 @@ class WhatsappController extends Controller
             'recentPatients' => $recentPatients,
             'prefillAdmissionId' => $request->query('admission_id') ? (int) $request->query('admission_id') : null,
             'bridgeStatus' => $bridge->getStatus(),
-            'isAdmin' => $request->user()?->isAdmin() ?? false,
+            'isAdmin' => $isAdmin,
+            'activeBroadcast' => $activeBroadcast,
+            'recentBroadcasts' => $recentBroadcasts,
+            'broadcastConsultants' => $broadcastConsultants,
         ]);
     }
 
@@ -354,6 +387,203 @@ class WhatsappController extends Controller
         }
 
         return back()->with('status', 'WhatsApp message recorded in send log.');
+    }
+
+    public function broadcastPreview(Request $request, WhatsappBroadcastService $broadcastService): JsonResponse
+    {
+        $this->ensureAdmin($request);
+
+        $validated = $request->validate([
+            'scope' => ['nullable', Rule::in(WhatsappBroadcastService::SCOPES)],
+            'workflow' => ['nullable', 'string', 'max:40'],
+            'consultant' => ['nullable', 'string', 'max:150'],
+            'from_date' => ['nullable', 'date'],
+            'to_date' => ['nullable', 'date'],
+        ]);
+
+        $audience = $broadcastService->resolveAudience($validated);
+
+        return response()->json([
+            'ok' => true,
+            'total_matched' => $audience['total_matched'],
+            'unique_count' => $audience['unique_count'],
+            'invalid_skipped' => $audience['invalid_skipped'],
+            'duplicates_merged' => $audience['duplicates_merged'],
+            'sample' => $audience['sample'],
+        ]);
+    }
+
+    public function broadcastStart(Request $request, WhatsappBroadcastService $broadcastService): JsonResponse
+    {
+        $this->ensureAdmin($request);
+
+        $validated = $request->validate([
+            'title' => ['required', 'string', 'max:120'],
+            'scope' => ['required', Rule::in(WhatsappBroadcastService::SCOPES)],
+            'workflow' => ['nullable', 'string', 'max:40'],
+            'consultant' => ['nullable', 'string', 'max:150'],
+            'from_date' => ['nullable', 'date'],
+            'to_date' => ['nullable', 'date'],
+            'message_text' => ['required', 'string', 'max:4000'],
+            'delay_ms' => ['nullable', 'integer', 'min:2000', 'max:10000'],
+            'attachment' => ['nullable', 'file', 'max:10240', 'mimes:pdf,jpg,jpeg,png,webp'],
+        ]);
+
+        $cleanMessage = SecurityInputSanitizer::cleanText($validated['message_text'], 4000);
+        if ($cleanMessage === '') {
+            throw ValidationException::withMessages([
+                'message_text' => 'Greeting message text cannot be empty.',
+            ]);
+        }
+
+        $uploadedFile = $request->file('attachment');
+        if ($uploadedFile) {
+            $ext = strtolower((string) $uploadedFile->getClientOriginalExtension());
+            if (in_array($ext, self::BLOCKED_ATTACHMENT_EXTENSIONS, true)) {
+                throw ValidationException::withMessages([
+                    'attachment' => "File type .{$ext} is not allowed.",
+                ]);
+            }
+        }
+
+        $audience = $broadcastService->resolveAudience($validated);
+        if ($audience['unique_count'] === 0) {
+            throw ValidationException::withMessages([
+                'scope' => 'No patients with valid WhatsApp mobile numbers match the selected filters.',
+            ]);
+        }
+
+        $validated['message_text'] = $cleanMessage;
+        $broadcast = $broadcastService->createCampaign(
+            $request->user(),
+            $validated,
+            $audience['recipients'],
+            $uploadedFile
+        );
+
+        AuditService::log(
+            'whatsapp.broadcast_started',
+            WhatsappBroadcast::class,
+            $broadcast->id,
+            sprintf(
+                'Started WhatsApp bulk greeting "%s" for %d unique patients (scope: %s)',
+                $broadcast->title,
+                $broadcast->total_recipients,
+                $broadcast->scope
+            )
+        );
+
+        return response()->json([
+            'ok' => true,
+            'broadcast' => $broadcastService->formatBroadcast($broadcast),
+        ], 201);
+    }
+
+    public function broadcastNext(
+        Request $request,
+        WhatsappBroadcast $broadcast,
+        WhatsappBridgeService $bridge,
+        WhatsappBroadcastService $broadcastService
+    ): JsonResponse {
+        $this->ensureAdmin($request);
+
+        $result = $broadcastService->dispatchNextRecipient($broadcast, $bridge);
+
+        $payload = [
+            'ok' => $result['ok'],
+            'done' => $result['done'] ?? false,
+            'remaining' => $result['remaining'] ?? null,
+            'bridge_required' => $result['bridge_required'] ?? false,
+            'message' => $result['message'] ?? null,
+            'broadcast' => $result['broadcast'] ?? $broadcastService->formatBroadcast($broadcast->fresh('user:id,name')),
+            'last_recipient' => $result['last_recipient'] ?? null,
+            'log' => !empty($result['log']) ? $this->formatLog($result['log']) : null,
+        ];
+
+        return response()->json($payload, (int) ($result['http_status'] ?? 200));
+    }
+
+    public function broadcastPause(
+        Request $request,
+        WhatsappBroadcast $broadcast,
+        WhatsappBroadcastService $broadcastService
+    ): JsonResponse {
+        $this->ensureAdmin($request);
+
+        if ($broadcast->status === WhatsappBroadcast::STATUS_RUNNING) {
+            $broadcast->update(['status' => WhatsappBroadcast::STATUS_PAUSED]);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'broadcast' => $broadcastService->formatBroadcast($broadcast->fresh('user:id,name')),
+        ]);
+    }
+
+    public function broadcastResume(
+        Request $request,
+        WhatsappBroadcast $broadcast,
+        WhatsappBroadcastService $broadcastService
+    ): JsonResponse {
+        $this->ensureAdmin($request);
+
+        if ($broadcast->status === WhatsappBroadcast::STATUS_PAUSED) {
+            $broadcast->recipients()
+                ->where('status', 'processing')
+                ->update(['status' => WhatsappBroadcastRecipient::STATUS_PENDING]);
+
+            $broadcast->update([
+                'status' => WhatsappBroadcast::STATUS_RUNNING,
+                'last_error' => null,
+            ]);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'broadcast' => $broadcastService->formatBroadcast($broadcast->fresh('user:id,name')),
+        ]);
+    }
+
+    public function broadcastCancel(
+        Request $request,
+        WhatsappBroadcast $broadcast,
+        WhatsappBroadcastService $broadcastService
+    ): JsonResponse {
+        $this->ensureAdmin($request);
+
+        if (in_array($broadcast->status, [WhatsappBroadcast::STATUS_RUNNING, WhatsappBroadcast::STATUS_PAUSED], true)) {
+            $skipped = $broadcast->recipients()
+                ->whereIn('status', [WhatsappBroadcastRecipient::STATUS_PENDING, 'processing'])
+                ->update(['status' => WhatsappBroadcastRecipient::STATUS_SKIPPED]);
+
+            $broadcast->update([
+                'status' => WhatsappBroadcast::STATUS_CANCELLED,
+                'skipped_count' => $broadcast->skipped_count + $skipped,
+                'completed_at' => now(),
+            ]);
+            $broadcastService->cleanupAttachment($broadcast);
+
+            AuditService::log(
+                'whatsapp.broadcast_cancelled',
+                WhatsappBroadcast::class,
+                $broadcast->id,
+                sprintf('Stopped bulk greeting "%s" (%d sent, %d skipped)', $broadcast->title, $broadcast->sent_count, $broadcast->skipped_count)
+            );
+        }
+
+        return response()->json([
+            'ok' => true,
+            'broadcast' => $broadcastService->formatBroadcast($broadcast->fresh('user:id,name')),
+        ]);
+    }
+
+    private function ensureAdmin(Request $request): void
+    {
+        abort_unless(
+            $request->user()?->isAdmin(),
+            403,
+            'Only administrators can send bulk greetings to patients.'
+        );
     }
 
     /**

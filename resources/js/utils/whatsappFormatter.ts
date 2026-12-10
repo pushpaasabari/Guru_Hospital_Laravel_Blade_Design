@@ -1,4 +1,4 @@
-export type WhatsappCategory = 'discharge_intimation' | 'follow_up_reminder' | 'custom';
+export type WhatsappCategory = 'discharge_intimation' | 'follow_up_reminder' | 'greeting' | 'custom';
 
 export function normalizeWhatsAppPhone(raw?: string | null): string {
   const digits = String(raw || '').replace(/\D+/g, '');

@@ -231,5 +231,19 @@ Route::middleware('auth')->group(function () {
     Route::post('/whatsapp/bridge/logout', [WhatsappController::class, 'bridgeLogout'])->name('whatsapp.bridge.logout');
     Route::get('/whatsapp/bridge/chats', [WhatsappController::class, 'bridgeChats'])->name('whatsapp.bridge.chats');
     Route::get('/whatsapp/bridge/messages', [WhatsappController::class, 'bridgeMessages'])->name('whatsapp.bridge.messages');
+    Route::get('/whatsapp/broadcast/preview', [WhatsappController::class, 'broadcastPreview'])->name('whatsapp.broadcast.preview');
+    Route::post('/whatsapp/broadcast/start', [WhatsappController::class, 'broadcastStart'])->name('whatsapp.broadcast.start');
+    Route::post('/whatsapp/broadcast/{broadcast}/next', [WhatsappController::class, 'broadcastNext'])
+        ->whereNumber('broadcast')
+        ->name('whatsapp.broadcast.next');
+    Route::post('/whatsapp/broadcast/{broadcast}/pause', [WhatsappController::class, 'broadcastPause'])
+        ->whereNumber('broadcast')
+        ->name('whatsapp.broadcast.pause');
+    Route::post('/whatsapp/broadcast/{broadcast}/resume', [WhatsappController::class, 'broadcastResume'])
+        ->whereNumber('broadcast')
+        ->name('whatsapp.broadcast.resume');
+    Route::post('/whatsapp/broadcast/{broadcast}/cancel', [WhatsappController::class, 'broadcastCancel'])
+        ->whereNumber('broadcast')
+        ->name('whatsapp.broadcast.cancel');
 });
 

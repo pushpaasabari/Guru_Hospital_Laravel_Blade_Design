@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Head, router } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import Pagination from '../../Components/Pagination';
+import WhatsappBulkGreetingsTab, { BroadcastSummary } from '../../Components/WhatsappBulkGreetingsTab';
 import { formatDate, formatDateTime } from '../../utils/dateFormatter';
 import { buildDischargeIntimationMessage } from '../../utils/dischargeIntimation';
 import {
@@ -103,6 +104,7 @@ interface Props {
     sent_today: number;
     discharge_intimations: number;
     follow_up_reminders: number;
+    greetings_sent?: number;
     custom_messages: number;
   };
   filters: {
@@ -113,6 +115,9 @@ interface Props {
   prefillAdmissionId?: number | null;
   bridgeStatus: BridgeStatus;
   isAdmin: boolean;
+  activeBroadcast?: BroadcastSummary | null;
+  recentBroadcasts?: BroadcastSummary[];
+  broadcastConsultants?: string[];
 }
 
 const CATEGORY_BADGE: Record<string, { label: string; badgeClass: string }> = {
@@ -123,6 +128,10 @@ const CATEGORY_BADGE: Record<string, { label: string; badgeClass: string }> = {
   follow_up_reminder: {
     label: 'Follow-Up Reminder',
     badgeClass: 'bg-success-subtle text-success border-success-subtle',
+  },
+  greeting: {
+    label: 'Bulk Greeting',
+    badgeClass: 'bg-info-subtle text-info-emphasis border-info-subtle',
   },
   custom: {
     label: 'Custom Message',
@@ -138,12 +147,15 @@ export default function Index({
   prefillAdmissionId,
   bridgeStatus: initialBridgeStatus,
   isAdmin,
+  activeBroadcast = null,
+  recentBroadcasts = [],
+  broadcastConsultants = [],
 }: Props) {
   const [bridgeStatus, setBridgeStatus] = useState<BridgeStatus>(initialBridgeStatus);
   const [connectingBridge, setConnectingBridge] = useState(false);
   const [disconnectingBridge, setDisconnectingBridge] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<'inbox' | 'logs'>('inbox');
+  const [activeTab, setActiveTab] = useState<'inbox' | 'broadcast' | 'logs'>('inbox');
   const [chats, setChats] = useState<SyncedChat[]>([]);
   const [chatSearch, setChatSearch] = useState('');
   const [selectedChatPhone, setSelectedChatPhone] = useState<string>('');
@@ -601,7 +613,7 @@ export default function Index({
         )}
 
         {/* Workspace Tab Switcher */}
-        <div className="d-flex gap-2">
+        <div className="d-flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => setActiveTab('inbox')}
@@ -609,6 +621,18 @@ export default function Index({
           >
             <i className="bi bi-chat-left-text me-1"></i> Embedded Inbox &amp; Sender
           </button>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('broadcast')}
+              className={`btn btn-sm fw-semibold ${activeTab === 'broadcast' ? 'btn-success text-white' : 'btn-outline-success'}`}
+            >
+              <i className="bi bi-megaphone me-1"></i> Bulk Greetings (All Patients)
+              {activeBroadcast?.status === 'running' && (
+                <span className="badge bg-light text-success ms-2">LIVE</span>
+              )}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setActiveTab('logs')}
@@ -618,7 +642,15 @@ export default function Index({
           </button>
         </div>
 
-        {activeTab === 'inbox' ? (
+        {activeTab === 'broadcast' && isAdmin ? (
+          <WhatsappBulkGreetingsTab
+            isConnected={isConnected}
+            consultants={broadcastConsultants}
+            initialActiveBroadcast={activeBroadcast}
+            initialRecentBroadcasts={recentBroadcasts}
+            onLogRecorded={recordLogLocally}
+          />
+        ) : activeTab === 'inbox' ? (
           <div className="fg-chat-shell shadow-sm" style={{ height: 'auto', minHeight: 560, maxHeight: 'none' }}>
             {/* Left Synced Chats & Hospital Contacts Pane */}
             <aside className={`fg-chat-sidebar ${mobileShowThread ? 'd-none d-md-flex' : 'd-flex'}`}>
@@ -912,6 +944,7 @@ export default function Index({
                   <option value="all">All Categories</option>
                   <option value="discharge_intimation">Discharge Intimation</option>
                   <option value="follow_up_reminder">Follow-Up Reminder</option>
+                  <option value="greeting">Bulk Greeting</option>
                   <option value="custom">Custom Message</option>
                 </select>
 

@@ -576,12 +576,20 @@ const server = http.createServer(async (req, res) => {
       let sent;
       if (docBase64) {
         const buffer = Buffer.from(docBase64, 'base64');
-        sent = await sock.sendMessage(targetJid, {
-          document: buffer,
-          mimetype,
-          fileName: filename,
-          caption: text || filename,
-        });
+        if (mimetype.toLowerCase().startsWith('image/')) {
+          sent = await sock.sendMessage(targetJid, {
+            image: buffer,
+            mimetype,
+            caption: text || undefined,
+          });
+        } else {
+          sent = await sock.sendMessage(targetJid, {
+            document: buffer,
+            mimetype,
+            fileName: filename,
+            caption: text || filename,
+          });
+        }
       } else {
         sent = await sock.sendMessage(targetJid, { text });
       }
