@@ -1,0 +1,1013 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Head, router } from '@inertiajs/react';
+import AppLayout from '../../Layouts/AppLayout';
+import Pagination from '../../Components/Pagination';
+import { formatDate, formatDateTime } from '../../utils/dateFormatter';
+import { buildDischargeIntimationMessage } from '../../utils/dischargeIntimation';
+import {
+  buildFollowUpReminderMessage,
+  formatWhatsAppPhoneDisplay,
+  normalizeWhatsAppPhone,
+  readCsrfHeaders,
+  sendWhatsAppInApp,
+  WhatsappCategory,
+} from '../../utils/whatsappFormatter';
+
+interface BridgeStatus {
+  ok: boolean;
+  bridge_running?: boolean;
+  status: 'offline' | 'disconnected' | 'connecting' | 'qr' | 'connected' | 'logged_out' | 'error';
+  qr_data_url?: string | null;
+  connected_user?: {
+    id: string;
+    name: string;
+    phone: string;
+  } | null;
+  last_error?: string | null;
+  chats_count?: number;
+}
+
+interface SyncedChat {
+  key: string;
+  jid: string;
+  phone: string;
+  name: string;
+  lastMessage?: string;
+  lastTimestamp?: number;
+  unreadCount?: number;
+}
+
+interface SyncedMessage {
+  id: string;
+  fromMe: boolean;
+  text: string;
+  attachmentName?: string | null;
+  timestamp: number;
+}
+
+interface LogItem {
+  id: number;
+  admission_id?: number | null;
+  patient_name: string;
+  uhid?: string | null;
+  ip_no?: string | null;
+  phone_raw: string;
+  phone_normalized: string;
+  category: WhatsappCategory;
+  message_text: string;
+  source?: string | null;
+  delivery_mode?: string;
+  status?: string;
+  attachment_name?: string | null;
+  error_message?: string | null;
+  sender_name: string;
+  launched_at?: string | null;
+}
+
+interface PatientOption {
+  id: number;
+  patient_name: string;
+  uhid: string;
+  ip_no: string;
+  age?: string | null;
+  sex?: string | null;
+  attender_name?: string | null;
+  attender_relation?: string | null;
+  address?: string | null;
+  address_line1?: string | null;
+  address_line2?: string | null;
+  address_line3?: string | null;
+  contact?: string | null;
+  picme_no?: string | null;
+  vhn_name?: string | null;
+  phc?: string | null;
+  diagnosis?: string | null;
+  findings?: string | null;
+  procedure_done?: string | null;
+  procedure_name?: string | null;
+  discharge_condition?: string | null;
+  consultant?: string | null;
+  follow_up?: string | null;
+  suture_removal_date?: string | null;
+  stent_removal_date?: string | null;
+}
+
+interface Props {
+  logs: {
+    data: LogItem[];
+    links: Array<{ url: string | null; label: string; active: boolean }>;
+    total: number;
+  };
+  metrics: {
+    total_sent: number;
+    sent_today: number;
+    discharge_intimations: number;
+    follow_up_reminders: number;
+    custom_messages: number;
+  };
+  filters: {
+    search: string;
+    category: string;
+  };
+  recentPatients: PatientOption[];
+  prefillAdmissionId?: number | null;
+  bridgeStatus: BridgeStatus;
+  isAdmin: boolean;
+}
+
+const CATEGORY_BADGE: Record<string, { label: string; badgeClass: string }> = {
+  discharge_intimation: {
+    label: 'Discharge Intimation',
+    badgeClass: 'bg-primary-subtle text-primary border-primary-subtle',
+  },
+  follow_up_reminder: {
+    label: 'Follow-Up Reminder',
+    badgeClass: 'bg-success-subtle text-success border-success-subtle',
+  },
+  custom: {
+    label: 'Custom Message',
+    badgeClass: 'bg-secondary-subtle text-secondary border-secondary-subtle',
+  },
+};
+
+export default function Index({
+  logs,
+  metrics,
+  filters,
+  recentPatients,
+  prefillAdmissionId,
+  bridgeStatus: initialBridgeStatus,
+  isAdmin,
+}: Props) {
+  const [bridgeStatus, setBridgeStatus] = useState<BridgeStatus>(initialBridgeStatus);
+  const [connectingBridge, setConnectingBridge] = useState(false);
+  const [disconnectingBridge, setDisconnectingBridge] = useState(false);
+
+  const [activeTab, setActiveTab] = useState<'inbox' | 'logs'>('inbox');
+  const [chats, setChats] = useState<SyncedChat[]>([]);
+  const [chatSearch, setChatSearch] = useState('');
+  const [selectedChatPhone, setSelectedChatPhone] = useState<string>('');
+  const [threadMessages, setThreadMessages] = useState<SyncedMessage[]>([]);
+  const [mobileShowThread, setMobileShowThread] = useState(false);
+
+  const [logRows, setLogRows] = useState<LogItem[]>(logs.data);
+  const [liveMetrics, setLiveMetrics] = useState(metrics);
+  const [search, setSearch] = useState(filters.search || '');
+  const [categoryFilter, setCategoryFilter] = useState(filters.category || 'all');
+
+  const [selectedAdmissionId, setSelectedAdmissionId] = useState<string>(
+    prefillAdmissionId ? String(prefillAdmissionId) : ''
+  );
+  const [recipientName, setRecipientName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [category, setCategory] = useState<WhatsappCategory>('discharge_intimation');
+  const [attachPdf, setAttachPdf] = useState<'' | 'discharge-summary' | 'pack'>('');
+  const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
+  const [messageText, setMessageText] = useState('');
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
+  const [sendNotice, setSendNotice] = useState<string | null>(null);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const threadEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setLogRows(logs.data);
+  }, [logs.data]);
+
+  useEffect(() => {
+    setLiveMetrics(metrics);
+  }, [metrics]);
+
+  useEffect(() => {
+    setBridgeStatus(initialBridgeStatus);
+  }, [initialBridgeStatus]);
+
+  const recordLogLocally = (savedLog: LogItem) => {
+    setLogRows((prev) => [savedLog, ...prev.filter((row) => row.id !== savedLog.id)]);
+    if (savedLog.status === 'sent') {
+      setLiveMetrics((m) => ({
+        ...m,
+        total_sent: m.total_sent + 1,
+        sent_today: m.sent_today + 1,
+        discharge_intimations: m.discharge_intimations + (savedLog.category === 'discharge_intimation' ? 1 : 0),
+        follow_up_reminders: m.follow_up_reminders + (savedLog.category === 'follow_up_reminder' ? 1 : 0),
+        custom_messages: m.custom_messages + (savedLog.category === 'custom' ? 1 : 0),
+      }));
+    }
+  };
+
+  // Auto-poll QR / connection status while connecting or displaying QR
+  useEffect(() => {
+    if (bridgeStatus.status !== 'qr' && bridgeStatus.status !== 'connecting') return;
+
+    const timer = window.setInterval(async () => {
+      try {
+        const res = await fetch('/whatsapp/bridge/status', {
+          headers: { Accept: 'application/json' },
+          credentials: 'same-origin',
+        });
+        if (!res.ok) return;
+        const data: BridgeStatus = await res.json();
+        setBridgeStatus(data);
+      } catch {}
+    }, 2500);
+
+    return () => window.clearInterval(timer);
+  }, [bridgeStatus.status]);
+
+  // Fetch synced chats when connected (and refresh every 6 seconds)
+  const loadChats = async () => {
+    if (bridgeStatus.status !== 'connected') return;
+    try {
+      const res = await fetch(`/whatsapp/bridge/chats?search=${encodeURIComponent(chatSearch)}`, {
+        headers: { Accept: 'application/json' },
+        credentials: 'same-origin',
+      });
+      if (!res.ok) return;
+      const payload = await res.json();
+      if (Array.isArray(payload.chats)) {
+        setChats(payload.chats);
+      }
+    } catch {}
+  };
+
+  const loadMessages = async (targetPhone: string) => {
+    if (bridgeStatus.status !== 'connected' || !targetPhone) return;
+    try {
+      const res = await fetch(`/whatsapp/bridge/messages?phone=${encodeURIComponent(targetPhone)}`, {
+        headers: { Accept: 'application/json' },
+        credentials: 'same-origin',
+      });
+      if (!res.ok) return;
+      const payload = await res.json();
+      if (Array.isArray(payload.messages)) {
+        setThreadMessages(payload.messages);
+      }
+    } catch {}
+  };
+
+  useEffect(() => {
+    if (bridgeStatus.status !== 'connected') return;
+    loadChats();
+    const timer = window.setInterval(() => {
+      loadChats();
+      if (selectedChatPhone) loadMessages(selectedChatPhone);
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [bridgeStatus.status, chatSearch, selectedChatPhone]);
+
+  useEffect(() => {
+    if (selectedChatPhone && bridgeStatus.status === 'connected') {
+      loadMessages(selectedChatPhone);
+    }
+  }, [selectedChatPhone, bridgeStatus.status]);
+
+  useEffect(() => {
+    threadEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [threadMessages.length, selectedChatPhone]);
+
+  const applyTemplateFromPatient = (patient: PatientOption | undefined, nextCategory: WhatsappCategory) => {
+    if (!patient) return;
+    setRecipientName(patient.patient_name);
+    setPhone(patient.contact || '');
+    const norm = normalizeWhatsAppPhone(patient.contact || '');
+    if (norm) {
+      setSelectedChatPhone(norm);
+    }
+
+    if (nextCategory === 'discharge_intimation') {
+      setMessageText(buildDischargeIntimationMessage(patient));
+    } else if (nextCategory === 'follow_up_reminder') {
+      const scheduledIso = patient.stent_removal_date || patient.suture_removal_date;
+      const typeLabel = patient.stent_removal_date
+        ? 'Stent Removal'
+        : patient.suture_removal_date
+        ? 'Suture Removal'
+        : 'Follow-Up Review';
+
+      setMessageText(
+        buildFollowUpReminderMessage({
+          patient_name: patient.patient_name,
+          uhid: patient.uhid,
+          ip_no: patient.ip_no,
+          type_label: typeLabel,
+          scheduled_date_display: scheduledIso ? formatDate(scheduledIso) : undefined,
+          doctor_name: patient.consultant,
+          procedure_done: patient.procedure_done || patient.procedure_name,
+          follow_up: patient.follow_up,
+        })
+      );
+    }
+  };
+
+  useEffect(() => {
+    if (prefillAdmissionId) {
+      const found = recentPatients.find((p) => p.id === prefillAdmissionId);
+      if (found) {
+        applyTemplateFromPatient(found, 'discharge_intimation');
+      }
+    }
+  }, [prefillAdmissionId]);
+
+  const handleConnectQr = async () => {
+    setConnectingBridge(true);
+    setSendError(null);
+    try {
+      const res = await fetch('/whatsapp/bridge/connect', {
+        method: 'POST',
+        headers: readCsrfHeaders(true),
+        credentials: 'same-origin',
+      });
+      const data = await res.json().catch(() => null);
+      if (data) {
+        setBridgeStatus(data);
+      }
+    } catch {
+      setSendError('Could not contact local WhatsApp QR bridge.');
+    } finally {
+      setConnectingBridge(false);
+    }
+  };
+
+  const handleDisconnectBridge = async () => {
+    setDisconnectingBridge(true);
+    try {
+      const res = await fetch('/whatsapp/bridge/logout', {
+        method: 'POST',
+        headers: readCsrfHeaders(true),
+        credentials: 'same-origin',
+      });
+      const data = await res.json().catch(() => null);
+      if (data) {
+        setBridgeStatus(data);
+        setChats([]);
+        setThreadMessages([]);
+      }
+    } finally {
+      setDisconnectingBridge(false);
+    }
+  };
+
+  const handlePatientSelect = (idStr: string) => {
+    setSelectedAdmissionId(idStr);
+    setSendError(null);
+    if (!idStr) {
+      setAttachPdf('');
+      return;
+    }
+    const patient = recentPatients.find((p) => String(p.id) === idStr);
+    applyTemplateFromPatient(patient, category);
+  };
+
+  const handleCategorySwitch = (nextCat: WhatsappCategory) => {
+    setCategory(nextCat);
+    setSendError(null);
+    if (selectedAdmissionId) {
+      const patient = recentPatients.find((p) => String(p.id) === selectedAdmissionId);
+      if (patient && nextCat !== 'custom') {
+        applyTemplateFromPatient(patient, nextCat);
+      }
+    }
+  };
+
+  const handleSelectSyncedChat = (chat: SyncedChat) => {
+    setSelectedChatPhone(chat.phone);
+    setPhone(chat.phone);
+    setRecipientName(chat.name);
+    setMobileShowThread(true);
+    setSendError(null);
+  };
+
+  const handleSendInPage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (sending) return;
+
+    setSending(true);
+    setSendError(null);
+    setSendNotice(null);
+
+    const res = await sendWhatsAppInApp({
+      phone,
+      message: messageText,
+      category,
+      admissionId: selectedAdmissionId ? Number(selectedAdmissionId) : null,
+      patientName: recipientName.trim() || null,
+      source: 'whatsapp_hub',
+      attachPdf,
+      attachmentFile,
+    });
+
+    setSending(false);
+
+    if (res.log) {
+      recordLogLocally(res.log);
+    }
+
+    if (!res.ok) {
+      setSendError(res.message || 'Unable to send message.');
+      return;
+    }
+
+    const norm = normalizeWhatsAppPhone(phone);
+    setSendNotice(`Message sent directly to ${formatWhatsAppPhoneDisplay(phone)} via linked WhatsApp!`);
+    setMessageText('');
+    setAttachPdf('');
+    setAttachmentFile(null);
+
+    if (norm) {
+      setSelectedChatPhone(norm);
+      loadChats();
+      loadMessages(norm);
+    }
+  };
+
+  const applyLogFilters = (overrides: { search?: string; category?: string } = {}) => {
+    const query: Record<string, string> = {};
+    const nextSearch = overrides.search ?? search;
+    const nextCat = overrides.category ?? categoryFilter;
+    if (nextSearch.trim()) query.search = nextSearch.trim();
+    if (nextCat && nextCat !== 'all') query.category = nextCat;
+
+    router.get('/whatsapp', query, { preserveState: true, preserveScroll: true });
+  };
+
+  const normalizedDisplay = formatWhatsAppPhoneDisplay(phone);
+  const isConnected = bridgeStatus.status === 'connected';
+  const selectedChatObj = useMemo(
+    () => chats.find((c) => c.phone === selectedChatPhone) || null,
+    [chats, selectedChatPhone]
+  );
+
+  return (
+    <AppLayout>
+      <Head title="Embedded WhatsApp Web — Guru Hospital" />
+
+      <div className="d-flex flex-column gap-3">
+        {/* Header & Live Connection Strip */}
+        <div className="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
+          <div>
+            <h1 className="h4 fw-bold text-dark mb-1">
+              <i className="bi bi-whatsapp text-success me-2"></i>
+              In-App WhatsApp Messaging &amp; PDF Delivery
+            </h1>
+            <p className="text-muted small mb-0">
+              Scan the QR code once to link your hospital WhatsApp device, view conversations, and send Discharge Summaries &amp; Reminders directly inside this page.
+            </p>
+          </div>
+
+          <div className="d-flex flex-wrap align-items-center gap-2 flex-shrink-0">
+            {isConnected ? (
+              <>
+                <span className="badge bg-success-subtle text-success border border-success-subtle py-2 px-3">
+                  <i className="bi bi-check-circle-fill me-1"></i>
+                  Linked: {bridgeStatus.connected_user?.name || 'WhatsApp'}{' '}
+                  {bridgeStatus.connected_user?.phone ? `(+${bridgeStatus.connected_user.phone})` : ''}
+                </span>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={handleDisconnectBridge}
+                    disabled={disconnectingBridge}
+                    className="btn btn-outline-danger btn-sm"
+                  >
+                    {disconnectingBridge ? 'Unlinking...' : 'Unlink Device'}
+                  </button>
+                )}
+              </>
+            ) : (
+              isAdmin && (
+                <button
+                  type="button"
+                  onClick={handleConnectQr}
+                  disabled={connectingBridge}
+                  className="btn btn-success btn-sm px-3 fw-semibold"
+                >
+                  {connectingBridge ? (
+                    <>
+                      <span className="spinner-border spinner-border-sm me-2" role="status" />
+                      Starting QR Session...
+                    </>
+                  ) : (
+                    <>
+                      <i className="bi bi-qr-code-scan me-1"></i> Connect / Show WhatsApp QR
+                    </>
+                  )}
+                </button>
+              )
+            )}
+          </div>
+        </div>
+
+        {/* KPI Strip */}
+        <div className="row g-2 g-md-3">
+          <div className="col-6 col-md-3">
+            <div className="bg-white rounded-3 border shadow-sm p-3 h-100">
+              <div className="text-muted small fw-semibold text-uppercase">Sent Today</div>
+              <div className="fs-4 fw-bold text-success mt-1">{liveMetrics.sent_today}</div>
+              <div className="text-muted" style={{ fontSize: '0.75rem' }}>Direct WhatsApp dispatches</div>
+            </div>
+          </div>
+          <div className="col-6 col-md-3">
+            <div className="bg-white rounded-3 border shadow-sm p-3 h-100">
+              <div className="text-muted small fw-semibold text-uppercase">Total Sent</div>
+              <div className="fs-4 fw-bold text-dark mt-1">{liveMetrics.total_sent}</div>
+              <div className="text-muted" style={{ fontSize: '0.75rem' }}>All logged messages</div>
+            </div>
+          </div>
+          <div className="col-6 col-md-3">
+            <div className="bg-white rounded-3 border shadow-sm p-3 h-100">
+              <div className="text-muted small fw-semibold text-uppercase">Discharges</div>
+              <div className="fs-4 fw-bold text-primary mt-1">{liveMetrics.discharge_intimations}</div>
+              <div className="text-muted" style={{ fontSize: '0.75rem' }}>Intimations &amp; PDFs</div>
+            </div>
+          </div>
+          <div className="col-6 col-md-3">
+            <div className="bg-white rounded-3 border shadow-sm p-3 h-100">
+              <div className="text-muted small fw-semibold text-uppercase">Follow-Ups</div>
+              <div className="fs-4 fw-bold text-dark mt-1">{liveMetrics.follow_up_reminders}</div>
+              <div className="text-muted" style={{ fontSize: '0.75rem' }}>Schedule reminders</div>
+            </div>
+          </div>
+        </div>
+
+        {/* Live QR Pairing Card (shown directly inside page until linked) */}
+        {!isConnected && (
+          <div className="bg-white rounded-3 border shadow-sm p-3 p-md-4">
+            <div className="row g-3 align-items-center">
+              <div className="col-md-auto text-center">
+                {bridgeStatus.status === 'qr' && bridgeStatus.qr_data_url ? (
+                  <div className="p-2 bg-white border rounded-3 d-inline-block shadow-sm">
+                    <img
+                      src={bridgeStatus.qr_data_url}
+                      alt="Scan WhatsApp QR Code"
+                      style={{ width: 220, height: 220 }}
+                    />
+                  </div>
+                ) : (
+                  <div
+                    className="rounded-3 border bg-light d-flex flex-column align-items-center justify-content-center mx-auto"
+                    style={{ width: 220, height: 220 }}
+                  >
+                    <i className="bi bi-qr-code fs-1 text-success opacity-75 mb-2"></i>
+                    <span className="small text-muted px-3">
+                      {bridgeStatus.status === 'connecting'
+                        ? 'Generating live QR code...'
+                        : 'QR code ready on Connect'}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <div className="col-md">
+                <h5 className="fw-bold text-dark mb-2">
+                  Link Hospital WhatsApp Device (In-Page)
+                </h5>
+                <ol className="text-muted small ps-3 mb-3 d-flex flex-column gap-1">
+                  <li>Open <strong>WhatsApp</strong> on your hospital mobile phone.</li>
+                  <li>Go to <strong>Menu (⋮) &rarr; Linked Devices &rarr; Link a Device</strong>.</li>
+                  <li>
+                    {isAdmin ? (
+                      <>Click <strong>Connect / Show WhatsApp QR</strong> and scan the QR image shown on the left.</>
+                    ) : (
+                      <>Ask your Administrator to scan the QR code here once to activate hospital-wide sending.</>
+                    )}
+                  </li>
+                </ol>
+
+                {bridgeStatus.last_error && (
+                  <div className="alert alert-warning py-2 px-3 small mb-2">
+                    <i className="bi bi-info-circle me-1"></i> {bridgeStatus.last_error}
+                  </div>
+                )}
+
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={handleConnectQr}
+                    disabled={connectingBridge}
+                    className="btn btn-success btn-sm px-3 fw-semibold"
+                  >
+                    {connectingBridge
+                      ? 'Generating QR...'
+                      : bridgeStatus.status === 'qr'
+                      ? 'Refresh QR Code'
+                      : 'Connect / Show WhatsApp QR'}
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Workspace Tab Switcher */}
+        <div className="d-flex gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab('inbox')}
+            className={`btn btn-sm fw-semibold ${activeTab === 'inbox' ? 'btn-dark' : 'btn-outline-secondary'}`}
+          >
+            <i className="bi bi-chat-left-text me-1"></i> Embedded Inbox &amp; Sender
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('logs')}
+            className={`btn btn-sm fw-semibold ${activeTab === 'logs' ? 'btn-dark' : 'btn-outline-secondary'}`}
+          >
+            <i className="bi bi-clock-history me-1"></i> Dispatch Audit Log ({liveMetrics.total_sent})
+          </button>
+        </div>
+
+        {activeTab === 'inbox' ? (
+          <div className="fg-chat-shell shadow-sm" style={{ height: 'auto', minHeight: 560, maxHeight: 'none' }}>
+            {/* Left Synced Chats & Hospital Contacts Pane */}
+            <aside className={`fg-chat-sidebar ${mobileShowThread ? 'd-none d-md-flex' : 'd-flex'}`}>
+              <div className="p-3 border-bottom bg-white">
+                <div className="fw-bold small text-dark mb-2">
+                  Synced WhatsApp Chats ({chats.length})
+                </div>
+                <div className="input-group input-group-sm">
+                  <span className="input-group-text bg-light border-end-0 text-muted">
+                    <i className="bi bi-search"></i>
+                  </span>
+                  <input
+                    type="search"
+                    className="form-control border-start-0"
+                    placeholder="Search chats..."
+                    value={chatSearch}
+                    onChange={(e) => setChatSearch(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="flex-grow-1 overflow-auto" style={{ maxHeight: 540 }}>
+                {!isConnected ? (
+                  <div className="p-4 text-center text-muted small">
+                    <i className="bi bi-whatsapp fs-3 d-block mb-2 opacity-50"></i>
+                    Link your WhatsApp device via QR above to sync conversations live inside this panel.
+                  </div>
+                ) : chats.length === 0 ? (
+                  <div className="p-4 text-center text-muted small">
+                    No WhatsApp threads synced yet. Select a patient on the right to start messaging!
+                  </div>
+                ) : (
+                  chats.map((c) => {
+                    const isActive = c.phone === selectedChatPhone;
+                    return (
+                      <button
+                        key={c.key}
+                        type="button"
+                        onClick={() => handleSelectSyncedChat(c)}
+                        className={`w-100 text-start border-0 border-bottom px-3 py-2 d-flex align-items-start gap-2 ${
+                          isActive ? 'bg-white border-start border-3 border-success' : 'bg-transparent'
+                        }`}
+                      >
+                        <div
+                          className="rounded-circle bg-success-subtle text-success d-flex align-items-center justify-content-center fw-bold flex-shrink-0"
+                          style={{ width: 36, height: 36, fontSize: '0.8rem' }}
+                        >
+                          {String(c.name || 'W').slice(0, 2).toUpperCase()}
+                        </div>
+                        <div className="flex-grow-1 min-w-0">
+                          <div className="d-flex justify-content-between align-items-center gap-1">
+                            <span className="fw-semibold text-dark text-truncate" style={{ fontSize: '0.85rem' }}>
+                              {c.name || `+${c.phone}`}
+                            </span>
+                            {(c.unreadCount || 0) > 0 && (
+                              <span className="badge rounded-pill bg-success">{c.unreadCount}</span>
+                            )}
+                          </div>
+                          <div className="text-muted text-truncate" style={{ fontSize: '0.74rem' }}>
+                            {c.lastMessage || `+${c.phone}`}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            </aside>
+
+            {/* Right Active Conversation + Composer */}
+            <section className={`fg-chat-thread ${!mobileShowThread && selectedChatPhone ? '' : ''}`}>
+              {/* Header */}
+              <div className="px-3 py-2 border-bottom bg-white d-flex align-items-center justify-content-between gap-2">
+                <div className="d-flex align-items-center gap-2 min-w-0">
+                  {mobileShowThread && (
+                    <button
+                      type="button"
+                      className="btn btn-outline-secondary btn-sm d-md-none"
+                      onClick={() => setMobileShowThread(false)}
+                    >
+                      <i className="bi bi-arrow-left"></i>
+                    </button>
+                  )}
+                  <div className="min-w-0">
+                    <div className="fw-bold text-dark text-truncate">
+                      {selectedChatObj?.name || recipientName || 'New Patient / Staff Message'}
+                    </div>
+                    <div className="text-muted small" style={{ fontSize: '0.75rem' }}>
+                      {normalizedDisplay || 'Select patient record or enter WhatsApp mobile below'}
+                    </div>
+                  </div>
+                </div>
+                <span className={`badge border ${isConnected ? 'bg-success-subtle text-success border-success-subtle' : 'bg-light text-secondary'}`}>
+                  {isConnected ? 'In-Page Live Session' : 'Waiting for QR Link'}
+                </span>
+              </div>
+
+              {/* Conversation History */}
+              <div className="fg-chat-messages d-flex flex-column gap-2" style={{ minHeight: 200, maxHeight: 280 }}>
+                {selectedChatPhone && threadMessages.length > 0 ? (
+                  threadMessages.map((msg) => (
+                    <div
+                      key={msg.id}
+                      className={`d-flex flex-column ${msg.fromMe ? 'align-items-end' : 'align-items-start'}`}
+                    >
+                      <div
+                        className="rounded-3 px-3 py-2 shadow-sm small"
+                        style={{
+                          maxWidth: '82%',
+                          backgroundColor: msg.fromMe ? '#dcfce7' : '#ffffff',
+                          border: msg.fromMe ? '1px solid #bbf7d0' : '1px solid #e2e8f0',
+                          color: '#0f172a',
+                          whiteSpace: 'pre-wrap',
+                          overflowWrap: 'anywhere',
+                          wordBreak: 'break-word',
+                        }}
+                      >
+                        {msg.attachmentName && (
+                          <div className="fw-semibold text-success mb-1 text-break">
+                            <i className="bi bi-file-earmark-pdf me-1"></i> {msg.attachmentName}
+                          </div>
+                        )}
+                        <div>{msg.text}</div>
+                        <div className="text-muted text-end mt-1" style={{ fontSize: '0.68rem' }}>
+                          {formatDateTime(new Date(msg.timestamp).toISOString())}
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <div className="text-center text-muted my-auto small">
+                    {selectedChatPhone
+                      ? 'No synced messages for this number yet. Compose below to send in-page.'
+                      : 'Select a synced WhatsApp chat on the left or choose a patient record below.'}
+                  </div>
+                )}
+                <div ref={threadEndRef} />
+              </div>
+
+              {/* Embedded In-Page Composer */}
+              <form onSubmit={handleSendInPage} className="p-3 border-top bg-white">
+                {sendError && (
+                  <div className="alert alert-danger py-2 px-3 small mb-2">{sendError}</div>
+                )}
+                {sendNotice && (
+                  <div className="alert alert-success py-2 px-3 small mb-2">{sendNotice}</div>
+                )}
+
+                <div className="row g-2 mb-2">
+                  <div className="col-12 col-lg-5">
+                    <label className="form-label small fw-semibold mb-1">Patient Auto-Fill</label>
+                    <select
+                      className="form-select form-select-sm"
+                      value={selectedAdmissionId}
+                      onChange={(e) => handlePatientSelect(e.target.value)}
+                    >
+                      <option value="">-- Pick admitted/discharged patient --</option>
+                      {recentPatients.map((p) => (
+                        <option key={p.id} value={String(p.id)}>
+                          {p.patient_name} ({p.ip_no || p.uhid}){p.contact ? ` — ${p.contact}` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="col-6 col-lg-4">
+                    <label className="form-label small fw-semibold mb-1">
+                      WhatsApp Mobile *{' '}
+                      {normalizedDisplay && <span className="text-success fw-normal">({normalizedDisplay})</span>}
+                    </label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      placeholder="10-digit mobile"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      required
+                    />
+                  </div>
+
+                  <div className="col-6 col-lg-3">
+                    <label className="form-label small fw-semibold mb-1">Template</label>
+                    <select
+                      className="form-select form-select-sm"
+                      value={category}
+                      onChange={(e) => handleCategorySwitch(e.target.value as WhatsappCategory)}
+                    >
+                      <option value="discharge_intimation">Discharge Intimation</option>
+                      <option value="follow_up_reminder">Follow-Up Reminder</option>
+                      <option value="custom">Custom Message</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="row g-2 mb-2 align-items-center">
+                  <div className="col-12 col-md-6">
+                    <label className="form-label small fw-semibold mb-1">Attach Official Patient PDF</label>
+                    <select
+                      className="form-select form-select-sm"
+                      value={attachPdf}
+                      onChange={(e) => {
+                        setAttachPdf(e.target.value as '' | 'discharge-summary' | 'pack');
+                        if (e.target.value) setAttachmentFile(null);
+                      }}
+                      disabled={!selectedAdmissionId}
+                    >
+                      <option value="">No PDF attachment (Text / File only)</option>
+                      <option value="discharge-summary">1. Discharge Summary PDF</option>
+                      <option value="pack">Complete 3-in-1 Document Pack PDF</option>
+                    </select>
+                  </div>
+
+                  <div className="col-12 col-md-6">
+                    <label className="form-label small fw-semibold mb-1">Or Upload Custom File</label>
+                    <div className="d-flex gap-2 align-items-center">
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        className="form-control form-control-sm"
+                        accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx,.csv,.txt,.zip"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0] || null;
+                          setAttachmentFile(f);
+                          if (f) setAttachPdf('');
+                        }}
+                      />
+                      {attachmentFile && (
+                        <button
+                          type="button"
+                          className="btn btn-outline-danger btn-sm"
+                          onClick={() => {
+                            setAttachmentFile(null);
+                            if (fileInputRef.current) fileInputRef.current.value = '';
+                          }}
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="d-flex flex-column flex-sm-row gap-2 align-items-stretch align-items-sm-end">
+                  <textarea
+                    className="form-control form-control-sm flex-grow-1"
+                    rows={3}
+                    placeholder="Type WhatsApp message directly inside the hospital app (no new tab)..."
+                    value={messageText}
+                    onChange={(e) => setMessageText(e.target.value)}
+                    maxLength={4000}
+                  />
+                  <button
+                    type="submit"
+                    className="btn btn-success px-4 py-2 fw-semibold flex-shrink-0"
+                    disabled={sending || !normalizeWhatsAppPhone(phone) || (!messageText.trim() && !attachPdf && !attachmentFile)}
+                  >
+                    {sending ? (
+                      <>
+                        <span className="spinner-border spinner-border-sm me-2" role="status" />
+                        Sending...
+                      </>
+                    ) : (
+                      <>
+                        <i className="bi bi-whatsapp me-1"></i> Send In-App
+                      </>
+                    )}
+                  </button>
+                </div>
+              </form>
+            </section>
+          </div>
+        ) : (
+          /* Dispatch Audit Log Table */
+          <div className="bg-white rounded-3 border shadow-sm overflow-hidden">
+            <div className="p-3 border-bottom d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-2">
+              <div>
+                <h6 className="fw-bold text-dark mb-0">WhatsApp Dispatch Audit History</h6>
+                <div className="text-muted small">All in-app direct sends, PDF dispatches &amp; delivery statuses</div>
+              </div>
+
+              <div className="d-flex flex-wrap gap-2">
+                <select
+                  className="form-select form-select-sm"
+                  style={{ width: 'auto', minWidth: '175px' }}
+                  value={categoryFilter}
+                  onChange={(e) => {
+                    setCategoryFilter(e.target.value);
+                    applyLogFilters({ category: e.target.value });
+                  }}
+                >
+                  <option value="all">All Categories</option>
+                  <option value="discharge_intimation">Discharge Intimation</option>
+                  <option value="follow_up_reminder">Follow-Up Reminder</option>
+                  <option value="custom">Custom Message</option>
+                </select>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    applyLogFilters({ search });
+                  }}
+                  className="d-flex gap-1"
+                >
+                  <input
+                    type="search"
+                    className="form-control form-control-sm"
+                    style={{ minWidth: '185px' }}
+                    placeholder="Search phone, patient..."
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                  <button type="submit" className="btn btn-outline-dark btn-sm px-3">
+                    Go
+                  </button>
+                </form>
+              </div>
+            </div>
+
+            <div className="table-responsive">
+              <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.85rem' }}>
+                <thead className="table-light text-muted small text-uppercase">
+                  <tr>
+                    <th>Patient / Recipient</th>
+                    <th>Phone</th>
+                    <th>Type &amp; Attachment</th>
+                    <th>Message Preview</th>
+                    <th>Status &amp; Sender</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {logRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="text-center py-5 text-muted">
+                        No WhatsApp messages logged yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    logRows.map((row) => {
+                      const meta = CATEGORY_BADGE[row.category] ?? CATEGORY_BADGE.custom;
+                      const isFailed = row.status === 'failed';
+                      return (
+                        <tr key={row.id}>
+                          <td>
+                            <div className="fw-semibold text-dark">{row.patient_name}</div>
+                            {(row.uhid || row.ip_no) && (
+                              <div className="text-muted small">
+                                {row.uhid ? `UHID: ${row.uhid}` : ''} {row.ip_no ? `• IP: ${row.ip_no}` : ''}
+                              </div>
+                            )}
+                          </td>
+                          <td className="font-monospace">{formatWhatsAppPhoneDisplay(row.phone_normalized)}</td>
+                          <td>
+                            <span className={`badge border ${meta.badgeClass}`}>{meta.label}</span>
+                            {row.attachment_name && (
+                              <div className="small text-primary mt-1">
+                                <i className="bi bi-paperclip"></i> {row.attachment_name}
+                              </div>
+                            )}
+                          </td>
+                          <td style={{ maxWidth: 320 }}>
+                            <div className="text-truncate text-muted small">{row.message_text}</div>
+                            {row.error_message && (
+                              <div className="text-danger" style={{ fontSize: '0.72rem' }}>
+                                {row.error_message}
+                              </div>
+                            )}
+                          </td>
+                          <td>
+                            <span className={`badge border ${isFailed ? 'bg-danger-subtle text-danger' : 'bg-success-subtle text-success'}`}>
+                              {isFailed ? 'Failed' : 'Sent Direct'}
+                            </span>
+                            <div className="text-muted mt-1" style={{ fontSize: '0.72rem' }}>
+                              {row.sender_name} &bull; {row.launched_at ? formatDateTime(row.launched_at) : '—'}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="p-3 border-top">
+              <Pagination links={logs.links} />
+            </div>
+          </div>
+        )}
+      </div>
+    </AppLayout>
+  );
+}

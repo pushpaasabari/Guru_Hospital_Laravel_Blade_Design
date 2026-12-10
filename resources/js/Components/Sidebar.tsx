@@ -519,6 +519,17 @@ export default function Sidebar({ collapsed = false, onToggleCollapse }: Sidebar
                   </span>
                 )}
               </Link>
+
+              <Link
+                href="/whatsapp"
+                prefetch
+                className={`fg-sidebar-link ${isLinkActive('/whatsapp') ? 'active' : ''}`}
+                onClick={closeMobile}
+                title="WhatsApp Web Integration & Send Log"
+              >
+                <i className="bi bi-whatsapp text-success"></i>
+                <span>WhatsApp Web</span>
+              </Link>
             </div>
 
             {/* Group 3: Administration (Collapsible Single Menu with Sub-Items) */}

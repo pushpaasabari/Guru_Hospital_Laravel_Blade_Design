@@ -437,11 +437,11 @@ export default function DocumentPackContent({
 
           <button
             type="button"
-            className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1 shadow-sm"
+            className="btn btn-sm btn-outline-success d-inline-flex align-items-center gap-1 shadow-sm"
             onClick={() => setIntimationModalOpen(true)}
-            title="Copy formatted discharge message"
+            title="Send on WhatsApp Web or copy formatted discharge message"
           >
-            <i className="bi bi-clipboard-check"></i> Copy Message
+            <i className="bi bi-whatsapp"></i> WhatsApp / Message
           </button>
 
           {(user?.is_admin || user?.role === 'doctor') && (
@@ -502,10 +502,10 @@ export default function DocumentPackContent({
           <button
             type="button"
             onClick={() => setIntimationModalOpen(true)}
-            className="btn btn-sm btn-primary fw-semibold d-inline-flex align-items-center gap-1 shadow-sm"
-            title="Copy formatted discharge message"
+            className="btn btn-sm btn-success fw-semibold d-inline-flex align-items-center gap-1 shadow-sm"
+            title="Send via WhatsApp Web or copy formatted discharge message"
           >
-            <i className="bi bi-clipboard-check me-1"></i> Copy Discharge Message
+            <i className="bi bi-whatsapp me-1"></i> WhatsApp / Copy Message
           </button>
           <a
             href={`/admissions/${admission.id}/documents/pdf/discharge-summary`}

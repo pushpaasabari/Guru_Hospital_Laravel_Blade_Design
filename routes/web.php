@@ -22,6 +22,7 @@ use App\Http\Controllers\ReportController;
 use App\Http\Controllers\StaffAttendanceController;
 use App\Http\Controllers\TemplateController;
 use App\Http\Controllers\UserController;
+use App\Http\Controllers\WhatsappController;
 use Illuminate\Support\Facades\Route;
 
 // Granular UI Click & Interaction Telemetry (Guest + Authenticated)
@@ -218,5 +219,17 @@ Route::middleware('auth')->group(function () {
     Route::get('/chat/attachments/{attachment}', [ChatController::class, 'downloadAttachment'])
         ->whereNumber('attachment')
         ->name('chat.attachments.download');
+
+    // WhatsApp Web Linked-Device Bridge, In-App Inbox & Send History
+    Route::get('/whatsapp', [WhatsappController::class, 'index'])->name('whatsapp.index');
+    Route::post('/whatsapp/send', [WhatsappController::class, 'sendDirect'])
+        ->middleware('throttle:chat-send')
+        ->name('whatsapp.send');
+    Route::post('/whatsapp/log', [WhatsappController::class, 'logSend'])->name('whatsapp.log');
+    Route::get('/whatsapp/bridge/status', [WhatsappController::class, 'bridgeStatus'])->name('whatsapp.bridge.status');
+    Route::post('/whatsapp/bridge/connect', [WhatsappController::class, 'bridgeConnect'])->name('whatsapp.bridge.connect');
+    Route::post('/whatsapp/bridge/logout', [WhatsappController::class, 'bridgeLogout'])->name('whatsapp.bridge.logout');
+    Route::get('/whatsapp/bridge/chats', [WhatsappController::class, 'bridgeChats'])->name('whatsapp.bridge.chats');
+    Route::get('/whatsapp/bridge/messages', [WhatsappController::class, 'bridgeMessages'])->name('whatsapp.bridge.messages');
 });
 

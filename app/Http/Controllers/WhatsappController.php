@@ -1,0 +1,383 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Admission;
+use App\Models\WhatsappMessageLog;
+use App\Services\AuditService;
+use App\Services\DocumentPackPdfService;
+use App\Services\WhatsappBridgeService;
+use App\Support\SecurityInputSanitizer;
+use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class WhatsappController extends Controller
+{
+    private const BLOCKED_ATTACHMENT_EXTENSIONS = [
+        'php', 'phtml', 'phar', 'js', 'mjs', 'cjs', 'html', 'htm', 'svg',
+        'exe', 'dll', 'bat', 'cmd', 'sh', 'bash', 'ps1',
+    ];
+
+    public function index(Request $request, WhatsappBridgeService $bridge): Response
+    {
+        $search = trim((string) $request->query('search', ''));
+        $categoryFilter = trim((string) $request->query('category', 'all'));
+        if ($categoryFilter !== 'all' && !in_array($categoryFilter, WhatsappMessageLog::CATEGORIES, true)) {
+            $categoryFilter = 'all';
+        }
+
+        $todayStart = Carbon::today(config('app.timezone') ?: 'Asia/Kolkata')->startOfDay();
+
+        $metrics = [
+            'total_sent' => WhatsappMessageLog::count(),
+            'sent_today' => WhatsappMessageLog::where('launched_at', '>=', $todayStart)->count(),
+            'discharge_intimations' => WhatsappMessageLog::where('category', WhatsappMessageLog::CATEGORY_DISCHARGE)->count(),
+            'follow_up_reminders' => WhatsappMessageLog::where('category', WhatsappMessageLog::CATEGORY_FOLLOW_UP)->count(),
+            'custom_messages' => WhatsappMessageLog::where('category', WhatsappMessageLog::CATEGORY_CUSTOM)->count(),
+        ];
+
+        $logs = WhatsappMessageLog::query()
+            ->with(['user:id,name', 'admission:id,patient_name,uhid,ip_no'])
+            ->when($categoryFilter !== 'all', fn ($q) => $q->where('category', $categoryFilter))
+            ->when($search !== '', function ($q) use ($search) {
+                $like = '%' . $search . '%';
+                $q->where(function ($sub) use ($like) {
+                    $sub->where('patient_name', 'like', $like)
+                        ->orWhere('phone_raw', 'like', $like)
+                        ->orWhere('phone_normalized', 'like', $like)
+                        ->orWhere('message_text', 'like', $like);
+                });
+            })
+            ->latest('launched_at')
+            ->latest('id')
+            ->paginate(20)
+            ->withQueryString()
+            ->through(fn (WhatsappMessageLog $log) => $this->formatLog($log));
+
+        $recentPatients = Admission::query()
+            ->latest('id')
+            ->limit(60)
+            ->get([
+                'id', 'patient_name', 'uhid', 'ip_no', 'age', 'sex',
+                'attender_name', 'attender_relation', 'address', 'address_line1',
+                'address_line2', 'address_line3', 'contact', 'picme_no',
+                'vhn_name', 'phc', 'diagnosis', 'findings', 'procedure_done',
+                'procedure_name', 'discharge_condition', 'consultant',
+                'follow_up', 'suture_removal_date', 'stent_removal_date',
+                'discharge_at', 'admission_at',
+            ]);
+
+        return Inertia::render('Whatsapp/Index', [
+            'logs' => $logs,
+            'metrics' => $metrics,
+            'filters' => [
+                'search' => $search,
+                'category' => $categoryFilter,
+            ],
+            'recentPatients' => $recentPatients,
+            'prefillAdmissionId' => $request->query('admission_id') ? (int) $request->query('admission_id') : null,
+            'bridgeStatus' => $bridge->getStatus(),
+            'isAdmin' => $request->user()?->isAdmin() ?? false,
+        ]);
+    }
+
+    public function bridgeStatus(WhatsappBridgeService $bridge): JsonResponse
+    {
+        return response()->json($bridge->getStatus());
+    }
+
+    public function bridgeConnect(Request $request, WhatsappBridgeService $bridge): JsonResponse
+    {
+        abort_unless($request->user()?->isAdmin(), 403, 'Only administrators can link the hospital WhatsApp device.');
+
+        $status = $bridge->connectAndGetQr();
+
+        AuditService::log(
+            'whatsapp.bridge_connect',
+            'WhatsappBridge',
+            null,
+            'Initiated WhatsApp Web QR linking session (status: ' . ($status['status'] ?? 'unknown') . ')'
+        );
+
+        return response()->json($status, !empty($status['bridge_running']) ? 200 : 503);
+    }
+
+    public function bridgeLogout(Request $request, WhatsappBridgeService $bridge): JsonResponse
+    {
+        abort_unless($request->user()?->isAdmin(), 403, 'Only administrators can unlink the hospital WhatsApp device.');
+
+        $status = $bridge->logout();
+
+        AuditService::log(
+            'whatsapp.bridge_logout',
+            'WhatsappBridge',
+            null,
+            'Unlinked WhatsApp device session'
+        );
+
+        return response()->json($status);
+    }
+
+    public function bridgeChats(Request $request, WhatsappBridgeService $bridge): JsonResponse
+    {
+        return response()->json($bridge->listChats($request->query('search')));
+    }
+
+    public function bridgeMessages(Request $request, WhatsappBridgeService $bridge): JsonResponse
+    {
+        return response()->json($bridge->getMessages($request->query('phone')));
+    }
+
+    public function sendDirect(
+        Request $request,
+        WhatsappBridgeService $bridge,
+        DocumentPackPdfService $pdfService
+    ): JsonResponse {
+        $validated = $request->validate([
+            'phone' => ['required', 'string', 'max:40'],
+            'message_text' => ['nullable', 'string', 'max:4000'],
+            'category' => ['required', Rule::in(WhatsappMessageLog::CATEGORIES)],
+            'admission_id' => ['nullable', 'integer', 'exists:admissions,id'],
+            'patient_name' => ['nullable', 'string', 'max:200'],
+            'source' => ['nullable', 'string', 'max:60'],
+            'attach_pdf' => ['nullable', Rule::in(['', 'discharge-summary', 'pack'])],
+            'attachment' => ['nullable', 'file', 'max:15360', 'mimes:pdf,jpg,jpeg,png,webp,doc,docx,xls,xlsx,csv,txt,zip'],
+        ]);
+
+        $phoneRaw = SecurityInputSanitizer::cleanText($validated['phone'], 40);
+        $phoneNormalized = WhatsappMessageLog::normalizeIndianPhone($phoneRaw);
+
+        if ($phoneNormalized === '') {
+            throw ValidationException::withMessages([
+                'phone' => 'Enter a valid 10-digit mobile number or international WhatsApp number.',
+            ]);
+        }
+
+        $cleanMessage = SecurityInputSanitizer::cleanText((string) ($validated['message_text'] ?? ''), 4000);
+        $attachPdf = trim((string) ($validated['attach_pdf'] ?? ''));
+        $uploadedFile = $request->file('attachment');
+
+        if ($cleanMessage === '' && $attachPdf === '' && !$uploadedFile) {
+            throw ValidationException::withMessages([
+                'message_text' => 'Enter a message or attach a document before sending.',
+            ]);
+        }
+
+        $admission = null;
+        if (!empty($validated['admission_id'])) {
+            $admission = Admission::with(['newborns', 'creator', 'approver'])->findOrFail($validated['admission_id']);
+            $this->authorize('view', $admission);
+        }
+
+        $patientName = SecurityInputSanitizer::cleanNullableText($validated['patient_name'] ?? null, 200)
+            ?: $admission?->patient_name;
+
+        $docBase64 = null;
+        $docFilename = null;
+        $docMime = null;
+
+        if ($attachPdf !== '') {
+            if (!$admission) {
+                throw ValidationException::withMessages([
+                    'attach_pdf' => 'Select a patient admission record to attach its official PDF.',
+                ]);
+            }
+            $this->authorize('generateDocuments', $admission);
+
+            $pdfType = $attachPdf === 'discharge-summary'
+                ? DocumentPackPdfService::TYPE_DISCHARGE_SUMMARY_A4
+                : DocumentPackPdfService::TYPE_PACK;
+
+            $meta = $pdfService->resolveDocumentMetadata($pdfType, $admission);
+            $bytes = $pdfService->generateWithPlaywright($admission, $pdfType);
+            $docBase64 = base64_encode($bytes);
+            $docFilename = $meta['fileName'];
+            $docMime = 'application/pdf';
+        } elseif ($uploadedFile) {
+            $ext = strtolower((string) $uploadedFile->getClientOriginalExtension());
+            if (in_array($ext, self::BLOCKED_ATTACHMENT_EXTENSIONS, true)) {
+                throw ValidationException::withMessages([
+                    'attachment' => "File type .{$ext} is not allowed.",
+                ]);
+            }
+            $docFilename = SecurityInputSanitizer::cleanText(basename((string) $uploadedFile->getClientOriginalName()), 255) ?: ('attachment.' . $ext);
+            $docMime = strtolower((string) ($uploadedFile->getMimeType() ?: 'application/octet-stream'));
+            $docBase64 = base64_encode((string) file_get_contents($uploadedFile->getRealPath()));
+        }
+
+        $result = $bridge->sendMessage(
+            $phoneNormalized,
+            $cleanMessage,
+            $patientName,
+            $docBase64,
+            $docFilename,
+            $docMime
+        );
+
+        $fallbackUrl = 'https://web.whatsapp.com/send?phone=' . $phoneNormalized
+            . ($cleanMessage !== '' ? '&text=' . rawurlencode($cleanMessage) : '');
+
+        if (empty($result['ok'])) {
+            $errorMsg = (string) ($result['error'] ?? 'Could not deliver message via linked WhatsApp.');
+            $log = WhatsappMessageLog::create([
+                'user_id' => $request->user()?->id,
+                'admission_id' => $admission?->id,
+                'patient_name' => $patientName,
+                'phone_raw' => $phoneRaw,
+                'phone_normalized' => $phoneNormalized,
+                'category' => $validated['category'],
+                'message_text' => $cleanMessage !== '' ? $cleanMessage : ('[Attachment: ' . ($docFilename ?: 'PDF') . ']'),
+                'source' => SecurityInputSanitizer::cleanNullableText($validated['source'] ?? 'whatsapp_hub', 60),
+                'delivery_mode' => 'bridge',
+                'status' => 'failed',
+                'attachment_name' => $docFilename,
+                'error_message' => SecurityInputSanitizer::cleanNullableText($errorMsg, 500),
+                'launched_at' => now(),
+            ]);
+
+            $statusCode = (int) ($result['http_status'] ?? 409);
+            if ($statusCode < 400 || $statusCode >= 600) {
+                $statusCode = 409;
+            }
+
+            return response()->json([
+                'ok' => false,
+                'message' => $errorMsg,
+                'bridge_required' => in_array($statusCode, [409, 503], true),
+                'fallback_url' => $fallbackUrl,
+                'log' => $this->formatLog($log->loadMissing(['user:id,name', 'admission:id,patient_name,uhid,ip_no'])),
+            ], $statusCode);
+        }
+
+        $log = WhatsappMessageLog::create([
+            'user_id' => $request->user()?->id,
+            'admission_id' => $admission?->id,
+            'patient_name' => $patientName,
+            'phone_raw' => $phoneRaw,
+            'phone_normalized' => $phoneNormalized,
+            'category' => $validated['category'],
+            'message_text' => $cleanMessage !== '' ? $cleanMessage : ('[Attachment: ' . ($docFilename ?: 'PDF') . ']'),
+            'source' => SecurityInputSanitizer::cleanNullableText($validated['source'] ?? 'whatsapp_hub', 60),
+            'delivery_mode' => 'bridge',
+            'status' => 'sent',
+            'wa_message_id' => SecurityInputSanitizer::cleanNullableText($result['message_id'] ?? null, 120),
+            'attachment_name' => $docFilename,
+            'launched_at' => now(),
+        ]);
+
+        AuditService::log(
+            'whatsapp.sent_in_app',
+            WhatsappMessageLog::class,
+            $log->id,
+            sprintf(
+                'Sent in-app WhatsApp message (%s%s) to %s (+%s)',
+                $log->category,
+                $docFilename ? ' + ' . $docFilename : '',
+                $log->patient_name ?: 'Recipient',
+                $phoneNormalized
+            )
+        );
+
+        return response()->json([
+            'ok' => true,
+            'sent_via' => 'bridge',
+            'log' => $this->formatLog($log->loadMissing(['user:id,name', 'admission:id,patient_name,uhid,ip_no'])),
+        ], 201);
+    }
+
+    public function logSend(Request $request): JsonResponse|RedirectResponse
+    {
+        $validated = $request->validate([
+            'phone' => ['required', 'string', 'max:40'],
+            'message_text' => ['required', 'string', 'max:4000'],
+            'category' => ['required', Rule::in(WhatsappMessageLog::CATEGORIES)],
+            'admission_id' => ['nullable', 'integer', 'exists:admissions,id'],
+            'patient_name' => ['nullable', 'string', 'max:200'],
+            'source' => ['nullable', 'string', 'max:60'],
+        ]);
+
+        $phoneRaw = SecurityInputSanitizer::cleanText($validated['phone'], 40);
+        $phoneNormalized = WhatsappMessageLog::normalizeIndianPhone($phoneRaw);
+
+        if ($phoneNormalized === '') {
+            throw ValidationException::withMessages([
+                'phone' => 'Enter a valid 10-digit mobile number or international WhatsApp number.',
+            ]);
+        }
+
+        $cleanMessage = SecurityInputSanitizer::cleanText($validated['message_text'], 4000);
+        if ($cleanMessage === '') {
+            throw ValidationException::withMessages([
+                'message_text' => 'Message content cannot be empty.',
+            ]);
+        }
+
+        $patientName = SecurityInputSanitizer::cleanNullableText($validated['patient_name'] ?? null, 200);
+        if ($patientName === null && !empty($validated['admission_id'])) {
+            $patientName = Admission::whereKey($validated['admission_id'])->value('patient_name');
+        }
+
+        $log = WhatsappMessageLog::create([
+            'user_id' => $request->user()?->id,
+            'admission_id' => $validated['admission_id'] ?? null,
+            'patient_name' => $patientName,
+            'phone_raw' => $phoneRaw,
+            'phone_normalized' => $phoneNormalized,
+            'category' => $validated['category'],
+            'message_text' => $cleanMessage,
+            'source' => SecurityInputSanitizer::cleanNullableText($validated['source'] ?? 'whatsapp_hub', 60),
+            'delivery_mode' => 'web_fallback',
+            'status' => 'launched',
+            'launched_at' => now(),
+        ]);
+
+        AuditService::log(
+            'whatsapp.web_launched',
+            WhatsappMessageLog::class,
+            $log->id,
+            sprintf('Launched WhatsApp Web fallback (%s) for %s (+%s)', $log->category, $log->patient_name ?: 'Recipient', $phoneNormalized)
+        );
+
+        $whatsappUrl = 'https://web.whatsapp.com/send?phone=' . $phoneNormalized . '&text=' . rawurlencode($cleanMessage);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'log' => $this->formatLog($log->loadMissing(['user:id,name', 'admission:id,patient_name,uhid,ip_no'])),
+                'whatsapp_url' => $whatsappUrl,
+            ], 201);
+        }
+
+        return back()->with('status', 'WhatsApp message recorded in send log.');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function formatLog(WhatsappMessageLog $log): array
+    {
+        return [
+            'id' => $log->id,
+            'admission_id' => $log->admission_id,
+            'patient_name' => $log->patient_name ?: ($log->admission?->patient_name ?? 'Recipient'),
+            'uhid' => $log->admission?->uhid,
+            'ip_no' => $log->admission?->ip_no,
+            'phone_raw' => $log->phone_raw,
+            'phone_normalized' => $log->phone_normalized,
+            'category' => $log->category,
+            'message_text' => $log->message_text,
+            'source' => $log->source,
+            'delivery_mode' => $log->delivery_mode ?: 'bridge',
+            'status' => $log->status ?: 'sent',
+            'attachment_name' => $log->attachment_name,
+            'error_message' => $log->error_message,
+            'sender_name' => $log->user?->name ?? 'Staff',
+            'launched_at' => ($log->launched_at ?? $log->created_at)?->toIso8601String(),
+        ];
+    }
+}

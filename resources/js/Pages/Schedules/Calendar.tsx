@@ -4,6 +4,12 @@ import AppLayout from '../../Layouts/AppLayout';
 import { downloadReportFile } from '../../utils/reportDownload';
 import { CLINICAL_WORKFLOW_OPTIONS } from '../../utils/dischargeFormatter';
 import { openDocumentPreview } from '../../utils/documentPreviewModal';
+import {
+  buildFollowUpReminderMessage,
+  formatWhatsAppPhoneDisplay,
+  normalizeWhatsAppPhone,
+  sendWhatsAppInApp,
+} from '../../utils/whatsappFormatter';
 
 export type ScheduleType = 'stent_removal' | 'review' | 'suture_removal';
 
@@ -203,10 +209,14 @@ function ScheduleEventCard({
   ev,
   showDoctor = true,
   showDate = true,
+  onSendWhatsApp,
+  sendingWhatsAppId,
 }: {
   ev: ScheduleEvent;
   showDoctor?: boolean;
   showDate?: boolean;
+  onSendWhatsApp?: (ev: ScheduleEvent) => void;
+  sendingWhatsAppId?: string | null;
 }) {
   const meta = TYPE_META[ev.type];
   const demographics = [ev.age ? `${ev.age} Yrs` : null, ev.sex].filter(Boolean).join(' • ');
@@ -292,7 +302,24 @@ function ScheduleEventCard({
           )}
         </div>
 
-        <div className="d-flex gap-2">
+        <div className="d-flex flex-wrap gap-2">
+          {normalizeWhatsAppPhone(ev.contact) && onSendWhatsApp && (
+            <button
+              type="button"
+              disabled={sendingWhatsAppId === ev.id}
+              onClick={() => onSendWhatsApp(ev)}
+              className="btn btn-sm btn-outline-success py-1 px-2"
+              style={{ fontSize: '12px' }}
+              title="Send follow-up reminder in-app via WhatsApp"
+            >
+              {sendingWhatsAppId === ev.id ? (
+                <span className="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+              ) : (
+                <i className="bi bi-whatsapp me-1"></i>
+              )}
+              {sendingWhatsAppId === ev.id ? 'Sending...' : 'WhatsApp'}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => openDocumentPreview(ev.admission_id)}
@@ -338,6 +365,40 @@ export default function ScheduleCalendar({ calendar }: Props) {
   const [mobileDoctorDay, setMobileDoctorDay] = useState<Record<string, string>>({});
   const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [waSendingId, setWaSendingId] = useState<string | null>(null);
+  const [waNotice, setWaNotice] = useState<{
+    ok: boolean;
+    text: string;
+    bridgeRequired?: boolean;
+  } | null>(null);
+
+  const handleSendFollowUpWhatsApp = async (ev: ScheduleEvent) => {
+    setWaNotice(null);
+    setWaSendingId(ev.id);
+    const res = await sendWhatsAppInApp({
+      phone: ev.contact,
+      message: buildFollowUpReminderMessage(ev),
+      category: 'follow_up_reminder',
+      admissionId: ev.admission_id,
+      patientName: ev.patient_name,
+      source: 'follow_up_calendar',
+    });
+    setWaSendingId(null);
+    if (!res.ok) {
+      setWaNotice({
+        ok: false,
+        text: res.message || `Could not send WhatsApp reminder to ${ev.patient_name}.`,
+        bridgeRequired: Boolean(res.bridgeRequired),
+      });
+    } else {
+      setWaNotice({
+        ok: true,
+        text:
+          res.message ||
+          `Sent follow-up reminder in-app to ${ev.patient_name} (${formatWhatsAppPhoneDisplay(ev.contact)}).`,
+      });
+    }
+  };
 
   useEffect(() => {
     setViewMode(calendar.view || 'month');
@@ -698,6 +759,30 @@ export default function ScheduleCalendar({ calendar }: Props) {
             onClick={() => setDownloadError(null)}
             aria-label="Close"
           />
+        </div>
+      )}
+
+      {waNotice && (
+        <div
+          className={`alert ${waNotice.ok ? 'alert-success' : 'alert-danger'} d-flex flex-wrap justify-content-between align-items-center gap-2 shadow-sm no-print`}
+        >
+          <div className="d-flex align-items-center gap-2">
+            <i className={`bi ${waNotice.ok ? 'bi-whatsapp' : 'bi-exclamation-circle-fill'}`}></i>
+            <span>{waNotice.text}</span>
+          </div>
+          <div className="d-flex align-items-center gap-2">
+            {waNotice.bridgeRequired && (
+              <Link href="/whatsapp" className="btn btn-sm btn-outline-danger py-0 px-2 fw-semibold">
+                Connect WhatsApp QR
+              </Link>
+            )}
+            <button
+              type="button"
+              className="btn-close"
+              onClick={() => setWaNotice(null)}
+              aria-label="Close"
+            />
+          </div>
         </div>
       )}
 
@@ -1305,7 +1390,14 @@ export default function ScheduleCalendar({ calendar }: Props) {
                   </div>
                 ) : (
                   mobileDayEvents.map((ev) => (
-                    <ScheduleEventCard key={ev.id} ev={ev} showDoctor showDate={false} />
+                    <ScheduleEventCard
+                      key={ev.id}
+                      ev={ev}
+                      showDoctor
+                      showDate={false}
+                      onSendWhatsApp={handleSendFollowUpWhatsApp}
+                      sendingWhatsAppId={waSendingId}
+                    />
                   ))
                 )
               ) : mobileMonthEvents.length === 0 ? (
@@ -1317,7 +1409,14 @@ export default function ScheduleCalendar({ calendar }: Props) {
                 </div>
               ) : (
                 mobileMonthEvents.map((ev) => (
-                  <ScheduleEventCard key={ev.id} ev={ev} showDoctor showDate />
+                  <ScheduleEventCard
+                    key={ev.id}
+                    ev={ev}
+                    showDoctor
+                    showDate
+                    onSendWhatsApp={handleSendFollowUpWhatsApp}
+                    sendingWhatsAppId={waSendingId}
+                  />
                 ))
               )}
             </div>
@@ -1772,6 +1871,8 @@ export default function ScheduleCalendar({ calendar }: Props) {
                           ev={ev}
                           showDoctor={false}
                           showDate={activeDayFilter === ''}
+                          onSendWhatsApp={handleSendFollowUpWhatsApp}
+                          sendingWhatsAppId={waSendingId}
                         />
                       ))
                     )}
@@ -1857,6 +1958,21 @@ export default function ScheduleCalendar({ calendar }: Props) {
                               </td>
                               <td className="text-end no-print">
                                 <div className="d-inline-flex gap-1">
+                                  {normalizeWhatsAppPhone(ev.contact) && (
+                                    <button
+                                      type="button"
+                                      disabled={waSendingId === ev.id}
+                                      onClick={() => handleSendFollowUpWhatsApp(ev)}
+                                      className="btn btn-sm btn-outline-success"
+                                      title="Send follow-up reminder in-app via WhatsApp"
+                                    >
+                                      {waSendingId === ev.id ? (
+                                        <span className="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                                      ) : (
+                                        <i className="bi bi-whatsapp"></i>
+                                      )}
+                                    </button>
+                                  )}
                                   <button
                                     type="button"
                                     onClick={() => openDocumentPreview(ev.admission_id)}
@@ -1970,6 +2086,29 @@ export default function ScheduleCalendar({ calendar }: Props) {
               </div>
 
               <div className="modal-body p-3 p-md-4">
+                {waNotice && (
+                  <div
+                    className={`alert ${waNotice.ok ? 'alert-success' : 'alert-danger'} d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 small mb-3`}
+                  >
+                    <div className="d-flex align-items-center gap-2">
+                      <i className={`bi ${waNotice.ok ? 'bi-whatsapp' : 'bi-exclamation-circle-fill'}`}></i>
+                      <span>{waNotice.text}</span>
+                    </div>
+                    <div className="d-flex align-items-center gap-2">
+                      {waNotice.bridgeRequired && (
+                        <Link href="/whatsapp" className="btn btn-sm btn-outline-danger py-0 px-2 fw-semibold">
+                          Connect WhatsApp QR
+                        </Link>
+                      )}
+                      <button
+                        type="button"
+                        className="btn-close"
+                        onClick={() => setWaNotice(null)}
+                        aria-label="Close"
+                      />
+                    </div>
+                  </div>
+                )}
                 {selectedDayEvents.length === 0 ? (
                   <div className="text-center py-4 text-muted">
                     <i className="bi bi-calendar-check fs-2 d-block mb-2"></i>
@@ -1980,7 +2119,14 @@ export default function ScheduleCalendar({ calendar }: Props) {
                     {/* Mobile Cards Inside Modal */}
                     <div className="d-md-none d-flex flex-column gap-2">
                       {selectedDayEvents.map((ev) => (
-                        <ScheduleEventCard key={ev.id} ev={ev} showDoctor showDate={false} />
+                        <ScheduleEventCard
+                          key={ev.id}
+                          ev={ev}
+                          showDoctor
+                          showDate={false}
+                          onSendWhatsApp={handleSendFollowUpWhatsApp}
+                          sendingWhatsAppId={waSendingId}
+                        />
                       ))}
                     </div>
 
@@ -2044,6 +2190,21 @@ export default function ScheduleCalendar({ calendar }: Props) {
                                 </td>
                                 <td className="text-end">
                                   <div className="d-inline-flex gap-1">
+                                    {normalizeWhatsAppPhone(ev.contact) && (
+                                      <button
+                                        type="button"
+                                        disabled={waSendingId === ev.id}
+                                        onClick={() => handleSendFollowUpWhatsApp(ev)}
+                                        className="btn btn-sm btn-outline-success"
+                                        title="Send follow-up reminder in-app via WhatsApp"
+                                      >
+                                        {waSendingId === ev.id ? (
+                                          <span className="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                                        ) : (
+                                          <i className="bi bi-whatsapp"></i>
+                                        )}
+                                      </button>
+                                    )}
                                     <button
                                       type="button"
                                       onClick={() => openDocumentPreview(ev.admission_id)}

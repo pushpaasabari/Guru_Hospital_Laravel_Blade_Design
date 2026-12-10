@@ -35,4 +35,11 @@ return [
         ],
     ],
 
+    'whatsapp_bridge' => [
+        'url' => env('WHATSAPP_BRIDGE_URL', 'http://127.0.0.1:' . env('WHATSAPP_BRIDGE_PORT', '3100')),
+        'port' => (int) env('WHATSAPP_BRIDGE_PORT', 3100),
+        'secret' => env('WHATSAPP_BRIDGE_SECRET'),
+        'auto_start' => env('WHATSAPP_BRIDGE_AUTO_START', true),
+    ],
+
 ];

@@ -356,9 +356,9 @@ export function buildPdfDownloadMenuItems(
       { type: 'divider' },
       {
         type: 'button',
-        label: 'Copy Discharge Message',
+        label: 'WhatsApp / Discharge Message',
         onClick: onCopyIntimation,
-        iconClass: 'bi bi-clipboard-check text-dark',
+        iconClass: 'bi bi-whatsapp text-success',
         className: 'fw-semibold',
       }
     );

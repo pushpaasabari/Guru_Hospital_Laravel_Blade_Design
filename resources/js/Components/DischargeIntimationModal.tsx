@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { buildDischargeIntimationMessage, IntimationData } from '../utils/dischargeIntimation';
+import { formatWhatsAppPhoneDisplay, normalizeWhatsAppPhone, sendWhatsAppInApp } from '../utils/whatsappFormatter';
 
 interface DischargeIntimationModalProps {
   show: boolean;
@@ -36,14 +37,26 @@ export default function DischargeIntimationModal({
 }: DischargeIntimationModalProps) {
   const [vhnName, setVhnName] = useState<string>(admission.vhn_name || '');
   const [phcName, setPhcName] = useState<string>(admission.phc || admission.address_line2 || '');
+  const [recipientPhone, setRecipientPhone] = useState<string>(admission.contact || '');
   const [copied, setCopied] = useState<boolean>(false);
   const [linkCopied, setLinkCopied] = useState<boolean>(false);
+  const [whatsappError, setWhatsappError] = useState<string | null>(null);
+  const [whatsappSentMsg, setWhatsappSentMsg] = useState<string | null>(null);
+  const [attachPdf, setAttachPdf] = useState<'' | 'discharge-summary' | 'pack'>('');
+  const [sendingWa, setSendingWa] = useState<boolean>(false);
+  const [bridgeRequired, setBridgeRequired] = useState<boolean>(false);
 
   useEffect(() => {
     setVhnName(admission.vhn_name || '');
     setPhcName(admission.phc || admission.address_line2 || '');
+    setRecipientPhone(admission.contact || '');
     setCopied(false);
     setLinkCopied(false);
+    setWhatsappError(null);
+    setWhatsappSentMsg(null);
+    setAttachPdf('');
+    setSendingWa(false);
+    setBridgeRequired(false);
   }, [admission]);
 
   if (!show) return null;
@@ -139,7 +152,7 @@ export default function DischargeIntimationModal({
             {/* Quick Editable Fields for VHN & PHC */}
             <div className="p-3 mb-3 bg-light rounded-3 border">
               <div className="row g-2 align-items-center">
-                <div className="col-12 col-sm-6">
+                <div className="col-12 col-sm-4">
                   <label className="form-label small text-muted mb-1 fw-semibold">
                     VHN Name (Village Health Nurse)
                   </label>
@@ -151,7 +164,7 @@ export default function DischargeIntimationModal({
                     onChange={(e) => setVhnName(e.target.value)}
                   />
                 </div>
-                <div className="col-12 col-sm-6">
+                <div className="col-12 col-sm-4">
                   <label className="form-label small text-muted mb-1 fw-semibold">
                     PHC / Primary Health Centre
                   </label>
@@ -162,6 +175,39 @@ export default function DischargeIntimationModal({
                     value={phcName}
                     onChange={(e) => setPhcName(e.target.value)}
                   />
+                </div>
+                <div className="col-12 col-sm-4">
+                  <label className="form-label small text-muted mb-1 fw-semibold">
+                    WhatsApp Number{' '}
+                    {normalizeWhatsAppPhone(recipientPhone) && (
+                      <span className="text-success fw-normal">({formatWhatsAppPhoneDisplay(recipientPhone)})</span>
+                    )}
+                  </label>
+                  <input
+                    type="text"
+                    className="form-control form-control-sm"
+                    placeholder="Patient / VHN 10-digit mobile"
+                    value={recipientPhone}
+                    onChange={(e) => {
+                      setRecipientPhone(e.target.value);
+                      setWhatsappError(null);
+                      setBridgeRequired(false);
+                    }}
+                  />
+                </div>
+                <div className="col-12">
+                  <label className="form-label small text-muted mb-1 fw-semibold">
+                    Attach Official Hospital PDF (Sent In-App)
+                  </label>
+                  <select
+                    className="form-select form-select-sm"
+                    value={attachPdf}
+                    onChange={(e) => setAttachPdf(e.target.value as '' | 'discharge-summary' | 'pack')}
+                  >
+                    <option value="">Text Message Only</option>
+                    <option value="discharge-summary">Attach Discharge Summary PDF</option>
+                    <option value="pack">Attach Complete 3-in-1 Pack PDF</option>
+                  </select>
                 </div>
               </div>
             </div>
@@ -208,6 +254,25 @@ export default function DischargeIntimationModal({
                 </div>
               </div>
             )}
+
+            {whatsappError && (
+              <div className="alert alert-danger mt-3 mb-0 py-2 small d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div>
+                  <i className="bi bi-exclamation-circle me-1"></i> {whatsappError}
+                </div>
+                {bridgeRequired && (
+                  <a href="/whatsapp" className="btn btn-xs btn-outline-danger py-0 px-2 fw-semibold">
+                    Open WhatsApp QR Setup
+                  </a>
+                )}
+              </div>
+            )}
+
+            {whatsappSentMsg && (
+              <div className="alert alert-success mt-3 mb-0 py-2 small">
+                <i className="bi bi-whatsapp me-1"></i> {whatsappSentMsg}
+              </div>
+            )}
           </div>
 
           {/* Modal Actions */}
@@ -222,7 +287,7 @@ export default function DischargeIntimationModal({
               <i className="bi bi-link-45deg"></i> Copy Link Only
             </button>
 
-            <div className="d-flex align-items-center gap-2">
+            <div className="d-flex flex-wrap align-items-center gap-2">
               <button
                 type="button"
                 onClick={onClose}
@@ -241,6 +306,46 @@ export default function DischargeIntimationModal({
               >
                 <i className={`bi ${copied ? 'bi-check2' : 'bi-clipboard-check'}`}></i>
                 <span>{copied ? 'Copied Message!' : 'Copy Message'}</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={sendingWa}
+                onClick={async () => {
+                  setWhatsappError(null);
+                  setWhatsappSentMsg(null);
+                  setBridgeRequired(false);
+                  setSendingWa(true);
+                  const res = await sendWhatsAppInApp({
+                    phone: recipientPhone,
+                    message: messageText,
+                    category: 'discharge_intimation',
+                    admissionId: admission.id,
+                    patientName: admission.patient_name,
+                    source: 'discharge_modal',
+                    attachPdf,
+                  });
+                  setSendingWa(false);
+                  if (!res.ok) {
+                    setWhatsappError(res.message || 'Unable to send WhatsApp message in-app.');
+                    setBridgeRequired(Boolean(res.bridgeRequired));
+                  } else {
+                    setWhatsappSentMsg(
+                      res.message ||
+                        `Sent directly in-app to ${formatWhatsAppPhoneDisplay(recipientPhone)}.`
+                    );
+                  }
+                }}
+                className="btn btn-sm btn-success d-flex align-items-center gap-1 shadow-sm px-3"
+                style={{ borderRadius: '8px', fontWeight: 600 }}
+                title="Send discharge intimation directly inside the app via linked WhatsApp"
+              >
+                {sendingWa ? (
+                  <span className="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                ) : (
+                  <i className="bi bi-whatsapp"></i>
+                )}
+                <span>{sendingWa ? 'Sending...' : 'Send In-App'}</span>
               </button>
             </div>
           </div>

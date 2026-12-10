@@ -328,6 +328,11 @@ class SecurityAndRoleAccessTest extends TestCase
             ->get(route('reports.discharge'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page->component('Reports/DischargeReport'));
+
+        $this->actingAs($this->admin)
+            ->get(route('whatsapp.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('Whatsapp/Index'));
     }
 }
 
