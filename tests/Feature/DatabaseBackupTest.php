@@ -9,9 +9,11 @@ use App\Models\DatabaseBackupSetting;
 use App\Models\EmailSecuritySetting;
 use App\Models\User;
 use App\Services\DatabaseBackupService;
+use Carbon\Carbon;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Mail;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -436,6 +438,66 @@ class DatabaseBackupTest extends TestCase
         $this->assertNotNull($backupEvent, 'Daily db:backup command must be scheduled in routes/console.php');
         $this->assertEquals('0 2 * * *', $backupEvent->expression);
         $this->assertEquals('Asia/Kolkata', $backupEvent->timezone);
+
+        $catchupEvent = $events->first(
+            fn ($event) => ($event->description ?? '') === 'database-backup-auto-catchup'
+        );
+        $this->assertNotNull($catchupEvent, '5-minute catch-up backup callback must be scheduled in routes/console.php');
+        $this->assertEquals('*/5 * * * *', $catchupEvent->expression);
+    }
+
+    public function test_auto_backup_catchup_executes_missed_daily_schedule_once_and_respects_pause_or_missing_password(): void
+    {
+        Mail::fake();
+        Cache::flush();
+        $this->configureSmtp();
+
+        Carbon::setTestNow(Carbon::create(2026, 12, 11, 10, 30, 0, 'Asia/Kolkata'));
+
+        try {
+            $setting = DatabaseBackupSetting::current();
+            $setting->enabled = true;
+            $setting->schedule_time = '02:00';
+            $setting->schedule_timezone = 'Asia/Kolkata';
+            $setting->email_delivery_enabled = true;
+            $setting->email_recipients = 'vault@guruhospital.org';
+            $setting->save();
+
+            $service = app(DatabaseBackupService::class);
+
+            // 1. Without encryption password, catch-up records actionable notice without creating broken archives
+            $this->assertNull($service->runScheduledBackupIfDue('scheduled'));
+            $this->assertSame(0, DatabaseBackup::count());
+            $this->assertStringContainsString('Archive Protection Password', (string) $setting->fresh()->last_error);
+
+            // Heartbeat recording check
+            DatabaseBackupService::recordSchedulerHeartbeat();
+            $this->assertNotNull(DatabaseBackupService::lastSchedulerHeartbeatAt());
+
+            // 2. When paused, catch-up skips
+            $setting->setBackupPassword('CatchUpSecret#2026');
+            $setting->enabled = false;
+            $setting->save();
+            $this->assertFalse($service->isScheduledBackupDue());
+
+            // 3. Enabled after 02:00 catches up missed daily backup cleanly and emails ZIP
+            $setting->enabled = true;
+            $setting->save();
+            $this->assertTrue($service->isScheduledBackupDue());
+
+            $backup = $service->runScheduledBackupIfDue('auto_catchup');
+            $this->assertNotNull($backup);
+            $this->assertEquals('emailed', $backup->status);
+            $this->assertEquals('auto_catchup', $backup->trigger_type);
+            Mail::assertSent(DatabaseBackupMail::class, 1);
+
+            // 4. Same-day deduplication prevents running again on subsequent ticks or web requests
+            $this->assertFalse($service->isScheduledBackupDue());
+            $this->assertNull($service->runScheduledBackupIfDue('auto_catchup'));
+            $this->assertSame(1, DatabaseBackup::count());
+        } finally {
+            Carbon::setTestNow();
+        }
     }
 
     private function configureSmtp(): void

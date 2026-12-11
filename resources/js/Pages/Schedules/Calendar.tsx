@@ -1099,7 +1099,7 @@ export default function ScheduleCalendar({ calendar }: Props) {
             onSubmit={handleFilterSubmit}
             className={`row g-2 align-items-end ${showMobileFilters ? 'd-flex' : 'd-none d-md-flex'}`}
           >
-            <div className="col-12 col-md-3">
+            <div className="col-12 col-md-6 col-xl-3">
               <label className="form-label small fw-semibold text-muted mb-1">
                 Doctor / Consultant
               </label>
@@ -1117,7 +1117,7 @@ export default function ScheduleCalendar({ calendar }: Props) {
               </select>
             </div>
 
-            <div className="col-6 col-md-2">
+            <div className="col-6 col-md-3 col-xl-2">
               <label className="form-label small fw-semibold text-muted mb-1">Schedule Type</label>
               <select
                 className="form-select form-select-sm fg-responsive-select"
@@ -1131,7 +1131,7 @@ export default function ScheduleCalendar({ calendar }: Props) {
               </select>
             </div>
 
-            <div className="col-6 col-md-2">
+            <div className="col-6 col-md-3 col-xl-2">
               <label className="form-label small fw-semibold text-muted mb-1">Workflow</label>
               <select
                 className="form-select form-select-sm fg-responsive-select"
@@ -1147,7 +1147,7 @@ export default function ScheduleCalendar({ calendar }: Props) {
               </select>
             </div>
 
-            <div className="col-12 col-md-3">
+            <div className="col-12 col-md-8 col-xl-3">
               <label className="form-label small fw-semibold text-muted mb-1">
                 Search Patient / UHID / IP
               </label>
@@ -1160,7 +1160,7 @@ export default function ScheduleCalendar({ calendar }: Props) {
               />
             </div>
 
-            <div className="col-12 col-md-2 d-flex gap-2">
+            <div className="col-12 col-md-4 col-xl-2 d-flex gap-2">
               <button type="submit" className="btn btn-sm btn-dark flex-grow-1">
                 Apply
               </button>
@@ -1451,7 +1451,7 @@ export default function ScheduleCalendar({ calendar }: Props) {
               </div>
             </div>
 
-            <div className="table-responsive">
+            <div className="table-responsive fg-keep-scroll">
               <table className="table table-bordered mb-0" style={{ tableLayout: 'fixed', minWidth: '960px' }}>
                 <thead className="table-light">
                   <tr>

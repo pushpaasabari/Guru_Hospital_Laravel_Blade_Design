@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Services\DatabaseBackupService;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -54,6 +55,25 @@ class AppServiceProvider extends ServiceProvider
             $key = $request->user()?->id ? 'user:' . $request->user()->id : 'ip:' . $request->ip();
 
             return Limit::perMinute(60)->by('chat-send:' . $key);
+        });
+
+        // Opportunistic post-response backup catch-up when shared hosting lacks a 1-minute OS cron.
+        $this->app->terminating(function (): void {
+            if ($this->app->runningInConsole() || $this->app->runningUnitTests() || !$this->app->bound('request')) {
+                return;
+            }
+
+            $request = request();
+            if (
+                !$request->isMethod('GET')
+                || $request->user() === null
+                || $request->header('X-Inertia-Partial-Data')
+                || $request->is('chat/unread-count', 'whatsapp/bridge/*', 'audit-logs/*', 'backups*', 'up')
+            ) {
+                return;
+            }
+
+            app(DatabaseBackupService::class)->handleWebRequestCatchup();
         });
     }
 }

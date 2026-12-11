@@ -250,7 +250,7 @@ export default function DischargeReport({ records, metrics, filters, clinicalSta
 
       {/* 5 Metric Cards */}
       <div className="row g-3 mb-4">
-        <div className="col-6 col-md-4 col-lg">
+        <div className="col-6 col-md-4 col-xl">
           <div className="card h-100 border-0 shadow-sm p-3" style={{ borderRadius: '16px' }}>
             <div className="text-muted small text-uppercase fw-semibold" style={{ fontSize: '11px' }}>
               Total Discharges
@@ -262,7 +262,7 @@ export default function DischargeReport({ records, metrics, filters, clinicalSta
           </div>
         </div>
 
-        <div className="col-6 col-md-4 col-lg">
+        <div className="col-6 col-md-4 col-xl">
           <div className="card h-100 border-0 shadow-sm p-3" style={{ borderRadius: '16px' }}>
             <div className="text-muted small text-uppercase fw-semibold" style={{ fontSize: '11px' }}>
               Avg. Length of Stay
@@ -276,7 +276,7 @@ export default function DischargeReport({ records, metrics, filters, clinicalSta
           </div>
         </div>
 
-        <div className="col-6 col-md-4 col-lg">
+        <div className="col-6 col-md-4 col-xl">
           <div className="card h-100 border-0 shadow-sm p-3" style={{ borderRadius: '16px' }}>
             <div className="text-muted small text-uppercase fw-semibold" style={{ fontSize: '11px' }}>
               Approved / Ready PDFs
@@ -288,7 +288,7 @@ export default function DischargeReport({ records, metrics, filters, clinicalSta
           </div>
         </div>
 
-        <div className="col-6 col-md-6 col-lg">
+        <div className="col-6 col-md-6 col-xl">
           <div className="card h-100 border-0 shadow-sm p-3" style={{ borderRadius: '16px' }}>
             <div className="text-muted small text-uppercase fw-semibold" style={{ fontSize: '11px' }}>
               At Request Cases
@@ -300,7 +300,7 @@ export default function DischargeReport({ records, metrics, filters, clinicalSta
           </div>
         </div>
 
-        <div className="col-12 col-md-6 col-lg">
+        <div className="col-12 col-md-6 col-xl">
           <div className="card h-100 border-0 shadow-sm p-3" style={{ borderRadius: '16px' }}>
             <div className="text-muted small text-uppercase fw-semibold" style={{ fontSize: '11px' }}>
               Billing Mix

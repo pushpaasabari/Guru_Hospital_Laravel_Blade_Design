@@ -1,5 +1,7 @@
-import React, { useState, useMemo } from 'react';
-import { ICD10_CATALOG, Icd10Entry } from '../constants/icd10Catalog';
+import React, { useEffect, useState, useMemo } from 'react';
+import type { Icd10Entry } from '../constants/icd10Catalog';
+
+let cachedCatalog: Icd10Entry[] | null = null;
 
 interface Icd10SelectorModalProps {
   isOpen: boolean;
@@ -29,10 +31,36 @@ export default function Icd10SelectorModal({
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<string>('All');
   const [displayLimit, setDisplayLimit] = useState(50);
+  const [catalog, setCatalog] = useState<Icd10Entry[]>(() => cachedCatalog ?? []);
+  const [loadingCatalog, setLoadingCatalog] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen || cachedCatalog !== null) {
+      return;
+    }
+    let cancelled = false;
+    setLoadingCatalog(true);
+    import('../constants/icd10Catalog')
+      .then((mod) => {
+        cachedCatalog = mod.ICD10_CATALOG;
+        if (!cancelled) {
+          setCatalog(mod.ICD10_CATALOG);
+          setLoadingCatalog(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setLoadingCatalog(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen]);
 
   const filteredCodes = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return ICD10_CATALOG.filter((item) => {
+    return catalog.filter((item) => {
       const matchesCategory =
         activeCategory === 'All' || item.category === activeCategory;
       if (!matchesCategory) return false;
@@ -42,7 +70,7 @@ export default function Icd10SelectorModal({
         item.description.toLowerCase().includes(q)
       );
     });
-  }, [searchQuery, activeCategory]);
+  }, [catalog, searchQuery, activeCategory]);
 
   if (!isOpen) return null;
 
@@ -161,7 +189,14 @@ export default function Icd10SelectorModal({
                   </tr>
                 </thead>
                 <tbody>
-                  {visibleList.length === 0 ? (
+                  {loadingCatalog ? (
+                    <tr className="fg-empty-row">
+                      <td colSpan={4} className="text-center py-4 text-muted">
+                        <span className="spinner-border spinner-border-sm text-primary me-2" role="status"></span>
+                        Loading 5,974 official ICD-10 diagnosis codes...
+                      </td>
+                    </tr>
+                  ) : visibleList.length === 0 ? (
                     <tr className="fg-empty-row">
                       <td colSpan={4} className="text-center py-4 text-muted">
                         <i className="bi bi-inbox fs-4 d-block mb-1"></i>

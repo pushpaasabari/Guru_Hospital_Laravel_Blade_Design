@@ -334,7 +334,7 @@ export default function Index({ settings, backups, stats }: Props) {
               <div className="d-flex justify-content-between align-items-start mb-2">
                 <span className="text-muted small fw-semibold text-uppercase">Daily Schedule</span>
                 <span className={`badge ${settings.enabled ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary'}`}>
-                  {settings.enabled ? 'Enabled' : 'Paused'}
+                  {settings.enabled ? 'Enabled + Catch-Up' : 'Paused'}
                 </span>
               </div>
               <div className="h4 fw-bold mb-1 text-dark">
@@ -342,6 +342,17 @@ export default function Index({ settings, backups, stats }: Props) {
               </div>
               <div className="small text-muted">
                 Next run: <span className="text-dark fw-medium">{stats.next_scheduled_run}</span>
+              </div>
+              <div className="small text-muted mt-1" style={{ fontSize: '11px' }}>
+                {(settings as { scheduler_last_seen_at?: string | null }).scheduler_last_seen_at ? (
+                  <span className="text-success fw-medium">
+                    <i className="bi bi-heart-pulse me-1"></i>Cron Heartbeat: {formatTimestamp((settings as { scheduler_last_seen_at?: string | null }).scheduler_last_seen_at || null)}
+                  </span>
+                ) : (
+                  <span>
+                    <i className="bi bi-arrow-repeat me-1"></i>Web Auto Catch-Up Active (Runs if OS cron is absent)
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -403,6 +414,15 @@ export default function Index({ settings, backups, stats }: Props) {
           </div>
         </div>
       </div>
+
+      {(settings as { auto_backup_blocker?: string | null }).auto_backup_blocker && (
+        <div className="alert alert-info d-flex align-items-start gap-2 mb-3 shadow-sm">
+          <i className="bi bi-info-circle-fill fs-5 mt-1"></i>
+          <div>
+            <strong>Auto Backup Status:</strong> {(settings as { auto_backup_blocker?: string | null }).auto_backup_blocker}
+          </div>
+        </div>
+      )}
 
       {settings.last_error && (
         <div className="alert alert-warning d-flex align-items-start gap-2 mb-4 shadow-sm">

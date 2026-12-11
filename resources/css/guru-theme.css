@@ -2111,6 +2111,28 @@ body {
   }
 }
 
+@media (min-width: 768px) and (max-width: 991.98px) {
+  .fg-main-content {
+    padding: 18px 20px 32px 20px;
+  }
+}
+
+@media (min-width: 992px) and (max-width: 1199.98px) {
+  .fg-sidebar {
+    width: 220px;
+    min-width: 220px;
+  }
+
+  .fg-main-wrapper {
+    margin-left: 220px;
+    width: calc(100% - 220px);
+  }
+
+  .fg-main-content {
+    padding: 18px 20px 32px 20px;
+  }
+}
+
 /* ─── Mobile Responsiveness ───────────────────────────────────────────────── */
 @media (max-width: 900px) {
   .fg-floating-nav-wrap {
@@ -3123,13 +3145,18 @@ input[style*="text-transform: uppercase"]::placeholder {
   }
 }
 
-@media screen and (max-width: 575.98px) {
-
-  input.form-control:not([type="checkbox"]):not([type="radio"]),
+@media screen and (max-width: 767.98px) {
+  input.form-control:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
   select.form-select,
-  textarea.form-control {
+  textarea.form-control,
+  .fg-merged-name-group .fg-prefix-select,
+  .fg-merged-name-group .fg-relation-select,
+  .fg-merged-name-group .fg-name-text-input {
     font-size: 16px !important;
   }
+}
+
+@media screen and (max-width: 575.98px) {
 
   input.form-control-sm:not([type="checkbox"]):not([type="radio"]),
   select.form-select-sm {

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Http\Controllers\ChatController;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -13,6 +14,17 @@ class ChatParticipant extends Model
         'last_read_at',
         'joined_at',
     ];
+
+    protected static function booted(): void
+    {
+        static::saved(function (ChatParticipant $participant): void {
+            ChatController::forgetUnreadCacheForUsers([(int) $participant->user_id]);
+        });
+
+        static::deleted(function (ChatParticipant $participant): void {
+            ChatController::forgetUnreadCacheForUsers([(int) $participant->user_id]);
+        });
+    }
 
     protected function casts(): array
     {

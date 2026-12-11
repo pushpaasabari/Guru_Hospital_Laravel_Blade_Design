@@ -82,10 +82,20 @@ class ReportController extends Controller
     protected function applyDateBounds(Builder $query, string $column, ?string $dateFrom, ?string $dateTo): void
     {
         if ($dateFrom) {
-            $query->whereDate($column, '>=', $dateFrom);
+            $from = trim($dateFrom);
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) {
+                $query->where($column, '>=', "{$from} 00:00:00");
+            } else {
+                $query->whereDate($column, '>=', $from);
+            }
         }
         if ($dateTo) {
-            $query->whereDate($column, '<=', $dateTo);
+            $to = trim($dateTo);
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)) {
+                $query->where($column, '<=', "{$to} 23:59:59");
+            } else {
+                $query->whereDate($column, '<=', $to);
+            }
         }
     }
 

@@ -13,6 +13,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -50,17 +51,39 @@ class ChatController extends Controller
     /** @var array<int, string> */
     private const IMAGE_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 
+    public static function unreadCountCacheKey(int $userId): string
+    {
+        return "guru:user_{$userId}_unread_chat_count";
+    }
+
+    /**
+     * @param  iterable<int|string>  $userIds
+     */
+    public static function forgetUnreadCacheForUsers(iterable $userIds): void
+    {
+        foreach ($userIds as $id) {
+            $uid = (int) $id;
+            if ($uid > 0) {
+                Cache::forget(self::unreadCountCacheKey($uid));
+            }
+        }
+    }
+
     public static function totalUnreadCountForUser(int $userId): int
     {
-        return (int) DB::table('chat_messages')
-            ->join('chat_participants', 'chat_participants.conversation_id', '=', 'chat_messages.conversation_id')
-            ->where('chat_participants.user_id', $userId)
-            ->where('chat_messages.sender_id', '!=', $userId)
-            ->where(function ($q) {
-                $q->whereNull('chat_participants.last_read_at')
-                    ->orWhereColumn('chat_messages.created_at', '>', 'chat_participants.last_read_at');
-            })
-            ->count();
+        return (int) Cache::remember(
+            self::unreadCountCacheKey($userId),
+            now()->addMinutes(5),
+            fn () => (int) DB::table('chat_messages')
+                ->join('chat_participants', 'chat_participants.conversation_id', '=', 'chat_messages.conversation_id')
+                ->where('chat_participants.user_id', $userId)
+                ->where('chat_messages.sender_id', '!=', $userId)
+                ->where(function ($q) {
+                    $q->whereNull('chat_participants.last_read_at')
+                        ->orWhereColumn('chat_messages.created_at', '>', 'chat_participants.last_read_at');
+                })
+                ->count()
+        );
     }
 
     public function index(Request $request): Response

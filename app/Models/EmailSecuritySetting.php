@@ -5,11 +5,19 @@ namespace App\Models;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 
 class EmailSecuritySetting extends Model
 {
+    public const CACHE_KEY = 'guru:email_security_setting.current';
     public const ENCRYPTIONS = ['tls', 'ssl', 'none'];
+
+    protected static function booted(): void
+    {
+        static::saved(fn () => Cache::forget(self::CACHE_KEY));
+        static::deleted(fn () => Cache::forget(self::CACHE_KEY));
+    }
 
     protected $fillable = [
         'mailer',
@@ -52,20 +60,22 @@ class EmailSecuritySetting extends Model
 
     public static function current(): self
     {
-        $existing = static::query()->first();
-        if ($existing) {
-            return $existing;
-        }
+        return Cache::remember(self::CACHE_KEY, now()->addHours(12), function () {
+            $existing = static::query()->first();
+            if ($existing) {
+                return $existing;
+            }
 
-        return static::create([
-            'mailer' => 'smtp',
-            'smtp_port' => 587,
-            'smtp_encryption' => 'tls',
-            'from_name' => (string) (config('mail.from.name') ?: config('app.name', 'Guru Hospital')),
-            'allow_password_change' => false,
-            'otp_expiry_minutes' => 10,
-            'otp_max_attempts' => 5,
-        ]);
+            return static::create([
+                'mailer' => 'smtp',
+                'smtp_port' => 587,
+                'smtp_encryption' => 'tls',
+                'from_name' => (string) (config('mail.from.name') ?: config('app.name', 'Guru Hospital')),
+                'allow_password_change' => false,
+                'otp_expiry_minutes' => 10,
+                'otp_max_attempts' => 5,
+            ]);
+        });
     }
 
     public function setSmtpPassword(?string $plain): void

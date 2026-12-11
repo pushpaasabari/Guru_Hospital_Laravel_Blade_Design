@@ -875,8 +875,8 @@ export default function AdmissionsDataTable({
         )}
       </div>
 
-      {/* 3A. Mobile & Portrait-Tablet Card View (< 992px) */}
-      <div className="d-lg-none p-2 p-md-3 bg-light-subtle">
+      {/* 3A. Mobile & Tablet Card View (< 1200px) */}
+      <div className="d-xl-none p-2 p-md-3 bg-light-subtle">
         {paginatedItems.length === 0 ? (
           <div className="text-center py-4 text-muted">
             <i className="bi bi-search-heart text-secondary fs-1 d-block mb-2 opacity-50"></i>
@@ -1000,8 +1000,8 @@ export default function AdmissionsDataTable({
         )}
       </div>
 
-      {/* 3B. The Dynamic Interactive DataTable (>= 992px) */}
-      <div className="table-responsive d-none d-lg-block">
+      {/* 3B. The Dynamic Interactive DataTable (>= 1200px) */}
+      <div className="table-responsive d-none d-xl-block">
         <table className="table table-hover align-middle mb-0 fg-fit-table" style={{ fontSize: '13px' }}>
           <thead className="table-light text-muted small text-uppercase" style={{ letterSpacing: '0.04em', fontSize: '11px' }}>
             <tr>

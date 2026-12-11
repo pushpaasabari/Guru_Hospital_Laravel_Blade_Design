@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
-import { ICD10_CATALOG } from '../../constants/icd10Catalog';
+import { COMMON_ICD10_QUICK_LIST } from '../../constants/commonIcd10Codes';
 import { INCISION_PRESETS } from '../../utils/operativeNotesPresets';
 
 export interface ProcedureTemplateRecord {
@@ -672,7 +672,7 @@ export default function Index({ procedureTemplates, categories, anesthesiaTypes 
                       onChange={(e) => setData('icd_code', e.target.value)}
                     />
                     <datalist id="tpl-icd10-list">
-                      {ICD10_CATALOG.slice(0, 60).map((item) => (
+                      {COMMON_ICD10_QUICK_LIST.map((item) => (
                         <option key={item.code} value={item.code}>
                           {item.code} — {item.description}
                         </option>

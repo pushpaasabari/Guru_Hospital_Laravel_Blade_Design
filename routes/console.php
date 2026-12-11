@@ -38,3 +38,14 @@ if ($backupEnabled) {
         ->withoutOverlapping(30);
 }
 
+Schedule::call(function () {
+    $service = app(\App\Services\DatabaseBackupService::class);
+    $service::recordSchedulerHeartbeat();
+    $service->runScheduledBackupIfDue('scheduled');
+})
+    ->name('database-backup-auto-catchup')
+    ->everyFiveMinutes()
+    ->timezone($backupTimezone)
+    ->skip(fn (): bool => now($backupTimezone)->format('H:i') === $backupTime)
+    ->withoutOverlapping(30);
+

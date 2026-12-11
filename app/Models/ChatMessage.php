@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Http\Controllers\ChatController;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -13,6 +14,19 @@ class ChatMessage extends Model
         'sender_id',
         'body',
     ];
+
+    protected static function booted(): void
+    {
+        $invalidate = static function (ChatMessage $message): void {
+            $userIds = ChatParticipant::query()
+                ->where('conversation_id', $message->conversation_id)
+                ->pluck('user_id');
+            ChatController::forgetUnreadCacheForUsers($userIds);
+        };
+
+        static::saved($invalidate);
+        static::deleted($invalidate);
+    }
 
     public function conversation(): BelongsTo
     {

@@ -133,6 +133,26 @@ class DatabaseBackupSetting extends Model
     {
         $smtp = $emailSetting ?? EmailSecuritySetting::current();
         $recipients = $this->parsedEmailRecipients();
+        $hasPassword = $this->hasBackupPassword();
+
+        $blocker = null;
+        if (!$this->enabled) {
+            $blocker = 'Automated daily backups are currently paused.';
+        } elseif (!$hasPassword) {
+            $blocker = 'Archive Protection Password is not set — auto backups cannot encrypt ZIP files until configured.';
+        } elseif ($this->email_delivery_enabled && count($recipients) === 0) {
+            $blocker = 'No backup recipient email address is saved; backups will save locally only.';
+        } elseif ($this->email_delivery_enabled && !$smtp->hasCompleteSmtpCredentials()) {
+            $blocker = 'SMTP mailer credentials are incomplete; backups will save locally only until SMTP is configured.';
+        }
+
+        $heartbeat = null;
+        try {
+            $rawBeat = \Illuminate\Support\Facades\Cache::get(\App\Services\DatabaseBackupService::CACHE_SCHEDULER_HEARTBEAT);
+            $heartbeat = is_string($rawBeat) && $rawBeat !== '' ? $rawBeat : null;
+        } catch (\Throwable) {
+            $heartbeat = null;
+        }
 
         return [
             'enabled' => (bool) $this->enabled,
@@ -141,7 +161,7 @@ class DatabaseBackupSetting extends Model
             'schedule_timezone' => $this->schedule_timezone ?: 'Asia/Kolkata',
             'email_recipients' => implode(', ', $recipients),
             'recipients_count' => count($recipients),
-            'has_backup_password' => $this->hasBackupPassword(),
+            'has_backup_password' => $hasPassword,
             'password_hint' => $this->password_hint ?? '',
             'include_checksum_in_email' => (bool) $this->include_checksum_in_email,
             'local_retention_days' => (int) $this->local_retention_days,
@@ -149,6 +169,8 @@ class DatabaseBackupSetting extends Model
             'smtp_from_address' => $smtp->from_address ?? '',
             'smtp_host' => $smtp->smtp_host ?? '',
             'is_email_configured' => $this->isEmailDeliveryConfigured($smtp),
+            'scheduler_last_seen_at' => $heartbeat,
+            'auto_backup_blocker' => $blocker,
             'last_run_at' => $this->last_run_at?->toIso8601String(),
             'last_success_at' => $this->last_success_at?->toIso8601String(),
             'last_error' => $this->last_error,

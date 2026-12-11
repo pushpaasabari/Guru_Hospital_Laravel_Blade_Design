@@ -498,7 +498,7 @@ export default function Index({
 
       <div className="d-flex flex-column gap-3">
         {/* Header & Live Connection Strip */}
-        <div className="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
+        <div className="d-flex flex-column flex-xl-row justify-content-between align-items-xl-center gap-3">
           <div>
             <h1 className="h4 fw-bold text-dark mb-1">
               <i className="bi bi-whatsapp text-success me-2"></i>
@@ -888,7 +888,7 @@ export default function Index({
                 )}
 
                 <div className="row g-2 mb-2">
-                  <div className="col-12 col-lg-5">
+                  <div className="col-12 col-xl-5">
                     <label className="form-label small fw-semibold mb-1">Patient Auto-Fill</label>
                     <select
                       className="form-select form-select-sm"
@@ -904,7 +904,7 @@ export default function Index({
                     </select>
                   </div>
 
-                  <div className="col-6 col-lg-4">
+                  <div className="col-12 col-sm-6 col-xl-4">
                     <label className="form-label small fw-semibold mb-1">
                       WhatsApp Mobile *{' '}
                       {normalizedDisplay && <span className="text-success fw-normal">({normalizedDisplay})</span>}
@@ -919,7 +919,7 @@ export default function Index({
                     />
                   </div>
 
-                  <div className="col-6 col-lg-3">
+                  <div className="col-12 col-sm-6 col-xl-3">
                     <label className="form-label small fw-semibold mb-1">Template</label>
                     <select
                       className="form-select form-select-sm"
@@ -945,7 +945,7 @@ export default function Index({
                 </div>
 
                 <div className="row g-2 mb-2 align-items-center">
-                  <div className="col-12 col-md-6">
+                  <div className="col-12 col-xl-6">
                     <label className="form-label small fw-semibold mb-1">Attach Official Patient PDF</label>
                     <select
                       className="form-select form-select-sm"

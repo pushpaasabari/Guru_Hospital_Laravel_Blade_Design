@@ -276,7 +276,7 @@ export default function Login({
                   type="button"
                   onClick={handleOpenForgotModal}
                   className="btn btn-link p-0 text-decoration-none fw-semibold small"
-                  style={{ fontSize: '12.5px', color: '#0f5c63' }}
+                  style={{ fontSize: '12.5px', color: '#0f5c63', minHeight: '32px' }}
                   id="forgotPasswordBtn"
                 >
                   Forgot Password?

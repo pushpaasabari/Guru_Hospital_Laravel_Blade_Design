@@ -60,9 +60,7 @@ class HandleInertiaRequests extends Middleware
                     'password_change_enabled' => (bool) $user->password_change_enabled,
                     'can_change_password' => $user->canChangeOwnPassword($emailSetting),
                     'unread_chat_count' => ChatController::totalUnreadCountForUser((int) $user->id),
-                    'pending_tasks_count' => (int) PersonalTask::where('user_id', $user->id)
-                        ->whereIn('status', ['todo', 'in_progress'])
-                        ->count(),
+                    'pending_tasks_count' => PersonalTask::pendingCountForUser((int) $user->id),
                 ] : null,
             ],
             'flash' => [

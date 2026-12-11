@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { router } from '@inertiajs/react';
-import DocumentPackContent, { DocumentPackPayload } from './DocumentPackContent';
+import type { DocumentPackPayload } from './DocumentPackContent';
+
+const LazyDocumentPackContent = lazy(() => import('./DocumentPackContent'));
 import {
   DOCUMENT_PREVIEW_EVENT,
   OpenDocumentPreviewDetail,
@@ -193,20 +195,29 @@ export default function DocumentPreviewModal() {
               </div>
             </>
           ) : payload ? (
-            <DocumentPackContent
-              admission={payload.admission}
-              digitalSummary={payload.digitalSummary}
-              initialDoc={target?.doc ?? payload.initialDoc}
-              initialMode={target?.mode ?? payload.initialMode}
-              isModal
-              onClose={handleClose}
-              onStatusChanged={() => {
-                if (target) {
-                  loadPreviewData(target.admissionId, target.doc, target.mode);
-                }
-                router.reload({ preserveScroll: true });
-              }}
-            />
+            <Suspense
+              fallback={
+                <div className="modal-body p-5 text-center text-muted" style={{ background: '#f1f5f9', minHeight: '55vh' }}>
+                  <div className="spinner-border text-primary mb-3" role="status"></div>
+                  <div className="fw-semibold text-dark">Rendering Clinical Document Pack...</div>
+                </div>
+              }
+            >
+              <LazyDocumentPackContent
+                admission={payload.admission}
+                digitalSummary={payload.digitalSummary}
+                initialDoc={target?.doc ?? payload.initialDoc}
+                initialMode={target?.mode ?? payload.initialMode}
+                isModal
+                onClose={handleClose}
+                onStatusChanged={() => {
+                  if (target) {
+                    loadPreviewData(target.admissionId, target.doc, target.mode);
+                  }
+                  router.reload({ preserveScroll: true });
+                }}
+              />
+            </Suspense>
           ) : null}
         </div>
       </div>

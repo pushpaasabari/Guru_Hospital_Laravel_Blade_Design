@@ -206,11 +206,21 @@ class Admission extends Model
         }
 
         if ($dateFrom = $request->input('date_from')) {
-            $query->whereDate('admission_at', '>=', $dateFrom);
+            $dateFromStr = trim((string) $dateFrom);
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateFromStr)) {
+                $query->where('admission_at', '>=', "{$dateFromStr} 00:00:00");
+            } else {
+                $query->whereDate('admission_at', '>=', $dateFromStr);
+            }
         }
 
         if ($dateTo = $request->input('date_to')) {
-            $query->whereDate('admission_at', '<=', $dateTo);
+            $dateToStr = trim((string) $dateTo);
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateToStr)) {
+                $query->where('admission_at', '<=', "{$dateToStr} 23:59:59");
+            } else {
+                $query->whereDate('admission_at', '<=', $dateToStr);
+            }
         }
 
         return $query;
@@ -260,10 +270,18 @@ class Admission extends Model
 
         $applyDateBounds = static function (Builder $builder) use ($resolvedFrom, $resolvedTo): Builder {
             if ($resolvedFrom) {
-                $builder->whereDate('admission_at', '>=', $resolvedFrom);
+                if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $resolvedFrom)) {
+                    $builder->where('admission_at', '>=', "{$resolvedFrom} 00:00:00");
+                } else {
+                    $builder->whereDate('admission_at', '>=', $resolvedFrom);
+                }
             }
             if ($resolvedTo) {
-                $builder->whereDate('admission_at', '<=', $resolvedTo);
+                if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $resolvedTo)) {
+                    $builder->where('admission_at', '<=', "{$resolvedTo} 23:59:59");
+                } else {
+                    $builder->whereDate('admission_at', '<=', $resolvedTo);
+                }
             }
 
             return $builder;
@@ -274,24 +292,28 @@ class Admission extends Model
             $applyDateBounds($countsBase);
         }
 
-        $statusCounts = (clone $countsBase)
-            ->selectRaw('status, COUNT(*) as total')
-            ->groupBy('status')
-            ->pluck('total', 'status');
-
-        $inAdmissionCount = (int) (clone $countsBase)
-            ->whereNull('discharge_at')
-            ->count();
+        $agg = $countsBase
+            ->selectRaw("
+                COUNT(*) as total_count,
+                SUM(CASE WHEN status = 'draft' THEN 1 ELSE 0 END) as draft_count,
+                SUM(CASE WHEN status = 'ready_for_review' THEN 1 ELSE 0 END) as ready_for_review_count,
+                SUM(CASE WHEN status = 'returned_for_correction' THEN 1 ELSE 0 END) as returned_for_correction_count,
+                SUM(CASE WHEN status = 'approved' THEN 1 ELSE 0 END) as approved_count,
+                SUM(CASE WHEN status = 'generated' THEN 1 ELSE 0 END) as generated_count,
+                SUM(CASE WHEN status = 'superseded' THEN 1 ELSE 0 END) as superseded_count,
+                SUM(CASE WHEN discharge_at IS NULL THEN 1 ELSE 0 END) as in_admission_count
+            ")
+            ->first();
 
         $counts = [
-            'total' => (int) $statusCounts->sum(),
-            'draft' => (int) ($statusCounts['draft'] ?? 0),
-            'ready_for_review' => (int) ($statusCounts['ready_for_review'] ?? 0),
-            'returned_for_correction' => (int) ($statusCounts['returned_for_correction'] ?? 0),
-            'approved' => (int) ($statusCounts['approved'] ?? 0),
-            'generated' => (int) ($statusCounts['generated'] ?? 0),
-            'superseded' => (int) ($statusCounts['superseded'] ?? 0),
-            'in_admission' => $inAdmissionCount,
+            'total' => (int) ($agg->total_count ?? 0),
+            'draft' => (int) ($agg->draft_count ?? 0),
+            'ready_for_review' => (int) ($agg->ready_for_review_count ?? 0),
+            'returned_for_correction' => (int) ($agg->returned_for_correction_count ?? 0),
+            'approved' => (int) ($agg->approved_count ?? 0),
+            'generated' => (int) ($agg->generated_count ?? 0),
+            'superseded' => (int) ($agg->superseded_count ?? 0),
+            'in_admission' => (int) ($agg->in_admission_count ?? 0),
         ];
 
         $query = static::query()

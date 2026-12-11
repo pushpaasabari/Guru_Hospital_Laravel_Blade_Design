@@ -6,9 +6,12 @@ use App\Mail\DatabaseBackupMail;
 use App\Models\DatabaseBackup;
 use App\Models\DatabaseBackupSetting;
 use App\Models\EmailSecuritySetting;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Schema;
 use PDO;
 use RuntimeException;
 use Symfony\Component\Process\Process;
@@ -16,9 +19,205 @@ use ZipArchive;
 
 class DatabaseBackupService
 {
+    public const CACHE_SCHEDULER_HEARTBEAT = 'guru:backup_scheduler_last_seen_at';
+    public const CACHE_WEB_CHECK_THROTTLE = 'guru:backup_web_catchup_checked';
+    private const CACHE_DUE_LOCK = 'guru:backup_due_execution_lock';
+
     public function __construct(
         private readonly EmailOtpService $emailOtpService
     ) {
+    }
+
+    /**
+     * Record a heartbeat timestamp whenever Laravel's console scheduler ticks.
+     */
+    public static function recordSchedulerHeartbeat(?Carbon $at = null): void
+    {
+        try {
+            Cache::forever(self::CACHE_SCHEDULER_HEARTBEAT, ($at ?? now())->toIso8601String());
+        } catch (\Throwable) {
+            // Never fail backup workflow on transient cache issues.
+        }
+    }
+
+    /**
+     * Last recorded ISO-8601 timestamp when `schedule:run` executed our backup catch-up check.
+     */
+    public static function lastSchedulerHeartbeatAt(): ?string
+    {
+        try {
+            $value = Cache::get(self::CACHE_SCHEDULER_HEARTBEAT);
+
+            return is_string($value) && $value !== '' ? $value : null;
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * Clear the 5-minute web catch-up throttle after backup settings are updated.
+     */
+    public function invalidateCatchupCache(): void
+    {
+        try {
+            Cache::forget(self::CACHE_WEB_CHECK_THROTTLE);
+        } catch (\Throwable) {
+            // Ignore transient cache failures.
+        }
+    }
+
+    /**
+     * Determine the active scheduled cycle start timestamp in the configured backup timezone.
+     */
+    public function resolveScheduledWindowStart(DatabaseBackupSetting $setting, ?Carbon $now = null): ?Carbon
+    {
+        $tz = $setting->schedule_timezone ?: 'Asia/Kolkata';
+        $time = (string) ($setting->schedule_time ?: '02:00');
+        if (!preg_match('/^([01]\d|2[0-3]):([0-5]\d)$/', $time, $matches)) {
+            $hour = 2;
+            $minute = 0;
+        } else {
+            $hour = (int) $matches[1];
+            $minute = (int) $matches[2];
+        }
+
+        try {
+            $nowTz = $now ? $now->copy()->setTimezone($tz) : now($tz);
+            $todaySlot = $nowTz->copy()->setTime($hour, $minute, 0);
+        } catch (\Throwable) {
+            $nowTz = $now ? $now->copy()->setTimezone('Asia/Kolkata') : now('Asia/Kolkata');
+            $todaySlot = $nowTz->copy()->setTime($hour, $minute, 0);
+        }
+
+        if ($nowTz->greaterThanOrEqualTo($todaySlot)) {
+            return $todaySlot;
+        }
+
+        // Before today's backup hour: only catch up yesterday's missed cycle if a prior daily cadence existed.
+        if ($setting->last_success_at !== null) {
+            $yesterdaySlot = $todaySlot->copy()->subDay();
+            $lastSuccessTz = $setting->last_success_at->copy()->setTimezone($todaySlot->getTimezone());
+            if ($lastSuccessTz->lessThan($yesterdaySlot)) {
+                return $yesterdaySlot;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Determine whether an automated backup should run now for the current scheduled cycle.
+     */
+    public function isScheduledBackupDue(?Carbon $now = null): bool
+    {
+        if (!Schema::hasTable('database_backup_settings') || !Schema::hasTable('database_backups')) {
+            return false;
+        }
+
+        $setting = DatabaseBackupSetting::current();
+        if (!$setting->enabled) {
+            return false;
+        }
+
+        $windowStart = $this->resolveScheduledWindowStart($setting, $now);
+        if ($windowStart === null) {
+            return false;
+        }
+
+        $appTz = (string) (config('app.timezone') ?: 'UTC');
+        $windowStartApp = $windowStart->copy()->setTimezone($appTz);
+        $nowApp = ($now ? $now->copy() : now())->setTimezone($appTz);
+
+        $alreadyCompletedOrRunning = DatabaseBackup::query()
+            ->whereIn('status', ['emailed', 'local_only', 'uploaded', 'running'])
+            ->where(function ($q) use ($windowStartApp) {
+                $q->where('started_at', '>=', $windowStartApp)
+                    ->orWhere(function ($fallback) use ($windowStartApp) {
+                        $fallback->whereNull('started_at')
+                            ->where('created_at', '>=', $windowStartApp);
+                    });
+            })
+            ->whereIn('trigger_type', ['scheduled', 'auto_catchup'])
+            ->exists();
+
+        if ($alreadyCompletedOrRunning) {
+            return false;
+        }
+
+        $recentFailures = DatabaseBackup::query()
+            ->whereIn('trigger_type', ['scheduled', 'auto_catchup'])
+            ->where('status', 'failed')
+            ->where('started_at', '>=', $windowStartApp)
+            ->orderByDesc('id')
+            ->get(['id', 'started_at']);
+
+        if ($recentFailures->count() >= 2) {
+            return false;
+        }
+
+        $latestFailure = $recentFailures->first();
+        if ($latestFailure && $latestFailure->started_at !== null) {
+            $cooldownCutoff = $nowApp->copy()->subMinutes(60);
+            if ($latestFailure->started_at->greaterThan($cooldownCutoff)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Execute the overdue automated backup once per scheduled cycle using an atomic cache lock.
+     */
+    public function runScheduledBackupIfDue(string $triggerType = 'scheduled', ?Carbon $now = null): ?DatabaseBackup
+    {
+        if (!$this->isScheduledBackupDue($now)) {
+            return null;
+        }
+
+        $lock = Cache::lock(self::CACHE_DUE_LOCK, 300);
+        if (!$lock->get()) {
+            return null;
+        }
+
+        try {
+            if (!$this->isScheduledBackupDue($now)) {
+                return null;
+            }
+
+            $setting = DatabaseBackupSetting::current();
+            $plainPassword = trim((string) ($setting->getBackupPassword() ?? ''));
+            if ($plainPassword === '') {
+                $notice = 'Automated daily backup skipped: Configure an Archive Protection Password in Database Backups settings.';
+                if ($setting->last_error !== $notice) {
+                    $setting->update(['last_error' => $notice]);
+                }
+
+                return null;
+            }
+
+            return $this->runBackup($triggerType, null, false);
+        } finally {
+            $lock->release();
+            $this->invalidateCatchupCache();
+        }
+    }
+
+    /**
+     * Opportunistic post-response backup catch-up for deployments without a 1-minute OS cron.
+     */
+    public function handleWebRequestCatchup(): void
+    {
+        try {
+            if (Cache::has(self::CACHE_WEB_CHECK_THROTTLE)) {
+                return;
+            }
+
+            Cache::put(self::CACHE_WEB_CHECK_THROTTLE, now()->toIso8601String(), now()->addMinutes(5));
+            $this->runScheduledBackupIfDue('auto_catchup');
+        } catch (\Throwable) {
+            // Never interrupt user-facing HTTP lifecycle.
+        }
     }
 
     /**

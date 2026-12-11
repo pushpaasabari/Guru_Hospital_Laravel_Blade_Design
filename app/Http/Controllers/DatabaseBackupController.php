@@ -115,6 +115,8 @@ class DatabaseBackupController extends Controller
         $setting->updated_by = $user->id;
         $setting->save();
 
+        app(DatabaseBackupService::class)->invalidateCatchupCache();
+
         AuditService::log(
             'backup.settings_updated',
             'DatabaseBackupSetting',
@@ -426,7 +428,11 @@ class DatabaseBackupController extends Controller
             'sha256_checksum' => $backup->sha256_checksum,
             'status' => $backup->status,
             'trigger_type' => $backup->trigger_type,
-            'triggered_by_name' => $backup->triggeredByUser?->name ?? ($backup->trigger_type === 'scheduled' ? 'Daily Scheduler' : 'System'),
+            'triggered_by_name' => $backup->triggeredByUser?->name ?? match ($backup->trigger_type) {
+                'scheduled' => 'Daily Scheduler',
+                'auto_catchup' => 'Web Auto Catch-Up',
+                default => 'System',
+            },
             'has_local_file' => $backup->localFileExists(),
             'emailed_to' => $backup->emailed_to,
             'emailed_at' => $backup->emailed_at?->toIso8601String(),

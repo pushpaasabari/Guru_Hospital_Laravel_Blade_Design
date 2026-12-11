@@ -1,11 +1,11 @@
 import { createInertiaApp } from '@inertiajs/react';
 import { createRoot } from 'react-dom/client';
 
-import '@fontsource/inter/400.css';
-import '@fontsource/inter/500.css';
-import '@fontsource/inter/600.css';
-import '@fontsource/inter/700.css';
-import '@fontsource/inter/800.css';
+import '@fontsource/inter/latin-400.css';
+import '@fontsource/inter/latin-500.css';
+import '@fontsource/inter/latin-600.css';
+import '@fontsource/inter/latin-700.css';
+import '@fontsource/inter/latin-800.css';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import 'bootstrap-icons/font/bootstrap-icons.css';
 import '../css/guru-theme.css';
@@ -17,11 +17,6 @@ const CORE_PRELOAD_PAGES = [
   './Pages/Dashboard.tsx',
   './Pages/Admissions/Index.tsx',
   './Pages/Admissions/Create.tsx',
-  './Pages/Admissions/Edit.tsx',
-  './Pages/Admissions/Surgery.tsx',
-  './Pages/Admissions/TestReports.tsx',
-  './Pages/Admissions/Discharge.tsx',
-  './Pages/Documents/Pack.tsx',
 ];
 
 function scheduleCoreChunkPreload(): void {

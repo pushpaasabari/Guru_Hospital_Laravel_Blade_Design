@@ -30,7 +30,7 @@ import {
   toggleFindingPreset,
 } from '../../utils/operativeNotesPresets';
 import Icd10SelectorModal from '../../Components/Icd10SelectorModal';
-import { ICD10_CATALOG } from '../../constants/icd10Catalog';
+import { COMMON_ICD10_QUICK_LIST } from '../../constants/commonIcd10Codes';
 import { formatDate } from '../../utils/dateFormatter';
 
 const BIRTH_VACCINES = ['Vitamin K', 'BCG', 'OPV', 'HEP-B1'] as const;
@@ -822,11 +822,11 @@ export default function AdmissionsSurgery({
                   </button>
                 </div>
                 <datalist id="icd10-quick-datalist">
-                  {ICD10_CATALOG.filter((item) => {
+                  {COMMON_ICD10_QUICK_LIST.filter((item) => {
                     const q = (data.icd_code || '').trim().toLowerCase();
-                    if (!q) return ['O80', 'O82', 'O84.2', 'N20.0', 'N20.1', 'N40.1', 'K35.80', 'K80.00', 'K40.90', 'D25.9'].includes(item.code);
+                    if (!q) return true;
                     return item.code.toLowerCase().includes(q) || item.description.toLowerCase().includes(q);
-                  }).slice(0, 30).map((item) => (
+                  }).map((item) => (
                     <option key={item.code} value={item.code}>
                       {item.code} — {item.description}
                     </option>

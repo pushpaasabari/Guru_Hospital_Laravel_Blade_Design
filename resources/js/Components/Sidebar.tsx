@@ -115,6 +115,9 @@ export default function Sidebar({ collapsed = false, onToggleCollapse }: Sidebar
     window.addEventListener('guru-chat-unread-updated', handleUnreadUpdate);
 
     const pollTimer = window.setInterval(async () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return;
+      }
       try {
         const res = await fetch('/chat/unread-count', {
           headers: { Accept: 'application/json' },
