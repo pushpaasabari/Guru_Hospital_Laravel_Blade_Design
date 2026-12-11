@@ -3566,17 +3566,22 @@ input[style*="text-transform: uppercase"]::placeholder {
 @media (max-width: 991.98px) {
   .fg-preview-modal {
     padding: 8px;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    -webkit-overflow-scrolling: touch !important;
   }
 
   .fg-preview-modal-dialog {
     max-width: calc(100vw - 16px);
-    height: calc(100vh - 16px);
+    height: auto !important;
+    min-height: calc(100vh - 16px);
   }
 
   .fg-preview-modal-content {
-    display: block;
-    overflow-y: auto;
-    overflow-x: hidden;
+    display: block !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
     border-radius: 14px !important;
   }
 
@@ -3589,7 +3594,7 @@ input[style*="text-transform: uppercase"]::placeholder {
   }
 
   .fg-preview-modal-body-canvas {
-    overflow: visible;
+    overflow: visible !important;
     padding: 12px;
   }
 
@@ -3612,11 +3617,20 @@ input[style*="text-transform: uppercase"]::placeholder {
 
   .fg-preview-modal-dialog {
     max-width: 100%;
-    height: 100dvh;
+    height: auto !important;
+    min-height: 100dvh;
+    margin: 0 !important;
   }
 
   .fg-preview-modal-content {
+    min-height: 100dvh !important;
     border-radius: 0 !important;
+  }
+
+  .fg-preview-modal-sticky-header {
+    position: sticky;
+    top: 0;
+    z-index: 10;
   }
 
   .fg-preview-modal-header-main {

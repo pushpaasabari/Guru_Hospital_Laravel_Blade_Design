@@ -83,6 +83,9 @@ export default function DocumentPreviewModal() {
       const doc: PreviewDocTab = detail.doc ?? 'all';
       const mode: PreviewEngineMode = detail.mode ?? 'sheet';
 
+      // Preload DocumentPackContent JS chunk in parallel with JSON fetch.
+      import('./DocumentPackContent').catch(() => {});
+
       setTarget({ admissionId: detail.admissionId, doc, mode });
       setPayload((prev) => (prev?.admission?.id === detail.admissionId ? prev : null));
       setOpen(true);
@@ -197,10 +200,24 @@ export default function DocumentPreviewModal() {
           ) : payload ? (
             <Suspense
               fallback={
-                <div className="modal-body p-5 text-center text-muted" style={{ background: '#f1f5f9', minHeight: '55vh' }}>
-                  <div className="spinner-border text-primary mb-3" role="status"></div>
-                  <div className="fw-semibold text-dark">Rendering Clinical Document Pack...</div>
-                </div>
+                <>
+                  <div className="modal-header border-bottom">
+                    <div className="d-flex align-items-center gap-2">
+                      <span className="spinner-border spinner-border-sm text-primary" role="status"></span>
+                      <h5 className="modal-title fw-bold mb-0">Preparing Document Viewer...</h5>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn-close"
+                      onClick={handleClose}
+                      aria-label="Close Preview Modal"
+                    ></button>
+                  </div>
+                  <div className="modal-body p-5 text-center text-muted" style={{ background: '#f1f5f9', minHeight: '55vh' }}>
+                    <div className="spinner-border text-primary mb-3" role="status"></div>
+                    <div className="fw-semibold text-dark">Rendering Clinical Document Pack...</div>
+                  </div>
+                </>
               }
             >
               <LazyDocumentPackContent

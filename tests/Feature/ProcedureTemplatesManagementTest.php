@@ -76,6 +76,37 @@ class ProcedureTemplatesManagementTest extends TestCase
             ->has('categories')
             ->has('anesthesiaTypes')
         );
+
+        foreach (ProcedureTemplate::all() as $template) {
+            $this->assertNull($template->incision);
+            $this->assertNull($template->findings);
+            $this->assertNull($template->complications);
+            $this->assertNull($template->specimen);
+            $this->assertNull($template->drain);
+            $this->assertNull($template->blood_loss_ml);
+            $this->assertFalse(str_contains($template->procedure_note, "\n"));
+        }
+    }
+
+    public function test_creating_procedure_template_leaves_operative_optional_fields_empty_by_default(): void
+    {
+        $this->actingAs($this->admin)
+            ->post('/procedure-templates', [
+                'category' => 'General & Laparoscopic Surgery',
+                'name' => 'Blank Defaults Template',
+                'procedure_name' => 'Diagnostic Laparoscopy',
+                'procedure_note' => 'Under GA, pneumoperitoneum created cleanly and diagnostic laparoscopy completed.',
+                'is_active' => true,
+            ])
+            ->assertRedirect('/procedure-templates');
+
+        $saved = ProcedureTemplate::where('name', 'Blank Defaults Template')->firstOrFail();
+        $this->assertNull($saved->incision);
+        $this->assertNull($saved->findings);
+        $this->assertNull($saved->complications);
+        $this->assertNull($saved->specimen);
+        $this->assertNull($saved->drain);
+        $this->assertNull($saved->blood_loss_ml);
     }
 
     public function test_admin_can_add_update_toggle_and_delete_procedure_template_with_surgery_name(): void

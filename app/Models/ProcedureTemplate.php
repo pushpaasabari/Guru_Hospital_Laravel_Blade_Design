@@ -177,24 +177,31 @@ class ProcedureTemplate extends Model
                 continue;
             }
 
+            $rawIncision = isset($item['incision']) ? trim((string) $item['incision']) : '';
+            $rawFindings = isset($item['findings']) ? trim((string) $item['findings']) : '';
+            $rawComplications = isset($item['complications']) ? trim((string) $item['complications']) : '';
+            $rawSpecimen = isset($item['specimen']) ? trim((string) $item['specimen']) : '';
+            $rawDrain = isset($item['drain']) ? trim((string) $item['drain']) : '';
+            $normalizedNote = trim((string) preg_replace('/\s*\r?\n\s*/', ' ', (string) $item['procedureNote']));
+
             $rows[] = [
                 'slug' => isset($item['id']) ? (string) $item['id'] : null,
                 'category' => (string) ($item['category'] ?? 'General & Laparoscopic Surgery'),
                 'name' => (string) $item['name'],
                 'procedure_name' => (string) $item['procedureName'],
                 'procedure_done' => isset($item['procedureDone']) ? (string) $item['procedureDone'] : null,
-                'incision' => isset($item['incision']) ? (string) $item['incision'] : null,
-                'findings' => isset($item['findings']) ? (string) $item['findings'] : null,
-                'complications' => isset($item['complications']) ? (string) $item['complications'] : null,
-                'specimen' => isset($item['specimen']) ? (string) $item['specimen'] : null,
-                'drain' => isset($item['drain']) ? (string) $item['drain'] : null,
+                'incision' => $rawIncision !== '' ? $rawIncision : null,
+                'findings' => $rawFindings !== '' ? $rawFindings : null,
+                'complications' => $rawComplications !== '' ? $rawComplications : null,
+                'specimen' => $rawSpecimen !== '' ? $rawSpecimen : null,
+                'drain' => $rawDrain !== '' ? $rawDrain : null,
                 'anesthesia_type' => isset($item['anesthesiaType']) ? (string) $item['anesthesiaType'] : null,
                 'has_stent' => (bool) ($item['hasStent'] ?? false),
                 'blood_loss_ml' => isset($item['bloodLossMl']) && is_numeric($item['bloodLossMl'])
                     ? (int) $item['bloodLossMl']
                     : null,
                 'icd_code' => isset($item['icdCode']) ? (string) $item['icdCode'] : null,
-                'procedure_note' => (string) $item['procedureNote'],
+                'procedure_note' => $normalizedNote,
                 'is_active' => true,
                 'sort_order' => $index + 1,
                 'created_by' => null,

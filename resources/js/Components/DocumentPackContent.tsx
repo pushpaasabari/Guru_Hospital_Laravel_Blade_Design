@@ -183,6 +183,7 @@ export default function DocumentPackContent({
 
   const [activeDoc, setActiveDoc] = useState<string>(initialDoc || 'all');
   const [viewMode, setViewMode] = useState<PreviewEngineMode>(initialMode || 'sheet');
+  const [mobileActionsOpen, setMobileActionsOpen] = useState(false);
   const [returnModalOpen, setReturnModalOpen] = useState(false);
   const [revisionModalOpen, setRevisionModalOpen] = useState(false);
   const [intimationModalOpen, setIntimationModalOpen] = useState(false);
@@ -306,37 +307,64 @@ export default function DocumentPackContent({
   const controlsHeader = (
     <>
       <div className="d-flex flex-wrap justify-content-between align-items-start gap-2 gap-md-3">
-        <div className="min-w-0 flex-grow-1">
-          <div className="d-flex flex-wrap align-items-center gap-2 mb-1">
-            <h3
-              className={`${isModal ? 'h5' : 'h4'} fw-bold mb-0 text-dark`}
-              style={{ letterSpacing: '-0.02em' }}
-            >
-              {admission.patient_name}
-            </h3>
-            <span className="badge bg-light text-dark border">IP: {admission.ip_no}</span>
-            <span className="badge bg-light text-muted border">UHID: {admission.uhid}</span>
-            <span className={`badge ${getStatusBadgeClass(admission.status)} text-uppercase`}>
-              {admission.status.replace(/_/g, ' ')}
-            </span>
+        <div className="d-flex justify-content-between align-items-start gap-2 w-100 w-md-auto min-w-0 flex-grow-1">
+          <div className="min-w-0 flex-grow-1">
+            <div className="d-flex flex-wrap align-items-center gap-1 gap-md-2 mb-1">
+              <h3
+                className={`${isModal ? 'h5' : 'h4'} fw-bold mb-0 text-dark`}
+                style={{ letterSpacing: '-0.02em' }}
+              >
+                {admission.patient_name}
+              </h3>
+              <span className="badge bg-light text-dark border">IP: {admission.ip_no}</span>
+              <span className="badge bg-light text-muted border d-none d-sm-inline-block">UHID: {admission.uhid}</span>
+              <span className={`badge ${getStatusBadgeClass(admission.status)} text-uppercase`}>
+                {admission.status.replace(/_/g, ' ')}
+              </span>
+            </div>
+            <div className={`text-muted small ${isModal ? 'd-none d-md-block' : ''}`}>
+              Format:{' '}
+              <strong className="text-uppercase text-dark">
+                {formatSummaryFormatShortLabel(admission.format)}
+              </strong>{' '}
+              &bull; Workflow:{' '}
+              <strong className="text-dark">
+                {admission.surgery_type === 'delivery'
+                  ? `Delivery / Obstetric (${admission.newborns?.length || 0} baby)`
+                  : getClinicalWorkflowOption(admission.surgery_type)?.formLabel ?? 'Other Surgery'}
+              </strong>{' '}
+              &bull; Consultant:{' '}
+              <strong className="text-dark">{admission.consultant || 'Not recorded'}</strong>
+            </div>
           </div>
-          <div className="text-muted small">
-            Format:{' '}
-            <strong className="text-uppercase text-dark">
-              {formatSummaryFormatShortLabel(admission.format)}
-            </strong>{' '}
-            &bull; Workflow:{' '}
-            <strong className="text-dark">
-              {admission.surgery_type === 'delivery'
-                ? `Delivery / Obstetric (${admission.newborns?.length || 0} baby)`
-                : getClinicalWorkflowOption(admission.surgery_type)?.formLabel ?? 'Other Surgery'}
-            </strong>{' '}
-            &bull; Consultant:{' '}
-            <strong className="text-dark">{admission.consultant || 'Not recorded'}</strong>
-          </div>
+
+          {isModal && (
+            <div className="d-flex d-md-none align-items-center gap-1 flex-shrink-0">
+              <button
+                type="button"
+                className={`btn btn-sm ${mobileActionsOpen ? 'btn-primary' : 'btn-outline-secondary'}`}
+                onClick={() => setMobileActionsOpen((prev) => !prev)}
+                aria-expanded={mobileActionsOpen}
+                title="Toggle Patient Actions & Downloads"
+              >
+                <i className="bi bi-sliders me-1"></i>Actions
+              </button>
+              {onClose && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-dark"
+                  onClick={onClose}
+                  aria-label="Close Preview Modal"
+                  title="Close Preview"
+                >
+                  <i className="bi bi-x-lg"></i>
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
-        <div className="d-flex flex-wrap align-items-center gap-2">
+        <div className={`d-flex flex-wrap align-items-center gap-2 ${isModal && !mobileActionsOpen ? 'd-none d-md-flex' : ''}`}>
           {!isModal && (
             <Link href="/admissions" prefetch className="btn btn-sm btn-outline-secondary">
               <i className="bi bi-arrow-left me-1"></i> Back
@@ -465,13 +493,13 @@ export default function DocumentPackContent({
           {isModal && onClose && (
             <button
               type="button"
-              className="btn btn-sm btn-dark d-inline-flex align-items-center gap-1 ms-md-1"
+              className="btn btn-sm btn-dark d-none d-md-inline-flex align-items-center gap-1 ms-md-1"
               onClick={onClose}
               aria-label="Close Preview Modal"
               title="Close Preview (Esc)"
             >
               <i className="bi bi-x-lg"></i>
-              <span className="d-none d-sm-inline">Close</span>
+              <span>Close</span>
             </button>
           )}
         </div>
@@ -493,7 +521,7 @@ export default function DocumentPackContent({
         </div>
       )}
 
-      <div className="alert alert-success mt-2 mb-0 py-2 d-flex flex-wrap align-items-center justify-content-between gap-2">
+      <div className={`alert alert-success mt-2 mb-0 py-2 flex-wrap align-items-center justify-content-between gap-2 ${isModal && !mobileActionsOpen ? 'd-none d-md-flex' : 'd-flex'}`}>
         <div className="small">
           <i className="bi bi-check-circle-fill me-1 text-success"></i>{' '}
           <strong>Documents Ready for Download:</strong> Complete discharge documentation is ready for direct PDF download without needing approval.
@@ -634,7 +662,33 @@ export default function DocumentPackContent({
       </div>
 
       <div className="p-0" style={{ background: '#525659' }}>
-        <div className="fg-pdf-iframe-wrap">
+        <div className="d-md-none bg-light p-4 text-center border-top">
+          <div className="mb-2 text-danger fs-2">
+            <i className="bi bi-file-earmark-pdf-fill"></i>
+          </div>
+          <h6 className="fw-bold text-dark mb-1">{getDocTitle(activeDoc)} (A4 PDF)</h6>
+          <p className="text-muted small mb-3">
+            Mobile browsers open generated PDFs directly in fullscreen viewer or downloads.
+          </p>
+          <div className="d-flex flex-column gap-2">
+            <a
+              href={`/admissions/${admission.id}/documents/pdf/${getPdfRouteType(activeDoc)}?inline=1`}
+              target="_blank"
+              rel="noreferrer"
+              className="btn btn-danger fw-semibold"
+            >
+              <i className="bi bi-box-arrow-up-right me-1"></i> Open A4 PDF Fullscreen
+            </a>
+            <a
+              href={`/admissions/${admission.id}/documents/pdf/${getPdfRouteType(activeDoc)}`}
+              download
+              className="btn btn-outline-dark fw-semibold"
+            >
+              <i className="bi bi-download me-1"></i> Download A4 PDF
+            </a>
+          </div>
+        </div>
+        <div className="fg-pdf-iframe-wrap d-none d-md-block">
           <iframe
             src={`/admissions/${admission.id}/documents/pdf/${getPdfRouteType(activeDoc)}?inline=1`}
             style={{ width: '100%', height: '100%', border: 'none' }}

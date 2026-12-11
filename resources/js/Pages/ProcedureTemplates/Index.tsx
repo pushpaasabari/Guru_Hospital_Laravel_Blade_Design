@@ -53,9 +53,9 @@ export default function Index({ procedureTemplates, categories, anesthesiaTypes 
     procedure_done: '',
     incision: '',
     findings: '',
-    complications: 'Nil',
-    specimen: 'Nil',
-    drain: 'Nil',
+    complications: '',
+    specimen: '',
+    drain: '',
     anesthesia_type: '',
     has_stent: false,
     blood_loss_ml: '',
@@ -77,9 +77,9 @@ export default function Index({ procedureTemplates, categories, anesthesiaTypes 
       procedure_done: '',
       incision: '',
       findings: '',
-      complications: 'Nil',
-      specimen: 'Nil',
-      drain: 'Nil',
+      complications: '',
+      specimen: '',
+      drain: '',
       anesthesia_type: '',
       has_stent: false,
       blood_loss_ml: '',
@@ -101,9 +101,9 @@ export default function Index({ procedureTemplates, categories, anesthesiaTypes 
       procedure_done: tpl.procedureDone || '',
       incision: tpl.incision || '',
       findings: tpl.findings || '',
-      complications: tpl.complications || 'Nil',
-      specimen: tpl.specimen || 'Nil',
-      drain: tpl.drain || 'Nil',
+      complications: tpl.complications || '',
+      specimen: tpl.specimen || '',
+      drain: tpl.drain || '',
       anesthesia_type: tpl.anesthesiaType || '',
       has_stent: Boolean(tpl.hasStent),
       blood_loss_ml:
@@ -467,6 +467,7 @@ export default function Index({ procedureTemplates, categories, anesthesiaTypes 
                         className="text-muted small mt-1"
                         style={{
                           fontSize: '11.5px',
+                          textAlign: 'justify',
                           display: '-webkit-box',
                           WebkitLineClamp: 2,
                           WebkitBoxOrient: 'vertical',
@@ -826,7 +827,8 @@ export default function Index({ procedureTemplates, categories, anesthesiaTypes 
                     <textarea
                       rows={6}
                       className={`form-control ${errors.procedure_note ? 'is-invalid' : ''}`}
-                      placeholder="Step-by-step standard operative narrative (one step per line, up to 5-6 lines recommended)..."
+                      style={{ textAlign: 'justify', lineHeight: 1.55 }}
+                      placeholder="Step-by-step standard operative narrative..."
                       value={data.procedure_note}
                       onChange={(e) => setData('procedure_note', e.target.value)}
                       required

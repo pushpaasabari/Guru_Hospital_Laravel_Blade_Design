@@ -212,13 +212,13 @@ class ProcedureTemplateController extends Controller
                 : null,
             'complications' => isset($validated['complications']) && trim($validated['complications']) !== ''
                 ? trim($validated['complications'])
-                : 'Nil',
+                : null,
             'specimen' => isset($validated['specimen']) && trim($validated['specimen']) !== ''
                 ? trim($validated['specimen'])
-                : 'Nil',
+                : null,
             'drain' => isset($validated['drain']) && trim($validated['drain']) !== ''
                 ? trim($validated['drain'])
-                : 'Nil',
+                : null,
             'anesthesia_type' => isset($validated['anesthesia_type']) && trim($validated['anesthesia_type']) !== ''
                 ? trim($validated['anesthesia_type'])
                 : null,

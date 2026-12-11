@@ -48,10 +48,21 @@ const withCustomAndStent = presets.toggleFindingPreset('Custom finding here; DJ 
 
 const templateIssues = [];
 for (const tpl of templates.PROCEDURE_TEMPLATES) {
-  for (const field of ['procedureName', 'procedureDone', 'incision', 'findings', 'complications', 'specimen', 'drain', 'procedureNote']) {
+  for (const field of ['procedureName', 'procedureDone', 'procedureNote']) {
     if (!tpl[field] || String(tpl[field]).trim() === '') {
-      templateIssues.push(`${tpl.id}:${field}`);
+      templateIssues.push(`${tpl.id}:missing_${field}`);
     }
+  }
+  if (/[\r\n]/.test(String(tpl.procedureNote || ''))) {
+    templateIssues.push(`${tpl.id}:multiline_procedureNote`);
+  }
+  for (const clearedField of ['incision', 'findings', 'complications', 'specimen', 'drain']) {
+    if (String(tpl[clearedField] || '').trim() !== '') {
+      templateIssues.push(`${tpl.id}:expected_empty_${clearedField}`);
+    }
+  }
+  if (tpl.bloodLossMl !== undefined && tpl.bloodLossMl !== null) {
+    templateIssues.push(`${tpl.id}:expected_null_bloodLossMl`);
   }
 }
 

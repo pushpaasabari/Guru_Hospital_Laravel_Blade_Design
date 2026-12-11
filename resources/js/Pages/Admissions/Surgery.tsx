@@ -1111,6 +1111,7 @@ export default function AdmissionsSurgery({
                 </div>
                 <textarea
                   className="form-control"
+                  style={{ textAlign: 'justify', lineHeight: 1.55 }}
                   rows={5}
                   value={data.procedure_note}
                   onChange={(e) => setData('procedure_note', e.target.value)}
