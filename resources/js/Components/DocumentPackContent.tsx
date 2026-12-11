@@ -839,7 +839,7 @@ export default function DocumentPackContent({
               </div>
             )}
 
-            <table className="ot-table mt-2 mb-2" style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <table className="ot-table ot-metrics-table mt-2 mb-2" style={{ width: '100%', borderCollapse: 'collapse' }}>
               <tbody>
                 <tr>
                   <td style={{ width: '35%', padding: '2px 0' }}>

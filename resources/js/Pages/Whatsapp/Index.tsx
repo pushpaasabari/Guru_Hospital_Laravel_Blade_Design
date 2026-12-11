@@ -698,7 +698,7 @@ export default function Index({
             onLogRecorded={recordLogLocally}
           />
         ) : activeTab === 'inbox' ? (
-          <div className="fg-chat-shell shadow-sm" style={{ height: 'auto', minHeight: 560, maxHeight: 'none' }}>
+          <div className="fg-chat-shell fg-chat-shell--compact-mobile shadow-sm" style={{ height: 'auto', maxHeight: 'none' }}>
             {/* Left Searchable Hospital Patients Directory (No Personal Chats) */}
             <aside className={`fg-chat-sidebar ${mobileShowThread ? 'd-none d-md-flex' : 'd-flex'}`}>
               <div className="p-3 border-bottom bg-white">

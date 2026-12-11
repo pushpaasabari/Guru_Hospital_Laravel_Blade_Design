@@ -379,12 +379,12 @@ export default function AdmissionsClinical({ admission }: Props) {
         </div>
 
         {/* Action Buttons */}
-        <div className="d-flex justify-content-between align-items-center mb-5 flex-wrap gap-2">
+        <div className="fg-stage-footer-bar d-flex justify-content-between align-items-center mb-5 flex-wrap gap-2">
           <Link href={`/admissions/${admission.id}/edit`} className="btn btn-outline-secondary">
             <i className="bi bi-arrow-left me-1"></i> Back to Stage 1: Admission
           </Link>
 
-          <div className="d-flex gap-2">
+          <div className="fg-stage-footer-actions d-flex gap-2">
             <button
               type="button"
               onClick={handleSaveOnly}

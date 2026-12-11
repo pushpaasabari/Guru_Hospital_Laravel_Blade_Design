@@ -1048,8 +1048,8 @@ export default function ScheduleCalendar({ calendar }: Props) {
 
           {/* Mobile Quick Type Chips + Filter Toggle */}
           <div className="d-md-none mb-2">
-            <div className="d-flex align-items-center justify-content-between gap-2 mb-2">
-              <div className="fg-mobile-scroll-tabs d-flex gap-1 flex-grow-1">
+            <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+              <div className="d-flex flex-wrap gap-1 flex-grow-1 min-w-0">
                 <button
                   type="button"
                   onClick={() => navigateWith({ type: 'all' })}
@@ -1261,7 +1261,7 @@ export default function ScheduleCalendar({ calendar }: Props) {
                     </span>
                     <button
                       type="button"
-                      className="btn btn-link btn-sm p-0 text-decoration-none fw-semibold"
+                      className="btn btn-link btn-sm p-0 text-decoration-none fw-semibold text-nowrap flex-shrink-0"
                       onClick={() =>
                         navigateWith({ view: 'week', week: mobileActiveWeek.weekStart })
                       }

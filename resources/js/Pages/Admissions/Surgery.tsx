@@ -951,7 +951,7 @@ export default function AdmissionsSurgery({
             <div>
               <span className="badge bg-primary me-2">4.2</span> {teamLabels.sectionTitle}
             </div>
-            <div className="d-flex flex-wrap align-items-center gap-2">
+            <div className="d-flex flex-wrap align-items-center gap-2 mw-100">
               {isDelivery && (
                 <div className="btn-group btn-group-sm" role="group" aria-label="Delivery mode">
                   <button
@@ -970,7 +970,7 @@ export default function AdmissionsSurgery({
                   </button>
                 </div>
               )}
-              <span className="badge bg-light text-muted border fw-normal" style={{ fontSize: '0.72rem' }}>
+              <span className="badge bg-light text-muted border fw-normal text-wrap text-start" style={{ fontSize: '0.72rem' }}>
                 Multiple choice enabled &bull; Open any dropdown to select or add new
               </span>
             </div>
@@ -1796,11 +1796,11 @@ export default function AdmissionsSurgery({
         )}
 
         {/* Action Bar */}
-        <div className="d-flex justify-content-between align-items-center pb-5">
+        <div className="fg-stage-footer-bar d-flex justify-content-between align-items-center pb-5">
           <Link href={`/admissions/${admission.id}/test-reports`} className="btn btn-outline-secondary">
             <i className="bi bi-arrow-left me-1"></i> Back to Stage 3: Test Reports
           </Link>
-          <div className="d-flex gap-2">
+          <div className="fg-stage-footer-actions d-flex gap-2">
             <button
               type="button"
               onClick={handleSaveOnly}

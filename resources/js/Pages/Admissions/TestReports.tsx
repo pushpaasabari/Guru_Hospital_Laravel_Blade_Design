@@ -1021,11 +1021,11 @@ export default function AdmissionsTestReports({ admission }: Props) {
         </div>
 
         {/* Action Bar */}
-        <div className="d-flex justify-content-between align-items-center pb-5">
+        <div className="fg-stage-footer-bar d-flex justify-content-between align-items-center pb-5">
           <Link href={`/admissions/${admission.id}/clinical`} className="btn btn-outline-secondary">
             <i className="bi bi-arrow-left me-1"></i> Back to Stage 2: Clinical Assessment
           </Link>
-          <div className="d-flex gap-2">
+          <div className="fg-stage-footer-actions d-flex gap-2">
             <button
               type="button"
               onClick={handleSaveOnly}

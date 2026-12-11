@@ -162,22 +162,22 @@ export default function Login({
         style={{ width: '100%', position: 'relative', zIndex: 10 }}
       >
         <div
-          className="d-flex align-items-center justify-content-between px-4 py-2"
+          className="d-flex align-items-center justify-content-between px-3 px-sm-4 py-2"
           style={{ maxWidth: '1300px', margin: '0 auto' }}
         >
           <div className="d-flex align-items-center">
             <img
               src="/images/guru-hospital-logo.png"
               alt="Guru Hospital"
-              style={{ height: '58px', width: 'auto', objectFit: 'contain' }}
+              style={{ height: '48px', width: 'auto', objectFit: 'contain' }}
             />
           </div>
 
-          <div className="d-flex align-items-center gap-3">
+          <div className="d-flex align-items-center gap-2 gap-sm-3">
             <span className="badge bg-light text-muted border px-2.5 py-1.5 small d-none d-md-inline-flex align-items-center">
               <i className="bi bi-shield-check text-success me-1"></i> Clinical Document Workflow
             </span>
-            <a href="/login" className="text-decoration-none text-muted small fw-medium">
+            <a href="/login" className="text-decoration-none text-muted small fw-medium text-nowrap">
               &larr; Back to home
             </a>
           </div>

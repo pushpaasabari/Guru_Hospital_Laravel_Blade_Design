@@ -637,11 +637,11 @@ export default function AdmissionsEdit({ admission, clinicalStaff = [] }: Props)
         </div>
 
         {/* Action Bar */}
-        <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 pb-2">
+        <div className="fg-stage-footer-bar d-flex flex-wrap justify-content-between align-items-center gap-2 pb-2">
           <Link href="/admissions" className="btn btn-outline-secondary">
             Cancel
           </Link>
-          <div className="d-flex flex-wrap gap-2">
+          <div className="fg-stage-footer-actions d-flex flex-wrap gap-2">
             <button
               type="button"
               onClick={handleSaveOnly}

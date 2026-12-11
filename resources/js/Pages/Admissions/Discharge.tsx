@@ -882,11 +882,11 @@ export default function AdmissionsDischarge({
         </div>
 
         {/* Action Bar */}
-        <div className="d-flex justify-content-between align-items-center pb-5">
+        <div className="fg-stage-footer-bar d-flex justify-content-between align-items-center pb-5">
           <Link href={`/admissions/${admission.id}/surgery`} className="btn btn-outline-secondary">
             <i className="bi bi-arrow-left me-1"></i> Back to Stage 4: {isNonSurgicalWorkflow(admission.surgery_type) ? 'Clinical Notes' : 'Labour / Surgery'}
           </Link>
-          <div className="d-flex flex-wrap gap-2">
+          <div className="fg-stage-footer-actions d-flex flex-wrap gap-2">
             <button
               type="button"
               onClick={handleSaveOnly}
