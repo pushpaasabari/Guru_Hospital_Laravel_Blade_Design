@@ -39,12 +39,15 @@ class DocumentPackController extends Controller
         $investigationRows = DischargeSummaryFormatter::groupInvestigationsForGrid($investigations);
         $investigationGroups = DischargeSummaryFormatter::groupInvestigationsForMatrix($investigations);
 
+        $isMedical = $admission->isMedical();
+        $hasStent = !$isMedical && DischargeSummaryFormatter::hasStent($admission);
+
         $digitalSummary = [
             'resolved_mrd_no' => $admission->resolved_mrd_no,
             'admission_at_formatted' => $admission->admission_at?->format('d.m.Y, h:i A') ?? '—',
             'procedure_at_formatted' => $admission->procedure_at?->format('d.m.Y, h:i A') ?? '—',
             'discharge_at_formatted' => $admission->discharge_at?->format('d.m.Y, h:i A') ?? '—',
-            'stent_removal_date_formatted' => DischargeSummaryFormatter::resolveStentRemovalDate($admission),
+            'stent_removal_date_formatted' => $isMedical ? '' : DischargeSummaryFormatter::resolveStentRemovalDate($admission),
             'consultant_with_degree' => $admission->consultant_with_degree,
             'doctor_stamp_details' => $admission->doctor_stamp_details,
             'insurance_details' => $admission->insurance_details_list,
@@ -54,9 +57,9 @@ class DocumentPackController extends Controller
             'surgery_performed' => DischargeSummaryFormatter::formatSurgeryPerformed($admission),
             'procedure_note_html' => DischargeSummaryFormatter::formatProcedureNoteHtml($admission->procedure_note),
             'postoperative_orders' => $admission->formatted_postoperative_orders,
-            'has_stent' => DischargeSummaryFormatter::hasStent($admission),
-            'stent_notice_en' => DischargeSummaryFormatter::getStentRemovalNoticeEn($admission),
-            'stent_notice_ta' => DischargeSummaryFormatter::getStentRemovalNoticeTa($admission),
+            'has_stent' => $hasStent,
+            'stent_notice_en' => $isMedical ? null : DischargeSummaryFormatter::getStentRemovalNoticeEn($admission),
+            'stent_notice_ta' => $isMedical ? null : DischargeSummaryFormatter::getStentRemovalNoticeTa($admission),
             'newborn_cards' => $admission->formatted_newborns,
             'medications' => $admission->formatted_medications,
             'condition' => $admission->formatted_condition,

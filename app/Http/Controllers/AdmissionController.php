@@ -48,6 +48,7 @@ class AdmissionController extends Controller
         $newborns = $validated['newborns'] ?? [];
         unset($validated['newborns']);
 
+        $validated = $this->clearMedicalDisallowedFields($validated);
         $validated = $this->resolveAssistedBy($validated);
         $validated['created_by'] = $request->user()->id;
         $validated['status'] = 'draft';
@@ -107,6 +108,7 @@ class AdmissionController extends Controller
         $newborns = $validated['newborns'] ?? [];
         unset($validated['newborns']);
 
+        $validated = $this->clearMedicalDisallowedFields($validated, $admission);
         $validated = $this->resolveAssistedBy($validated);
         $oldData = $admission->toArray();
 
@@ -216,6 +218,7 @@ class AdmissionController extends Controller
         $newborns = $validated['newborns'] ?? [];
         unset($validated['newborns']);
 
+        $validated = $this->clearMedicalDisallowedFields($validated, $admission);
         $validated = $this->resolveAssistedBy($validated);
         $oldData = $admission->toArray();
 
@@ -410,6 +413,18 @@ class AdmissionController extends Controller
 
         return redirect()->route('admissions.edit', $admission)
             ->with('status', 'New revision created. You may now modify the clinical records and submit for re-approval.');
+    }
+
+    private function clearMedicalDisallowedFields(array $validated, ?Admission $admission = null): array
+    {
+        $workflow = $validated['surgery_type'] ?? $admission?->surgery_type;
+        if ($workflow === Admission::WORKFLOW_MEDICAL) {
+            $validated['surgeon'] = null;
+            $validated['assisted_surgeon'] = null;
+            $validated['stent_removal_date'] = null;
+        }
+
+        return $validated;
     }
 
     private function resolveAssistedBy(array $validated): array

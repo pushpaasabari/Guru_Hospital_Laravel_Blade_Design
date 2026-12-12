@@ -131,12 +131,12 @@
                                     {{ collect([$item->post_surgery_diet ? 'Diet: ' . $item->post_surgery_diet : null, $item->post_surgery_activity ? 'Activity: ' . $item->post_surgery_activity : null])->filter()->implode(' | ') }}
                                 </div>
                             @endif
-                            @if($item->follow_up || $item->suture_removal_date || $item->stent_removal_date)
+                            @if($item->follow_up || $item->suture_removal_date || (!$item->isMedical() && $item->stent_removal_date))
                                 <div class="meta-line" style="color: #0369a1; margin-top: 2px;">
                                     {{ collect([
                                         $item->follow_up ? 'Follow-up: ' . \Illuminate\Support\Str::limit(trim($item->follow_up), 70) : null,
                                         $item->suture_removal_date ? 'Suture Removal: ' . $item->suture_removal_date->format('d.m.Y') : null,
-                                        $item->stent_removal_date ? 'Stent Removal: ' . $item->stent_removal_date->format('d.m.Y') : null,
+                                        !$item->isMedical() && $item->stent_removal_date ? 'Stent Removal: ' . $item->stent_removal_date->format('d.m.Y') : null,
                                     ])->filter()->implode(' • ') }}
                                 </div>
                             @endif

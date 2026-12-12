@@ -240,9 +240,9 @@ function ProcedureAndTeamBlock({ item }: { item: DayRecord }) {
         )}
       </div>
 
-      {(item.surgeon || item.assisted_surgeon || item.anaesthetist || item.pediatrician_name) && (
+      {((item.surgery_type !== 'medical' && (item.surgeon || item.assisted_surgeon)) || item.anaesthetist || item.pediatrician_name || item.staff_nurse || item.ot_technician) && (
         <div className="text-muted" style={{ fontSize: '11px', lineHeight: 1.35 }}>
-          {item.surgeon && (
+          {item.surgery_type !== 'medical' && item.surgeon && (
             <div>
               <strong>{isNatDel ? 'Delivered By:' : 'Surgeon:'}</strong> <span className="text-dark">{item.surgeon}</span>
               {item.assisted_surgeon ? ` (Asst: ${item.assisted_surgeon})` : ''}
@@ -567,12 +567,12 @@ export default function DayReportSectionTable({ sectionKey, items, censusDate }:
                                 .join(' | ')}
                             </div>
                           )}
-                          {(item.follow_up || item.resolved_review_date || item.suture_removal_date || item.stent_removal_date) && (
+                          {(item.follow_up || item.resolved_review_date || item.suture_removal_date || (item.surgery_type !== 'medical' && item.stent_removal_date)) && (
                             <div className="text-primary mt-1" style={{ fontSize: '11px' }}>
                               {[
                                 item.follow_up ? `Follow-up: ${truncateText(item.follow_up, 60)}` : null,
                                 item.suture_removal_date ? `Suture Removal: ${formatDate(item.suture_removal_date)}` : null,
-                                item.stent_removal_date ? `Stent Removal: ${formatDate(item.stent_removal_date)}` : null,
+                                item.surgery_type !== 'medical' && item.stent_removal_date ? `Stent Removal: ${formatDate(item.stent_removal_date)}` : null,
                               ]
                                 .filter(Boolean)
                                 .join(' • ')}

@@ -334,9 +334,12 @@
 {{-- Letterhead Space (First page of OT notes only) --}}
 <div style="height: 40mm;"></div>
 
-@php $isNatDel = $admission->isNaturalDelivery(); @endphp
+@php
+    $isNatDel = $admission->isNaturalDelivery();
+    $isMedical = $admission->isMedical();
+@endphp
 <div style="text-align: center; margin-top: 4px; margin-bottom: 22px;">
-    <div style="font-size: 14pt; font-weight: bold; text-decoration: underline; text-transform: uppercase; letter-spacing: 0.5px;">{{ $isNatDel ? 'LABOUR / DELIVERY NOTES' : 'OPERATION THEATRE NOTES' }}</div>
+    <div style="font-size: 14pt; font-weight: bold; text-decoration: underline; text-transform: uppercase; letter-spacing: 0.5px;">{{ $isNatDel ? 'LABOUR / DELIVERY NOTES' : ($isMedical ? 'MEDICAL / CLINICAL PROCEDURE NOTES' : 'OPERATION THEATRE NOTES') }}</div>
 </div>
 
 <table style="width: 100%; border-collapse: collapse; margin-bottom: 4px; font-size: 10pt;">
@@ -359,7 +362,7 @@
     <tr>
         <td style="font-weight: bold;">CONSULTANT</td>
         <td style="font-weight: bold; text-align: center;">:</td>
-        <td>{{ $admission->consultant ?: ($admission->surgeon ?: '') }}</td>
+        <td>{{ $admission->consultant ?: ((!$isMedical ? $admission->surgeon : '') ?: '') }}</td>
         <td style="font-weight: bold;">PHONE</td>
         <td style="font-weight: bold; text-align: center;">:</td>
         <td>{{ $admission->contact ?? '' }}</td>
@@ -381,7 +384,7 @@
         <td style="width: 81%;">{{ $admission->address ?? '' }}</td>
     </tr>
     <tr>
-        <td style="font-weight: bold;">{{ $isNatDel ? 'DELIVERY DATE' : 'DATE OF SURGERY' }}</td>
+        <td style="font-weight: bold;">{{ $isNatDel ? 'DELIVERY DATE' : ($isMedical ? 'PROCEDURE DATE' : 'DATE OF SURGERY') }}</td>
         <td style="font-weight: bold; text-align: center;">:</td>
         <td>{{ $admission->procedure_at?->format('d.m.Y h:i a') ?? '' }}</td>
     </tr>
@@ -394,7 +397,7 @@
         <td style="width: 81%;">{{ $admission->diagnosis }}</td>
     </tr>
     <tr>
-        <td style="font-weight: bold;">{{ $isNatDel ? 'MODE OF DELIVERY' : 'PROCEDURE DONE' }}</td>
+        <td style="font-weight: bold;">{{ $isNatDel ? 'MODE OF DELIVERY' : ($isMedical ? 'CLINICAL PROCEDURE DONE' : 'PROCEDURE DONE') }}</td>
         <td style="font-weight: bold; text-align: center;">:</td>
         <td>{{ $admission->procedure_done ?? '' }}</td>
     </tr>
@@ -402,32 +405,32 @@
 
 <table style="width: 100%; border-collapse: collapse; margin-top: 6px; margin-bottom: 6px; font-size: 10pt;">
     <tr>
-        <td style="font-weight: bold; width: 16%;">{{ $isNatDel ? 'DELIVERY' : 'SURGERY' }}</td>
+        <td style="font-weight: bold; width: 16%;">{{ $isNatDel ? 'DELIVERY' : ($isMedical ? 'MEDICAL PROCEDURE' : 'SURGERY') }}</td>
         <td style="font-weight: bold; width: 3%; text-align: center;">:</td>
-        <td colspan="4" style="font-weight: bold;">{{ $admission->procedure_name ?: ($isNatDel ? 'NORMAL VAGINAL DELIVERY' : 'ELECTIVE LSCS') }}</td>
+        <td colspan="4" style="font-weight: bold;">{{ $admission->procedure_name ?: ($isNatDel ? 'NORMAL VAGINAL DELIVERY' : ($isMedical ? ($admission->procedure_done ?: 'MEDICAL / CONSERVATIVE MANAGEMENT') : 'ELECTIVE LSCS')) }}</td>
     </tr>
     <tr>
-        <td style="font-weight: bold; width: 16%;">{{ $isNatDel ? 'DELIVERED BY' : 'SURGEON' }}</td>
+        <td style="font-weight: bold; width: 16%;">{{ $isNatDel ? 'DELIVERED BY' : ($isMedical ? 'ATTENDING PHYSICIAN' : 'SURGEON') }}</td>
         <td style="font-weight: bold; width: 3%; text-align: center;">:</td>
-        <td style="width: 33%;">{{ $admission->surgeon ?: ($admission->consultant ?: '') }}</td>
+        <td style="width: 33%;">{{ $isMedical ? ($admission->consultant ?: '') : ($admission->surgeon ?: ($admission->consultant ?: '')) }}</td>
         <td style="font-weight: bold; width: 15%;">{{ $isNatDel ? 'ANAESTHETIST' : 'ANESTHETIST' }}</td>
         <td style="font-weight: bold; text-align: center; width: 3%;">:</td>
         <td style="width: 30%;">{{ $admission->anaesthetist ?? '' }}</td>
     </tr>
     <tr>
-        <td style="font-weight: bold;">{{ $isNatDel ? 'ASSISTED BY / S/N' : 'ASSISTANT BY S/N' }}</td>
+        <td style="font-weight: bold;">{{ $isNatDel ? 'ASSISTED BY / S/N' : ($isMedical ? 'CLINICAL STAFF / S/N' : 'ASSISTANT BY S/N') }}</td>
         <td style="font-weight: bold; text-align: center;">:</td>
-        <td>{{ $admission->assisted_surgeon ?: ($admission->assisted_by ?: ($admission->staff_nurse ?: ($admission->assistant ?: ''))) }}</td>
-        <td style="font-weight: bold;">{{ $isNatDel ? 'ANALGESIA / LA' : 'ANESTHESIA TYPE' }}</td>
+        <td>{{ $isMedical ? ($admission->assisted_by ?: ($admission->staff_nurse ?: ($admission->assistant ?: ''))) : ($admission->assisted_surgeon ?: ($admission->assisted_by ?: ($admission->staff_nurse ?: ($admission->assistant ?: '')))) }}</td>
+        <td style="font-weight: bold;">{{ $isNatDel ? 'ANALGESIA / LA' : ($isMedical ? 'SEDATION / ANALGESIA' : 'ANESTHESIA TYPE') }}</td>
         <td style="font-weight: bold; text-align: center;">:</td>
-        <td>{{ $admission->anaesthesia_type ?: ($isNatDel ? 'Local Infiltration / None' : 'Spinal') }}</td>
+        <td>{{ $admission->anaesthesia_type ?: ($isNatDel ? 'Local Infiltration / None' : ($isMedical ? 'Nil' : 'Spinal')) }}</td>
     </tr>
-    @if($admission->ot_technician || $admission->assisted_anaesthetist || ($admission->assisted_surgeon && $admission->staff_nurse))
+    @if($admission->ot_technician || $admission->assisted_anaesthetist || ((!$isMedical && $admission->assisted_surgeon) && $admission->staff_nurse))
     <tr>
-        <td style="font-weight: bold;">{{ $admission->assisted_surgeon && $admission->staff_nurse ? 'STAFF NURSE' : ($admission->ot_technician ? 'OT TECHNICIAN' : 'ASST. ANAESTHETIST') }}</td>
+        <td style="font-weight: bold;">{{ (!$isMedical && $admission->assisted_surgeon) && $admission->staff_nurse ? 'STAFF NURSE' : ($admission->ot_technician ? 'OT TECHNICIAN' : 'ASST. ANAESTHETIST') }}</td>
         <td style="font-weight: bold; text-align: center;">:</td>
-        <td>{{ $admission->assisted_surgeon && $admission->staff_nurse ? $admission->staff_nurse : ($admission->ot_technician ?: $admission->assisted_anaesthetist) }}</td>
-        @if($admission->assisted_anaesthetist && ($admission->ot_technician || ($admission->assisted_surgeon && $admission->staff_nurse)))
+        <td>{{ (!$isMedical && $admission->assisted_surgeon) && $admission->staff_nurse ? $admission->staff_nurse : ($admission->ot_technician ?: $admission->assisted_anaesthetist) }}</td>
+        @if($admission->assisted_anaesthetist && ($admission->ot_technician || ((!$isMedical && $admission->assisted_surgeon) && $admission->staff_nurse)))
             <td style="font-weight: bold;">ASST. ANESTHETIST</td>
             <td style="font-weight: bold; text-align: center;">:</td>
             <td>{{ $admission->assisted_anaesthetist }}</td>
@@ -439,15 +442,17 @@
 </table>
 
 <div style="margin-top: 10px; font-size: 10pt;">
-    <div style="font-weight: bold; margin-bottom: 2px;">{{ $isNatDel ? 'DELIVERY NOTE :' : 'PROCEDURE NOTE :' }}</div>
+    <div style="font-weight: bold; margin-bottom: 2px;">{{ $isNatDel ? 'DELIVERY NOTE :' : ($isMedical ? 'CLINICAL PROCEDURE NOTE :' : 'PROCEDURE NOTE :') }}</div>
     @if($admission->procedure_note)
         <div style="text-align: justify; line-height: 1.45; margin-bottom: 6px;">
             {!! nl2br(e($admission->procedure_note)) !!}
         </div>
     @endif
-    <div style="font-weight: bold; margin-top: 6px; margin-bottom: 2px;">
-        {{ $isNatDel ? 'EPISIOTOMY / TEAR :' : 'INCISION :' }} @if($admission->incision)<span style="font-weight: normal;">{!! nl2br(e($admission->incision)) !!}</span>@endif
-    </div>
+    @if(!$isMedical || $admission->incision)
+        <div style="font-weight: bold; margin-top: 6px; margin-bottom: 2px;">
+            {{ $isNatDel ? 'EPISIOTOMY / TEAR :' : ($isMedical ? 'APPROACH / ACCESS :' : 'INCISION :') }} @if($admission->incision)<span style="font-weight: normal;">{!! nl2br(e($admission->incision)) !!}</span>@endif
+        </div>
+    @endif
 </div>
 
 <div style="margin-top: 6px; font-size: 10pt;">
@@ -509,14 +514,14 @@
 @endif
 
 <div style="margin-top: 6px; font-size: 10pt;">
-    <div style="font-weight: bold; margin-bottom: 2px;">{{ $isNatDel ? 'POST-DELIVERY ORDERS :' : 'POST-OPERATIVE ORDERS :' }}</div>
+    <div style="font-weight: bold; margin-bottom: 2px;">{{ $isNatDel ? 'POST-DELIVERY ORDERS :' : ($isMedical ? 'CLINICAL / TREATMENT ORDERS :' : 'POST-OPERATIVE ORDERS :') }}</div>
     @if($admission->postoperative_orders)
         <div style="text-align: justify; margin-bottom: 6px;">{!! nl2br(e($admission->postoperative_orders)) !!}</div>
     @endif
 </div>
 
 <div style="text-align: right; margin-top: 40px; padding-top: 15px; page-break-inside: avoid;">
-    <span style="font-weight: bold; font-size: 10.5pt; letter-spacing: 0.5px;">{{ $isNatDel ? 'OBSTETRICIAN / DOCTOR SEAL & SIGNATURE' : 'SURGEON SEAL & SIGNATURE' }}</span>
+    <span style="font-weight: bold; font-size: 10.5pt; letter-spacing: 0.5px;">{{ $isNatDel ? 'OBSTETRICIAN / DOCTOR SEAL & SIGNATURE' : ($isMedical ? 'ATTENDING PHYSICIAN SEAL & SIGNATURE' : 'SURGEON SEAL & SIGNATURE') }}</span>
 </div>
 
 <!-- ========================================== -->

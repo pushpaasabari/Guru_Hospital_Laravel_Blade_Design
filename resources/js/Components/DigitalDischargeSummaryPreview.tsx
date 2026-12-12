@@ -204,8 +204,9 @@ export default function DigitalDischargeSummaryPreview({
 
   const deptSubtitle = [admission.department || null, schemeLabel].filter(Boolean).join(' | ');
   const mrdNo = digitalSummary?.resolved_mrd_no || resolveMrdNo(admission.mrd_no, admission.ip_no) || '—';
+  const isMedical = admission.surgery_type === 'medical';
   const consultantName =
-    digitalSummary?.consultant_with_degree || admission.consultant || admission.surgeon || '—';
+    digitalSummary?.consultant_with_degree || admission.consultant || (!isMedical ? admission.surgeon : '') || '—';
   const insItems = digitalSummary?.insurance_details ?? getInsuranceDetailsList(admission);
 
   const rawComplaints =
@@ -261,11 +262,17 @@ export default function DigitalDischargeSummaryPreview({
   const surgeryCells: Array<{ lbl: string; val: string; bold: boolean }> = [];
   const procPerf = digitalSummary?.surgery_performed || formatSurgeryPerformed(admission);
   if (isFilled(procPerf)) {
-    surgeryCells.push({ lbl: isNatDel ? 'Mode of Delivery' : 'Procedure Performed', val: procPerf, bold: true });
+    surgeryCells.push({
+      lbl: isNatDel ? 'Mode of Delivery' : isMedical ? 'Clinical / Medical Procedure' : 'Procedure Performed',
+      val: procPerf,
+      bold: true,
+    });
   }
-  const surgeonVal = admission.surgeon || admission.consultant;
-  if (isFilled(surgeonVal)) {
-    surgeryCells.push({ lbl: isNatDel ? 'Delivered By / Obstetrician' : 'Surgeon', val: surgeonVal, bold: true });
+  if (!isMedical) {
+    const surgeonVal = admission.surgeon || admission.consultant;
+    if (isFilled(surgeonVal)) {
+      surgeryCells.push({ lbl: isNatDel ? 'Delivered By / Obstetrician' : 'Surgeon', val: surgeonVal, bold: true });
+    }
   }
   const anaesthVal = admission.anaesthetist
     ? `${admission.anaesthetist}${admission.anaesthesia_type ? ` (${admission.anaesthesia_type})` : ''}`
@@ -273,13 +280,23 @@ export default function DigitalDischargeSummaryPreview({
   if (isFilled(anaesthVal)) {
     surgeryCells.push({ lbl: isNatDel ? 'Analgesia / Anaesthesia' : 'Anaesthetist & Type', val: anaesthVal, bold: false });
   }
-  const assistedVal = admission.assisted_surgeon || admission.assisted_by || admission.assistant;
+  const assistedVal = isMedical
+    ? admission.assisted_by || admission.assistant
+    : admission.assisted_surgeon || admission.assisted_by || admission.assistant;
   if (isFilled(assistedVal)) {
-    surgeryCells.push({ lbl: isNatDel ? 'Assisted By / Staff' : 'Assisted Surgeon / Staff', val: assistedVal, bold: false });
+    surgeryCells.push({
+      lbl: isNatDel ? 'Assisted By / Staff' : isMedical ? 'Clinical / Nursing Assistance' : 'Assisted Surgeon / Staff',
+      val: assistedVal,
+      bold: false,
+    });
   }
   const nurseOtVal = [admission.staff_nurse, admission.ot_technician].filter(Boolean).join(' / ');
   if (isFilled(nurseOtVal)) {
-    surgeryCells.push({ lbl: isNatDel ? 'Labour Nurse / Assistant' : 'Scrub Nurse / OT Tech', val: nurseOtVal, bold: false });
+    surgeryCells.push({
+      lbl: isNatDel ? 'Labour Nurse / Assistant' : isMedical ? 'Ward Nurse / Technician' : 'Scrub Nurse / OT Tech',
+      val: nurseOtVal,
+      bold: false,
+    });
   }
   if (isFilled(admission.pediatrician_name)) {
     surgeryCells.push({ lbl: 'Pediatrician', val: admission.pediatrician_name, bold: false });
@@ -288,7 +305,11 @@ export default function DigitalDischargeSummaryPreview({
     .filter(Boolean)
     .join(' | ');
   if (isFilled(incSpecVal)) {
-    surgeryCells.push({ lbl: isNatDel ? 'Episiotomy / Placenta' : 'Incision / Specimen', val: incSpecVal, bold: false });
+    surgeryCells.push({
+      lbl: isNatDel ? 'Episiotomy / Placenta' : isMedical ? 'Approach / Specimen' : 'Incision / Specimen',
+      val: incSpecVal,
+      bold: false,
+    });
   }
   const drainBloodComp = [
     admission.drain,
@@ -373,11 +394,12 @@ export default function DigitalDischargeSummaryPreview({
       : addCalendarDaysFormatted(admission.discharge_at, 30));
 
   const hasStent =
-    digitalSummary?.has_stent ??
-    (Boolean(admission.stent_removal_date) ||
-      /\bstent\b/i.test(
-        `${admission.procedure_name || ''} ${admission.procedure_done || ''} ${admission.procedure_note || ''} ${admission.findings || ''} ${admission.drain || ''} ${admission.discharge_advice || ''} ${admission.follow_up || ''}`
-      ));
+    !isMedical &&
+    (digitalSummary?.has_stent ??
+      (Boolean(admission.stent_removal_date) ||
+        /\bstent\b/i.test(
+          `${admission.procedure_name || ''} ${admission.procedure_done || ''} ${admission.procedure_note || ''} ${admission.findings || ''} ${admission.drain || ''} ${admission.discharge_advice || ''} ${admission.follow_up || ''}`
+        )));
 
   const tamilNote = adviceData.tamil_note || surgAdvice?.tamil_note || '';
   const doctorDesignation = [
@@ -663,7 +685,9 @@ export default function DigitalDischargeSummaryPreview({
         {/* 7. Surgery / Delivery Details */}
         {hasSurgeryDetails && (
           <>
-            <div className="a4-section-hdr">{isNatDel ? 'Delivery / Labour Details' : 'Surgery / Procedures'}</div>
+            <div className="a4-section-hdr">
+              {isNatDel ? 'Delivery / Labour Details' : isMedical ? 'Medical / Clinical Procedure' : 'Surgery / Procedures'}
+            </div>
             <div className="a4-grid-3">
               {surgeryCells.map((cell, idx) => (
                 <div key={idx} className="a4-grid-cell">
@@ -680,7 +704,9 @@ export default function DigitalDischargeSummaryPreview({
                     }`,
                   }}
                 >
-                  <span className="a4-lbl">{isNatDel ? 'Delivery / Clinical Findings' : 'Intra-operative Findings'}</span>
+                  <span className="a4-lbl">
+                    {isNatDel ? 'Delivery / Clinical Findings' : isMedical ? 'Clinical Findings / Assessment' : 'Intra-operative Findings'}
+                  </span>
                   <div className="a4-val">
                     <ul className="a4-findings-list">
                       {findingsItems.map((item, idx) => (
@@ -721,12 +747,14 @@ export default function DigitalDischargeSummaryPreview({
         {(hasProcNote || hasPostOp) && (
           <>
             <div className="a4-section-hdr" style={{ marginTop: 0 }}>
-              {isNatDel ? 'Delivery & Post-Delivery Notes' : 'Operative & Postoperative Notes'}
+              {isNatDel ? 'Delivery & Post-Delivery Notes' : isMedical ? 'Clinical Procedure & Care Notes' : 'Operative & Postoperative Notes'}
             </div>
 
             {hasProcNote && (
               <div className="a4-outlined-card">
-                <span className="a4-lbl">{isNatDel ? 'Labour / Delivery Note' : 'Operative / Procedure Note'}</span>
+                <span className="a4-lbl">
+                  {isNatDel ? 'Labour / Delivery Note' : isMedical ? 'Medical / Clinical Procedure Note' : 'Operative / Procedure Note'}
+                </span>
                 <div className="a4-val a4-procedure-note">
                   {renderProcedureNote(admission.procedure_note)}
                 </div>
@@ -736,7 +764,7 @@ export default function DigitalDischargeSummaryPreview({
             {hasPostOp && (
               <div className="a4-outlined-card">
                 <span className="a4-lbl" style={{ marginBottom: '4px' }}>
-                  Immediate Postoperative Orders
+                  {isNatDel ? 'Immediate Post-Delivery Orders' : isMedical ? 'Immediate Clinical / Treatment Orders' : 'Immediate Postoperative Orders'}
                 </span>
                 <div className="table-responsive">
                   <table className="a4-table mb-0">
@@ -780,6 +808,7 @@ export default function DigitalDischargeSummaryPreview({
             </div>
           </div>
         ) : (
+          !isMedical &&
           tamilNote && (
             <div className="a4-tamil-card">
               <span className="a4-lbl" style={{ color: '#0F5C63' }}>

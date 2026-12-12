@@ -1,7 +1,10 @@
-@php $isNatDel = $item->isNaturalDelivery(); @endphp
-@if($item->surgeon || $item->assisted_surgeon || $item->pediatrician_name || $item->anaesthetist || $item->anaesthesia_type || $item->staff_nurse || $item->ot_technician)
+@php
+    $isNatDel = $item->isNaturalDelivery();
+    $isMedical = $item->isMedical();
+@endphp
+@if((!$isMedical && ($item->surgeon || $item->assisted_surgeon)) || $item->pediatrician_name || $item->anaesthetist || $item->anaesthesia_type || $item->staff_nurse || $item->ot_technician)
     <div style="margin-top: 3px;">
-        @if($item->surgeon)
+        @if(!$isMedical && $item->surgeon)
             <div class="team-row">
                 <span class="team-lbl">{{ $isNatDel ? 'Delivered By:' : 'Surgeon:' }}</span> {{ $item->surgeon }}
                 @if($item->assisted_surgeon) (Asst: {{ $item->assisted_surgeon }}) @endif

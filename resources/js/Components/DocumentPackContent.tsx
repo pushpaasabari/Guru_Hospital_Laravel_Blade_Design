@@ -216,7 +216,7 @@ export default function DocumentPackContent({
       case 'discharge_summary':
         return '1. Discharge Summary';
       case 'operation_notes':
-        return '2. Operation Theatre Notes';
+        return isMedical ? '2. Medical / Clinical Procedure Notes' : '2. Operation Theatre Notes';
       case 'mrd_form':
         return '3. MRD Inpatient Form';
       default:
@@ -271,6 +271,7 @@ export default function DocumentPackContent({
   };
 
   const isNatDel = isNaturalDeliveryCase(admission);
+  const isMedical = admission.surgery_type === 'medical';
 
   const getStatusBadgeClass = (status: string) => {
     switch (status) {
@@ -585,7 +586,7 @@ export default function DocumentPackContent({
             className={`btn py-1.5 px-3 fw-semibold ${activeDoc === 'operation_notes' ? 'btn-primary' : 'btn-outline-secondary'}`}
             onClick={() => setActiveDoc('operation_notes')}
           >
-            <i className="bi bi-journal-medical me-1"></i> 2. OT Notes
+            <i className="bi bi-journal-medical me-1"></i> {isMedical ? '2. Clinical Notes' : '2. OT Notes'}
           </button>
           <button
             type="button"
@@ -715,7 +716,7 @@ export default function DocumentPackContent({
             className="text-end text-muted small mb-2 no-print"
             style={{ fontSize: '10.5px', letterSpacing: '0.05em', fontWeight: 600 }}
           >
-            DOCUMENT 2 OF 3: OPERATION THEATRE NOTES
+            DOCUMENT 2 OF 3: {isMedical ? 'MEDICAL / CLINICAL PROCEDURE NOTES' : 'OPERATION THEATRE NOTES'}
           </div>
 
           <div
@@ -734,7 +735,11 @@ export default function DocumentPackContent({
                 className="fw-bold text-decoration-underline text-uppercase mb-0"
                 style={{ letterSpacing: '0.5px', fontSize: '14pt' }}
               >
-                {isNatDel ? 'LABOUR / DELIVERY NOTES' : 'OPERATION THEATRE NOTES'}
+                {isNatDel
+                  ? 'LABOUR / DELIVERY NOTES'
+                  : isMedical
+                  ? 'MEDICAL / CLINICAL PROCEDURE NOTES'
+                  : 'OPERATION THEATRE NOTES'}
               </h3>
             </div>
 
@@ -761,7 +766,7 @@ export default function DocumentPackContent({
                 <tr>
                   <td style={{ fontWeight: 'bold', padding: '2px 0' }}>CONSULTANT</td>
                   <td style={{ textAlign: 'center', fontWeight: 'bold', padding: '2px 6px' }}>:</td>
-                  <td style={{ padding: '2px 0' }}>{admission.consultant || admission.surgeon || ''}</td>
+                  <td style={{ padding: '2px 0' }}>{admission.consultant || (!isMedical ? admission.surgeon : '') || ''}</td>
                   <td style={{ fontWeight: 'bold', padding: '2px 0' }}>PHONE</td>
                   <td style={{ textAlign: 'center', fontWeight: 'bold', padding: '2px 6px' }}>:</td>
                   <td style={{ padding: '2px 0' }}>{admission.contact || ''}</td>
@@ -787,7 +792,9 @@ export default function DocumentPackContent({
                   <td style={{ width: '83%', padding: '2px 0' }}>{admission.address || ''}</td>
                 </tr>
                 <tr>
-                  <td style={{ fontWeight: 'bold', padding: '2px 0' }}>{isNatDel ? 'DELIVERY DATE' : 'DATE OF SURGERY'}</td>
+                  <td style={{ fontWeight: 'bold', padding: '2px 0' }}>
+                    {isNatDel ? 'DELIVERY DATE' : isMedical ? 'PROCEDURE DATE' : 'DATE OF SURGERY'}
+                  </td>
                   <td style={{ textAlign: 'center', fontWeight: 'bold', padding: '2px 6px' }}>:</td>
                   <td style={{ padding: '2px 0' }}>{formatOtSurgeryDateTime(admission.procedure_at)}</td>
                 </tr>
@@ -802,7 +809,9 @@ export default function DocumentPackContent({
                   <td style={{ width: '83%', padding: '2px 0' }}>{admission.diagnosis}</td>
                 </tr>
                 <tr>
-                  <td style={{ fontWeight: 'bold', padding: '2px 0' }}>{isNatDel ? 'MODE OF DELIVERY' : 'PROCEDURE DONE'}</td>
+                  <td style={{ fontWeight: 'bold', padding: '2px 0' }}>
+                    {isNatDel ? 'MODE OF DELIVERY' : isMedical ? 'CLINICAL PROCEDURE DONE' : 'PROCEDURE DONE'}
+                  </td>
                   <td style={{ textAlign: 'center', fontWeight: 'bold', padding: '2px 6px' }}>:</td>
                   <td style={{ padding: '2px 0' }}>{admission.procedure_done || admission.procedure_name || ''}</td>
                 </tr>
@@ -812,38 +821,71 @@ export default function DocumentPackContent({
             <table className="ot-table mt-2" style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '4px' }}>
               <tbody>
                 <tr>
-                  <td style={{ width: '15%', fontWeight: 'bold', padding: '2px 0' }}>{isNatDel ? 'DELIVERY' : 'SURGERY'}</td>
+                  <td style={{ width: '15%', fontWeight: 'bold', padding: '2px 0' }}>
+                    {isNatDel ? 'DELIVERY' : isMedical ? 'MEDICAL PROCEDURE' : 'SURGERY'}
+                  </td>
                   <td style={{ width: '15px', textAlign: 'center', fontWeight: 'bold', padding: '2px 6px' }}>:</td>
                   <td colSpan={4} style={{ padding: '2px 0' }}>
-                    <strong>{admission.procedure_name || (isNatDel ? 'NORMAL VAGINAL DELIVERY' : 'ELECTIVE LSCS')}</strong>
+                    <strong>
+                      {admission.procedure_name ||
+                        (isNatDel
+                          ? 'NORMAL VAGINAL DELIVERY'
+                          : isMedical
+                          ? admission.procedure_done || 'MEDICAL / CONSERVATIVE MANAGEMENT'
+                          : 'ELECTIVE LSCS')}
+                    </strong>
                   </td>
                 </tr>
                 <tr>
-                  <td style={{ width: '15%', fontWeight: 'bold', padding: '2px 0' }}>{isNatDel ? 'DELIVERED BY' : 'SURGEON'}</td>
+                  <td style={{ width: '15%', fontWeight: 'bold', padding: '2px 0' }}>
+                    {isNatDel ? 'DELIVERED BY' : isMedical ? 'ATTENDING PHYSICIAN' : 'SURGEON'}
+                  </td>
                   <td style={{ width: '15px', textAlign: 'center', fontWeight: 'bold', padding: '2px 6px' }}>:</td>
-                  <td style={{ width: '35%', padding: '2px 0' }}>{admission.surgeon || admission.consultant || ''}</td>
+                  <td style={{ width: '35%', padding: '2px 0' }}>
+                    {isMedical ? admission.consultant || '' : admission.surgeon || admission.consultant || ''}
+                  </td>
                   <td style={{ width: '15%', fontWeight: 'bold', padding: '2px 0' }}>ANESTHETIST</td>
                   <td style={{ width: '15px', textAlign: 'center', fontWeight: 'bold', padding: '2px 6px' }}>:</td>
                   <td style={{ width: '33%', padding: '2px 0' }}>{admission.anaesthetist || ''}</td>
                 </tr>
                 <tr>
-                  <td style={{ fontWeight: 'bold', padding: '2px 0' }}>{isNatDel ? 'ASSISTED BY / S/N' : 'ASSISTANT BY S/N'}</td>
+                  <td style={{ fontWeight: 'bold', padding: '2px 0' }}>
+                    {isNatDel ? 'ASSISTED BY / S/N' : isMedical ? 'CLINICAL STAFF / S/N' : 'ASSISTANT BY S/N'}
+                  </td>
                   <td style={{ textAlign: 'center', fontWeight: 'bold', padding: '2px 6px' }}>:</td>
-                  <td style={{ padding: '2px 0' }}>{admission.assisted_surgeon || admission.assisted_by || admission.staff_nurse || admission.assistant || ''}</td>
-                  <td style={{ fontWeight: 'bold', padding: '2px 0' }}>{isNatDel ? 'ANALGESIA / LA' : 'ANESTHESIA TYPE'}</td>
+                  <td style={{ padding: '2px 0' }}>
+                    {isMedical
+                      ? admission.assisted_by || admission.staff_nurse || admission.assistant || ''
+                      : admission.assisted_surgeon || admission.assisted_by || admission.staff_nurse || admission.assistant || ''}
+                  </td>
+                  <td style={{ fontWeight: 'bold', padding: '2px 0' }}>
+                    {isNatDel ? 'ANALGESIA / LA' : isMedical ? 'SEDATION / ANALGESIA' : 'ANESTHESIA TYPE'}
+                  </td>
                   <td style={{ textAlign: 'center', fontWeight: 'bold', padding: '2px 6px' }}>:</td>
-                  <td style={{ padding: '2px 0' }}>{admission.anaesthesia_type || (isNatDel ? 'Local Infiltration / None' : 'Spinal')}</td>
+                  <td style={{ padding: '2px 0' }}>
+                    {admission.anaesthesia_type ||
+                      (isNatDel ? 'Local Infiltration / None' : isMedical ? 'Nil' : 'Spinal')}
+                  </td>
                 </tr>
-                {(admission.ot_technician || admission.assisted_anaesthetist || (admission.assisted_surgeon && admission.staff_nurse)) && (
+                {(admission.ot_technician ||
+                  admission.assisted_anaesthetist ||
+                  (!isMedical && admission.assisted_surgeon && admission.staff_nurse)) && (
                   <tr>
                     <td style={{ fontWeight: 'bold', padding: '2px 0' }}>
-                      {admission.assisted_surgeon && admission.staff_nurse ? 'STAFF NURSE' : (admission.ot_technician ? 'OT TECHNICIAN' : 'ASST. ANAESTHETIST')}
+                      {!isMedical && admission.assisted_surgeon && admission.staff_nurse
+                        ? 'STAFF NURSE'
+                        : admission.ot_technician
+                        ? 'OT TECHNICIAN'
+                        : 'ASST. ANAESTHETIST'}
                     </td>
                     <td style={{ textAlign: 'center', fontWeight: 'bold', padding: '2px 6px' }}>:</td>
                     <td style={{ padding: '2px 0' }}>
-                      {admission.assisted_surgeon && admission.staff_nurse ? admission.staff_nurse : (admission.ot_technician || admission.assisted_anaesthetist)}
+                      {!isMedical && admission.assisted_surgeon && admission.staff_nurse
+                        ? admission.staff_nurse
+                        : admission.ot_technician || admission.assisted_anaesthetist}
                     </td>
-                    {admission.assisted_anaesthetist && (admission.ot_technician || (admission.assisted_surgeon && admission.staff_nurse)) ? (
+                    {admission.assisted_anaesthetist &&
+                    (admission.ot_technician || (!isMedical && admission.assisted_surgeon && admission.staff_nurse)) ? (
                       <>
                         <td style={{ fontWeight: 'bold', padding: '2px 0' }}>ASST. ANESTHETIST</td>
                         <td style={{ textAlign: 'center', fontWeight: 'bold', padding: '2px 6px' }}>:</td>
@@ -859,16 +901,19 @@ export default function DocumentPackContent({
 
             <div className="mt-3">
               <div style={{ fontWeight: 'bold', fontSize: '10.5pt', marginTop: '6px', marginBottom: '2px' }}>
-                {isNatDel ? 'DELIVERY NOTE :' : 'PROCEDURE NOTE :'}
+                {isNatDel ? 'DELIVERY NOTE :' : isMedical ? 'CLINICAL PROCEDURE NOTE :' : 'PROCEDURE NOTE :'}
               </div>
               {admission.procedure_note && (
                 <div style={{ fontSize: '10.5pt', textAlign: 'justify', marginBottom: '6px', lineHeight: 1.45, whiteSpace: 'pre-line' }}>
                   {admission.procedure_note}
                 </div>
               )}
-              <div style={{ fontWeight: 'bold', fontSize: '10.5pt', marginTop: '6px', marginBottom: '2px' }}>
-                {isNatDel ? 'EPISIOTOMY / TEAR :' : 'INCISION :'} {admission.incision && <span style={{ fontWeight: 'normal' }}>{admission.incision}</span>}
-              </div>
+              {(!isMedical || admission.incision) && (
+                <div style={{ fontWeight: 'bold', fontSize: '10.5pt', marginTop: '6px', marginBottom: '2px' }}>
+                  {isNatDel ? 'EPISIOTOMY / TEAR :' : isMedical ? 'APPROACH / ACCESS :' : 'INCISION :'}{' '}
+                  {admission.incision && <span style={{ fontWeight: 'normal' }}>{admission.incision}</span>}
+                </div>
+              )}
             </div>
 
             {admission.findings && (
@@ -955,7 +1000,7 @@ export default function DocumentPackContent({
             {admission.postoperative_orders && (
               <div className="mt-2">
                 <div style={{ fontWeight: 'bold', fontSize: '10.5pt', marginTop: '6px', marginBottom: '2px' }}>
-                  {isNatDel ? 'POST-DELIVERY ORDERS :' : 'POST-OPERATIVE ORDERS :'}
+                  {isNatDel ? 'POST-DELIVERY ORDERS :' : isMedical ? 'CLINICAL / TREATMENT ORDERS :' : 'POST-OPERATIVE ORDERS :'}
                 </div>
                 <div style={{ fontSize: '10.5pt', textAlign: 'justify', marginBottom: '6px', lineHeight: 1.45, whiteSpace: 'pre-line' }}>
                   {admission.postoperative_orders}
@@ -965,11 +1010,15 @@ export default function DocumentPackContent({
 
             <div className="text-end mt-5 pt-4" style={{ pageBreakInside: 'avoid' }}>
               <span className="fw-bold" style={{ fontSize: '11pt', letterSpacing: '0.5px' }}>
-                {isNatDel ? 'OBSTETRICIAN / DOCTOR SEAL & SIGNATURE' : 'SURGEON SEAL & SIGNATURE'}
+                {isNatDel
+                  ? 'OBSTETRICIAN / DOCTOR SEAL & SIGNATURE'
+                  : isMedical
+                  ? 'ATTENDING PHYSICIAN SEAL & SIGNATURE'
+                  : 'SURGEON SEAL & SIGNATURE'}
               </span>
-              {(admission.surgeon || admission.consultant) && (
+              {(isMedical ? admission.consultant : admission.surgeon || admission.consultant) && (
                 <div style={{ fontSize: '9pt', color: '#444', marginTop: '4px' }}>
-                  {admission.surgeon || admission.consultant}
+                  {isMedical ? admission.consultant : admission.surgeon || admission.consultant}
                 </div>
               )}
             </div>

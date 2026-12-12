@@ -182,6 +182,7 @@ export default function AdmissionsSurgery({
     ])
   );
   const isDelivery = admission.surgery_type === 'delivery';
+  const isMedical = admission.surgery_type === 'medical';
   const isObservation = admission.surgery_type === 'observation';
   const isNonSurgical = isNonSurgicalWorkflow(admission.surgery_type);
 
@@ -235,8 +236,8 @@ export default function AdmissionsSurgery({
     procedure_name: admission.procedure_name || '',
     procedure_done: admission.procedure_done || '',
     icd_code: admission.icd_code || '',
-    surgeon: toUpperCaseValue(admission.surgeon || ''),
-    assisted_surgeon: toUpperCaseValue(admission.assisted_surgeon || ''),
+    surgeon: isMedical ? '' : toUpperCaseValue(admission.surgeon || ''),
+    assisted_surgeon: isMedical ? '' : toUpperCaseValue(admission.assisted_surgeon || ''),
     pediatrician_name: toUpperCaseValue(admission.pediatrician_name || ''),
     anaesthetist: toUpperCaseValue(admission.anaesthetist || ''),
     assisted_anaesthetist: toUpperCaseValue(admission.assisted_anaesthetist || ''),
@@ -253,7 +254,11 @@ export default function AdmissionsSurgery({
     specimen: admission.specimen || '',
     drain: admission.drain || '',
     postoperative_orders: admission.postoperative_orders || '',
-    stent_removal_date: admission.stent_removal_date ? String(admission.stent_removal_date).slice(0, 10) : '',
+    stent_removal_date: isMedical
+      ? ''
+      : admission.stent_removal_date
+      ? String(admission.stent_removal_date).slice(0, 10)
+      : '',
     newborns: initialNewborns,
     next_step: 'discharge',
   });
@@ -288,7 +293,7 @@ export default function AdmissionsSurgery({
     (admission.findings || '').match(/stent/i) ||
     (admission.drain || '').match(/stent/i)
   );
-  const [hasStent, setHasStent] = useState<boolean>(hasStentInText);
+  const [hasStent, setHasStent] = useState<boolean>(!isMedical && hasStentInText);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
   const [procedureSpecialtyTab, setProcedureSpecialtyTab] = useState<'all' | OperativeSpecialtyId>(() => {
     if (isDelivery) return 'obstetrics';
@@ -324,7 +329,7 @@ export default function AdmissionsSurgery({
     }) ||
       (deliveryMode === 'natural' && !/\b(lscs|caesarean|cesarean|c-section)\b/i.test(`${data.procedure_done} ${data.procedure_name}`)));
 
-  const teamLabels = getClinicalTeamLabels(isNaturalDelivery);
+  const teamLabels = getClinicalTeamLabels(isNaturalDelivery, isMedical);
 
   const handleDeliveryModeSwitch = (mode: 'surgical' | 'natural') => {
     setDeliveryMode(mode);
@@ -407,7 +412,7 @@ export default function AdmissionsSurgery({
       anaesthesia_type: tpl.anesthesiaType || prev.anaesthesia_type,
     }));
 
-    if (tpl.hasStent) {
+    if (!isMedical && tpl.hasStent) {
       setHasStent(true);
     }
 
@@ -441,7 +446,7 @@ export default function AdmissionsSurgery({
       );
       setSelectedTemplateId(matchedTpl ? String(matchedTpl.id) : preset.templateId);
     }
-    if (preset.hasStent) {
+    if (!isMedical && preset.hasStent) {
       setHasStent(true);
     }
     if (isDelivery) {
@@ -626,6 +631,13 @@ export default function AdmissionsSurgery({
     e.preventDefault();
     transform((current) => ({
       ...current,
+      ...(isMedical
+        ? {
+            surgeon: '',
+            assisted_surgeon: '',
+            stent_removal_date: '',
+          }
+        : {}),
       postoperative_orders: serializeOrders(orderRows),
       next_step: step,
     }));
@@ -721,14 +733,21 @@ export default function AdmissionsSurgery({
         <div className="card mb-4 border-0 shadow-sm">
           <div className="card-header bg-white py-3 fw-bold text-dark d-flex align-items-center justify-content-between">
             <div>
-              <span className="badge bg-primary me-2">4.1</span> Operation Theatre &amp; Procedure Schedule
+              <span className="badge bg-primary me-2">4.1</span>{' '}
+              {isObservation
+                ? 'Observation & Monitoring Schedule'
+                : isMedical
+                ? 'Medical / Clinical Procedure & Schedule'
+                : 'Operation Theatre & Procedure Schedule'}
             </div>
             <span className="text-muted small">Step 4 of 5</span>
           </div>
           <div className="card-body">
             <div className="row g-3">
               <div className="col-md-4">
-                <label className="form-label">Procedure / Delivery Date &amp; Time</label>
+                <label className="form-label">
+                  {isMedical ? 'Clinical Procedure Date & Time' : 'Procedure / Delivery Date & Time'}
+                </label>
                 <input
                   type="datetime-local"
                   className={`form-control ${errors.procedure_at ? 'is-invalid' : ''}`}
@@ -760,7 +779,9 @@ export default function AdmissionsSurgery({
 
               <div className={isDelivery ? 'col-md-4' : 'col-md-5'}>
                 <div className="d-flex justify-content-between align-items-center mb-1">
-                  <label className="form-label mb-0">Procedure / Surgery Name</label>
+                  <label className="form-label mb-0">
+                    {isMedical ? 'Medical / Clinical Procedure Name' : 'Procedure / Surgery Name'}
+                  </label>
                   {isAdmin && (
                     <Link
                       href="/procedure-templates"
@@ -789,7 +810,11 @@ export default function AdmissionsSurgery({
                   onBlur={() =>
                     setData('procedure_name', data.procedure_name.replace(/\s{2,}/g, ' ').trim())
                   }
-                  placeholder="e.g. Lower Segment Caesarean Section (LSCS) / Left URSL with DJ Stenting"
+                  placeholder={
+                    isMedical
+                      ? 'e.g. Conservative Medical Management / IV Antibiotic Therapy / Ascitic Tap'
+                      : 'e.g. Lower Segment Caesarean Section (LSCS) / Left URSL with DJ Stenting'
+                  }
                 />
                 <datalist id="procedure-name-datalist">
                   {procedureNameSuggestions.map((opt) => (
@@ -835,7 +860,9 @@ export default function AdmissionsSurgery({
               </div>
 
               <div className="col-12">
-                <label className="form-label">Procedure Done / Operation Summary</label>
+                <label className="form-label">
+                  {isMedical ? 'Clinical Procedure Done / Management Summary' : 'Procedure Done / Operation Summary'}
+                </label>
                 <input
                   type="text"
                   list="procedure-done-datalist"
@@ -845,7 +872,11 @@ export default function AdmissionsSurgery({
                   onBlur={() =>
                     setData('procedure_done', data.procedure_done.replace(/\s{2,}/g, ' ').trim())
                   }
-                  placeholder="e.g. Emergency LSCS with Pfannenstiel Incision & Bilateral Tubal Ligation"
+                  placeholder={
+                    isMedical
+                      ? 'e.g. Managed conservatively with IV antibiotics, fluids, and close vital monitoring'
+                      : 'e.g. Emergency LSCS with Pfannenstiel Incision & Bilateral Tubal Ligation'
+                  }
                 />
                 <datalist id="procedure-done-datalist">
                   {procedureDoneSuggestions.map((opt) => (
@@ -978,25 +1009,29 @@ export default function AdmissionsSurgery({
           <div className="card-body">
             <div className="row g-3">
               {([
-                {
-                  key: 'surgeon',
-                  label: teamLabels.primaryDoctorLabel,
-                  role: isNaturalDelivery ? 'delivery_conductor' : 'surgeon',
-                  placeholder: isNaturalDelivery ? '-- Select Delivery Doctor(s) / Midwife --' : '-- Select Surgeon(s) --',
-                },
-                {
-                  key: 'assisted_surgeon',
-                  label: teamLabels.assistantDoctorLabel,
-                  role: isNaturalDelivery ? 'delivery_assistant' : 'assisted_surgeon',
-                  placeholder: isNaturalDelivery ? '-- Select Assisted Doctor(s) / Nurse --' : '-- Select Assisted Surgeon(s) --',
-                },
+                ...(!isMedical
+                  ? ([
+                      {
+                        key: 'surgeon',
+                        label: teamLabels.primaryDoctorLabel,
+                        role: isNaturalDelivery ? 'delivery_conductor' : 'surgeon',
+                        placeholder: isNaturalDelivery ? '-- Select Delivery Doctor(s) / Midwife --' : '-- Select Surgeon(s) --',
+                      },
+                      {
+                        key: 'assisted_surgeon',
+                        label: teamLabels.assistantDoctorLabel,
+                        role: isNaturalDelivery ? 'delivery_assistant' : 'assisted_surgeon',
+                        placeholder: isNaturalDelivery ? '-- Select Assisted Doctor(s) / Nurse --' : '-- Select Assisted Surgeon(s) --',
+                      },
+                    ] as const)
+                  : []),
                 { key: 'anaesthetist', label: teamLabels.anaesthetistLabel, role: 'anaesthetist', placeholder: '-- Select Anaesthetist(s) --' },
                 { key: 'assisted_anaesthetist', label: teamLabels.assistedAnaesthetistLabel, role: 'assisted_anaesthetist', placeholder: '-- Select Assisted Anaesthetist(s) --' },
                 {
                   key: 'anaesthesia_type',
                   label: teamLabels.anaesthesiaTypeLabel,
                   kind: 'anesthesia',
-                  placeholder: isNaturalDelivery ? '-- Select Pain Relief / Local (if given) --' : '-- Select Anaesthesia Type(s) --',
+                  placeholder: isNaturalDelivery ? '-- Select Pain Relief / Local (if given) --' : isMedical ? '-- Select Sedation / Analgesia (Optional) --' : '-- Select Anaesthesia Type(s) --',
                 },
                 { key: 'staff_nurse', label: teamLabels.staffNurseLabel, role: 'staff_nurse', placeholder: '-- Select Staff Nurse(s) --' },
                 { key: 'ot_technician', label: teamLabels.otTechLabel, role: 'ot_technician', placeholder: '-- Select Technician(s) / Assistant --' },
@@ -1052,7 +1087,8 @@ export default function AdmissionsSurgery({
         <div className="card mb-4 border-0 shadow-sm">
           <div className="card-header bg-white py-3 fw-bold text-dark d-flex flex-wrap justify-content-between align-items-center gap-2">
             <div>
-              <span className="badge bg-primary me-2">4.3</span> Operative Narrative &amp; Clinical Findings
+              <span className="badge bg-primary me-2">4.3</span>{' '}
+              {isMedical ? 'Medical / Clinical Procedure Narrative & Findings' : 'Operative Narrative & Clinical Findings'}
             </div>
             <div className="d-flex flex-wrap align-items-center gap-2">
               <button
@@ -1104,7 +1140,9 @@ export default function AdmissionsSurgery({
             <div className="row g-3">
               <div className="col-12">
                 <div className="d-flex justify-content-between align-items-center mb-1">
-                  <label className="form-label mb-0">Detailed Operative Procedure Note</label>
+                  <label className="form-label mb-0">
+                    {isMedical ? 'Detailed Medical / Clinical Procedure Note' : 'Detailed Operative Procedure Note'}
+                  </label>
                   <span className="text-muted" style={{ fontSize: '11.5px' }}>
                     Standard concise format (max 5 lines recommended)
                   </span>
@@ -1120,14 +1158,18 @@ export default function AdmissionsSurgery({
               </div>
 
               <div className="col-md-6">
-                <label className="form-label">Incision</label>
+                <label className="form-label">{isMedical ? 'Approach / Access Site' : 'Incision'}</label>
                 <input
                   type="text"
                   list="incision-quick-datalist"
                   className="form-control"
                   value={data.incision}
                   onChange={(e) => setData('incision', e.target.value)}
-                  placeholder="e.g. Suprapubic Transverse (Pfannenstiel / SPT) incision / Transurethral"
+                  placeholder={
+                    isMedical
+                      ? 'e.g. Right subcostal / Lumbar L3-L4 / Peripheral IV / Nil'
+                      : 'e.g. Suprapubic Transverse (Pfannenstiel / SPT) incision / Transurethral'
+                  }
                 />
                 <datalist id="incision-quick-datalist">
                   {INCISION_PRESETS.map((inc) => (
@@ -1154,13 +1196,17 @@ export default function AdmissionsSurgery({
               </div>
 
               <div className="col-md-6">
-                <label className="form-label">Operative Findings</label>
+                <label className="form-label">{isMedical ? 'Clinical Findings / Assessment' : 'Operative Findings'}</label>
                 <input
                   type="text"
                   className="form-control"
                   value={data.findings}
                   onChange={(e) => setData('findings', e.target.value)}
-                  placeholder="e.g. Alive baby delivered, clear liquor / DJ stent in situ / Bulky uterus"
+                  placeholder={
+                    isMedical
+                      ? 'e.g. Clear straw-coloured pleural fluid aspirated / Vitals stable throughout procedure'
+                      : 'e.g. Alive baby delivered, clear liquor / DJ stent in situ / Bulky uterus'
+                  }
                 />
                 <div className="form-text text-muted" style={{ fontSize: '11px' }}>
                   Type custom findings or click quick predefined finding checkboxes below.
@@ -1360,76 +1406,81 @@ export default function AdmissionsSurgery({
                 </div>
               </div>
 
-              {/* Stent Placement Detection / Toggle */}
-              <div className="col-12 mt-2 pt-2 border-top">
-                <div className="card bg-light-subtle border">
-                  <div className="card-body p-3">
-                    <div className="form-check form-switch mb-1">
-                      <input
-                        className="form-check-input"
-                        type="checkbox"
-                        role="switch"
-                        id="hasStentSwitch"
-                        checked={hasStent}
-                        onChange={(e) => {
-                          const val = e.target.checked;
-                          setHasStent(val);
-                          if (val && !data.findings.toLowerCase().includes('stent')) {
-                            const newFindings = data.findings.trim()
-                              ? `${data.findings.replace(/[.;\s]+$/, '')}; DJ stent in situ`
-                              : 'DJ stent in situ';
-                            setData('findings', newFindings);
-                          }
-                        }}
-                      />
-                      <label className="form-check-label fw-bold text-dark" htmlFor="hasStentSwitch">
-                        <i className="bi bi-shield-plus text-primary me-1"></i> Patient has STENT (e.g. DJ Stent inserted)
-                      </label>
-                    </div>
+              {/* Stent Placement Detection / Toggle (Not required for medical cases) */}
+              {!isMedical && (
+                <div className="col-12 mt-2 pt-2 border-top">
+                  <div className="card bg-light-subtle border">
+                    <div className="card-body p-3">
+                      <div className="form-check form-switch mb-1">
+                        <input
+                          className="form-check-input"
+                          type="checkbox"
+                          role="switch"
+                          id="hasStentSwitch"
+                          checked={hasStent}
+                          onChange={(e) => {
+                            const val = e.target.checked;
+                            setHasStent(val);
+                            if (val && !data.findings.toLowerCase().includes('stent')) {
+                              const newFindings = data.findings.trim()
+                                ? `${data.findings.replace(/[.;\s]+$/, '')}; DJ stent in situ`
+                                : 'DJ stent in situ';
+                              setData('findings', newFindings);
+                            }
+                          }}
+                        />
+                        <label className="form-check-label fw-bold text-dark" htmlFor="hasStentSwitch">
+                          <i className="bi bi-shield-plus text-primary me-1"></i> Patient has STENT (e.g. DJ Stent inserted)
+                        </label>
+                      </div>
 
-                    {hasStent && (
-                      <div className="alert alert-warning py-3 px-3 mb-0 border-0 rounded-2 mt-2">
-                        <div className="row g-3 align-items-center">
-                          <div className="col-md-5">
-                            <label className="form-label fw-bold text-dark required mb-1">
-                              <i className="bi bi-calendar-event me-1 text-danger"></i> Stent Removal Date
-                            </label>
-                            <input
-                              type="date"
-                              className="form-control fw-bold border-warning"
-                              value={data.stent_removal_date || ''}
-                              onChange={(e) => setData('stent_removal_date', e.target.value)}
-                              required={hasStent}
-                            />
-                            <div className="form-text text-muted small">
-                              Target date when DJ Stent must be removed at hospital.
+                      {hasStent && (
+                        <div className="alert alert-warning py-3 px-3 mb-0 border-0 rounded-2 mt-2">
+                          <div className="row g-3 align-items-center">
+                            <div className="col-md-5">
+                              <label className="form-label fw-bold text-dark required mb-1">
+                                <i className="bi bi-calendar-event me-1 text-danger"></i> Stent Removal Date
+                              </label>
+                              <input
+                                type="date"
+                                className="form-control fw-bold border-warning"
+                                value={data.stent_removal_date || ''}
+                                onChange={(e) => setData('stent_removal_date', e.target.value)}
+                                required={hasStent}
+                              />
+                              <div className="form-text text-muted small">
+                                Target date when DJ Stent must be removed at hospital.
+                              </div>
                             </div>
-                          </div>
-                          <div className="col-md-7">
-                            <div className="small text-secondary">
-                              <div className="fw-bold text-dark mb-1">Stent Removal Bilingual Notice (English &amp; Tamil):</div>
-                              <div className="p-2 bg-white rounded border">
-                                <div className="mb-1 text-dark">
-                                  &bull; <strong>En:</strong> The DJ Stent placed inside needs to be removed on <strong>{data.stent_removal_date ? formatDate(data.stent_removal_date) : '(Date)'}</strong>. Please contact the hospital one day prior to confirm the time.
-                                </div>
-                                <div className="text-dark">
-                                  &bull; <strong>Ta:</strong> வயிற்றுக்குள் வைக்கப்பட்டிருக்கும் ஸ்டெண்ட் என்ற டியூபை எடுப்பதற்கு <strong>{data.stent_removal_date ? formatDate(data.stent_removal_date) : '(Date)'}</strong> அன்று வர வேண்டும். ஒரு நாள் முன்னர் மருத்துவமனையை தொடர்பு கொண்டு நேரம் அறிந்து கொள்ள வேண்டும்.
+                            <div className="col-md-7">
+                              <div className="small text-secondary">
+                                <div className="fw-bold text-dark mb-1">Stent Removal Bilingual Notice (English &amp; Tamil):</div>
+                                <div className="p-2 bg-white rounded border">
+                                  <div className="mb-1 text-dark">
+                                    &bull; <strong>En:</strong> The DJ Stent placed inside needs to be removed on <strong>{data.stent_removal_date ? formatDate(data.stent_removal_date) : '(Date)'}</strong>. Please contact the hospital one day prior to confirm the time.
+                                  </div>
+                                  <div className="text-dark">
+                                    &bull; <strong>Ta:</strong> வயிற்றுக்குள் வைக்கப்பட்டிருக்கும் ஸ்டெண்ட் என்ற டியூபை எடுப்பதற்கு <strong>{data.stent_removal_date ? formatDate(data.stent_removal_date) : '(Date)'}</strong> அன்று வர வேண்டும். ஒரு நாள் முன்னர் மருத்துவமனையை தொடர்பு கொண்டு நேரம் அறிந்து கொள்ள வேண்டும்.
+                                  </div>
                                 </div>
                               </div>
                             </div>
                           </div>
                         </div>
-                      </div>
-                    )}
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
+              )}
 
               {/* Immediate Postoperative Orders (Dropdown & Row by Row) */}
               <div className="col-12 mt-3">
                 <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
                   <label className="form-label fw-bold text-dark mb-0">
-                    <i className="bi bi-list-check text-primary me-1"></i> Immediate Postoperative Orders (Row by Row)
+                    <i className="bi bi-list-check text-primary me-1"></i>{' '}
+                    {isMedical
+                      ? 'Immediate Clinical / Treatment Orders (Row by Row)'
+                      : 'Immediate Postoperative Orders (Row by Row)'}
                   </label>
                   <div className="d-flex flex-wrap align-items-center gap-2">
                     <select

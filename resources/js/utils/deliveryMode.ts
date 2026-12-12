@@ -28,7 +28,7 @@ export function isNaturalDeliveryCase(admission?: DeliveryLike | null): boolean 
   return NATURAL_DELIVERY_KEYWORDS.test(procText);
 }
 
-export function getClinicalTeamLabels(isNaturalDelivery: boolean) {
+export function getClinicalTeamLabels(isNaturalDelivery: boolean, isMedical = false) {
   if (isNaturalDelivery) {
     return {
       sectionTitle: 'Labour & Delivery Team',
@@ -42,6 +42,22 @@ export function getClinicalTeamLabels(isNaturalDelivery: boolean) {
       otTechLabel: 'Labour Room / OT Assistant',
       pediatricianLabel: 'Pediatrician / Neonatologist',
       otherHelpLabel: 'Other Clinical / Nursing Help',
+    };
+  }
+
+  if (isMedical) {
+    return {
+      sectionTitle: 'Medical & Clinical Care Team',
+      primaryDoctorLabel: 'Attending Physician',
+      primaryDoctorShort: 'Physician',
+      assistantDoctorLabel: 'Clinical Associate',
+      anaesthetistLabel: 'Anaesthetist / Sedation Support (Optional)',
+      assistedAnaesthetistLabel: 'Assisted Anaesthetist (Optional)',
+      anaesthesiaTypeLabel: 'Sedation / Analgesia Type (Optional)',
+      staffNurseLabel: 'Ward / Duty Staff Nurse',
+      otTechLabel: 'Procedure Technician / Assistant',
+      pediatricianLabel: 'Pediatrician / Neonatologist',
+      otherHelpLabel: 'Assistant / Other Clinical Help',
     };
   }
 

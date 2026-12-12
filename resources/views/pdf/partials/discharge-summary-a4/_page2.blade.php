@@ -3,8 +3,9 @@
     $meds = $admission->formatted_medications;
     $cond = $admission->formatted_condition;
     $adviceData = $admission->formatted_advice_and_review;
+    $isMedical = $admission->isMedical();
     $surgAdvice = $admission->isSurgical() ? $admission->formatted_surgical_advice : null;
-    $hasSurgerySection = $admission->procedure_name || $admission->procedure_done || $admission->procedure_note || $admission->surgeon || $admission->incision || $admission->findings || $admission->postoperative_orders || !empty($newbornCards);
+    $hasSurgerySection = $admission->procedure_name || $admission->procedure_done || $admission->procedure_note || (!$isMedical && $admission->surgeon) || $admission->incision || $admission->findings || $admission->postoperative_orders || !empty($newbornCards);
 
     $displayAdviceItems = collect($adviceData['advice_items'] ?? [])
         ->reject(function ($item) use ($surgAdvice) {
@@ -42,11 +43,11 @@
             $hasPostOp = !empty($postOpRows);
         @endphp
         @if($hasProcNote || $hasPostOp)
-            <div class="a4-section-hdr" style="margin-top: 0;">{{ $isNatDel ? 'Delivery & Post-Delivery Notes' : 'Operative & Postoperative Notes' }}</div>
+            <div class="a4-section-hdr" style="margin-top: 0;">{{ $isNatDel ? 'Delivery & Post-Delivery Notes' : ($isMedical ? 'Clinical Procedure & Care Notes' : 'Operative & Postoperative Notes') }}</div>
 
             @if($hasProcNote)
                 <div class="a4-outlined-card">
-                    <span class="a4-lbl">{{ $isNatDel ? 'Labour / Delivery Note' : 'Operative / Procedure Note' }}</span>
+                    <span class="a4-lbl">{{ $isNatDel ? 'Labour / Delivery Note' : ($isMedical ? 'Medical / Clinical Procedure Note' : 'Operative / Procedure Note') }}</span>
                     <div class="a4-val a4-procedure-note">
                         {!! \App\Services\DischargeSummaryFormatter::formatProcedureNoteHtml($admission->procedure_note) !!}
                     </div>
@@ -55,7 +56,7 @@
 
             @if($hasPostOp)
                 <div class="a4-outlined-card" style="padding: 3.5px 6px;">
-                    <span class="a4-lbl" style="margin-bottom: 2px;">Immediate Postoperative Orders</span>
+                    <span class="a4-lbl" style="margin-bottom: 2px;">{{ $isNatDel ? 'Immediate Post-Delivery Orders' : ($isMedical ? 'Immediate Clinical / Treatment Orders' : 'Immediate Postoperative Orders') }}</span>
                     <table class="a4-table a4-postop-table">
                         <thead>
                             <tr>
@@ -93,7 +94,7 @@
                     {!! \App\Services\DischargeSummaryFormatter::getStentRemovalNoticeTa($admission) !!}
                 </div>
             </div>
-        @elseif($tamilNote)
+        @elseif(!$isMedical && $tamilNote)
             <div class="a4-tamil-card">
                 <span class="a4-lbl" style="color: #0F5C63;">ஸ்டெண்ட் குறிப்பு (Stent Removal Notice)</span>
                 {{ $tamilNote }}

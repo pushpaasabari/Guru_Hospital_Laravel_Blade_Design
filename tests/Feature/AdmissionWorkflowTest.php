@@ -1029,5 +1029,140 @@ class AdmissionWorkflowTest extends TestCase
         $this->assertNotNull($obsEvent);
         $this->assertSame(\App\Services\FollowUpScheduleService::TYPE_REVIEW, $obsEvent['type']);
     }
+
+    public function test_medical_case_uses_medical_clinical_procedure_headings_and_disallows_surgeon_and_stent(): void
+    {
+        $admission = Admission::create([
+            'patient_name' => 'MR. SUNDARESH',
+            'uhid' => 'UHID-MED-PROC-01',
+            'ip_no' => 'IP-MED-PROC-01',
+            'age' => '54',
+            'sex' => 'Male',
+            'consultant' => 'DR. ARUN KUMAR MD',
+            'department' => 'General Medicine',
+            'admission_at' => '2026-12-08 09:00:00',
+            'procedure_at' => '2026-12-08 11:30:00',
+            'discharge_at' => '2026-12-10 17:00:00',
+            'format' => 'general',
+            'surgery_type' => Admission::WORKFLOW_MEDICAL,
+            'diagnosis' => 'ACUTE CORONARY SYNDROME / HYPERTENSION',
+            'discharge_advice' => 'Continue Tab. Clopidogrel (H/O prior PTCA with coronary stent). Review in OPD.',
+            'status' => 'draft',
+            'created_by' => $this->nurse->id,
+        ]);
+
+        // Submitting Stage 4 clinical notes without surgeon or stent succeeds and strips any submitted surgeon/stent values
+        $response = $this->actingAs($this->nurse)->put(route('admissions.surgery.update', $admission), [
+            'procedure_at' => '2026-12-08 11:30',
+            'procedure_name' => 'Medical Conservative Management & Ascitic Tap',
+            'procedure_done' => 'IV Antibiotics, Diuretics & Diagnostic Paracentesis',
+            'surgeon' => 'DR. SHOULD BE CLEARED',
+            'assisted_surgeon' => 'DR. ASSISTANT CLEARED',
+            'staff_nurse' => 'NURSE ANITHA',
+            'procedure_note' => 'Patient managed conservatively with continuous vitals monitoring and ascitic tap.',
+            'findings' => 'Straw coloured ascitic fluid aspirated without complications.',
+            'specimen' => 'Ascitic fluid for cytology',
+            'postoperative_orders' => "1. Monitor vitals q4h\n2. Inj. Ceftriaxone 1g IV BD",
+            'stent_removal_date' => '2026-12-28',
+            'next_step' => 'stay',
+        ]);
+
+        $response->assertRedirect(route('admissions.surgery', $admission))
+            ->assertSessionHasNoErrors();
+
+        $admission->refresh();
+        $this->assertNull($admission->surgeon);
+        $this->assertNull($admission->assisted_surgeon);
+        $this->assertNull($admission->stent_removal_date);
+        $this->assertFalse($admission->has_stent);
+        $this->assertFalse(\App\Services\DischargeSummaryFormatter::hasStent($admission));
+        $this->assertSame('', \App\Services\DischargeSummaryFormatter::resolveStentRemovalDate($admission));
+
+        // Preview modal JSON must not mark stent or emit stent removal date
+        $previewJson = $this->actingAs($this->nurse)
+            ->getJson(route('documents.preview-data', $admission))
+            ->assertOk()
+            ->assertJsonPath('digitalSummary.has_stent', false)
+            ->assertJsonPath('digitalSummary.stent_removal_date_formatted', '')
+            ->assertJsonPath('digitalSummary.stent_notice_en', null)
+            ->assertJsonPath('digitalSummary.stent_notice_ta', null);
+
+        $this->assertNotEmpty($previewJson->json('digitalSummary'));
+
+        // A4 Discharge Summary HTML uses Medical / Clinical Procedure headings and never shows Surgeon or Stent Removal Notice
+        $a4Html = view('pdf.discharge-summary-a4', ['admission' => $admission])->render();
+        $this->assertStringContainsString('Medical / Clinical Procedure', $a4Html);
+        $this->assertStringContainsString('Clinical / Medical Procedure', $a4Html);
+        $this->assertStringContainsString('Approach / Specimen', $a4Html);
+        $this->assertStringContainsString('Clinical Procedure &amp; Care Notes', $a4Html);
+        $this->assertStringContainsString('Immediate Clinical / Treatment Orders', $a4Html);
+        $this->assertStringNotContainsString('Surgery / Procedures', $a4Html);
+        $this->assertStringNotContainsString('Incision / Specimen', $a4Html);
+        $this->assertStringNotContainsString('Operative &amp; Postoperative Notes', $a4Html);
+        $this->assertStringNotContainsString('STENT REMOVAL NOTICE', $a4Html);
+        $this->assertStringNotContainsString('Surgeon', $a4Html);
+
+        // Operation Notes & Pack PDFs also adapt headings to Medical / Clinical Procedure & Attending Physician
+        $otHtml = view('pdf.operation-notes', ['admission' => $admission])->render();
+        $this->assertStringContainsString('MEDICAL / CLINICAL PROCEDURE NOTES', $otHtml);
+        $this->assertStringContainsString('ATTENDING PHYSICIAN', $otHtml);
+        $this->assertStringNotContainsString('OPERATION THEATRE NOTES', $otHtml);
+        $this->assertStringNotContainsString('SURGEON', $otHtml);
+
+        $packHtml = view('pdf.pack', ['admission' => $admission])->render();
+        $this->assertStringContainsString('MEDICAL / CLINICAL PROCEDURE NOTES', $packHtml);
+        $this->assertStringContainsString('Medical / Clinical Procedure', $packHtml);
+        $this->assertStringNotContainsString('Surgery / Procedures', $packHtml);
+        $this->assertStringNotContainsString('STENT REMOVAL NOTICE', $packHtml);
+    }
+
+    public function test_switching_admission_to_medical_workflow_clears_surgeon_and_stent_date(): void
+    {
+        $admission = Admission::create([
+            'patient_name' => 'MR. SWITCH CASE',
+            'uhid' => 'UHID-SW-MED-01',
+            'ip_no' => 'IP-SW-MED-01',
+            'age' => '49',
+            'sex' => 'Male',
+            'admission_at' => '2026-12-08 09:00:00',
+            'format' => 'general',
+            'surgery_type' => Admission::WORKFLOW_SURGICAL,
+            'diagnosis' => 'Renal Colic',
+            'surgeon' => 'DR. SURGEON TEST',
+            'assisted_surgeon' => 'DR. ASST TEST',
+            'stent_removal_date' => '2026-12-30',
+            'status' => 'draft',
+            'created_by' => $this->nurse->id,
+        ]);
+
+        $this->actingAs($this->nurse)
+            ->put(route('admissions.update', $admission), [
+                'patient_name' => 'MR. SWITCH CASE',
+                'uhid' => 'UHID-SW-MED-01',
+                'ip_no' => 'IP-SW-MED-01',
+                'address_line1' => '10 Hospital Road',
+                'contact' => '9876543210',
+                'admission_at' => '2026-12-08 09:00:00',
+                'format' => 'general',
+                'surgery_type' => Admission::WORKFLOW_MEDICAL,
+                'diagnosis' => 'Acute Gastritis / Medical Management',
+                'next_step' => 'stay',
+            ])
+            ->assertRedirect(route('admissions.edit', $admission))
+            ->assertSessionHasNoErrors();
+
+        $admission->refresh();
+        $this->assertSame(Admission::WORKFLOW_MEDICAL, $admission->surgery_type);
+        $this->assertNull($admission->surgeon);
+        $this->assertNull($admission->assisted_surgeon);
+        $this->assertNull($admission->stent_removal_date);
+        $this->assertFalse($admission->has_stent);
+
+        $calendar = app(\App\Services\FollowUpScheduleService::class)->buildCalendarData([
+            'month' => '2026-12',
+            'type' => \App\Services\FollowUpScheduleService::TYPE_STENT_REMOVAL,
+        ]);
+        $this->assertNull(collect($calendar['events'])->firstWhere('admission_id', $admission->id));
+    }
 }
 

@@ -1103,6 +1103,10 @@ class DischargeSummaryFormatter
      */
     public static function hasStent(?Admission $admission = null, ?string $extraText = null): bool
     {
+        if ($admission && $admission->isMedical()) {
+            return false;
+        }
+
         if ($admission && !empty($admission->stent_removal_date)) {
             return true;
         }
@@ -1147,6 +1151,9 @@ class DischargeSummaryFormatter
     public static function resolveStentRemovalDate(Admission|string|null $dateOrAdmission = null): string
     {
         if ($dateOrAdmission instanceof Admission) {
+            if ($dateOrAdmission->isMedical()) {
+                return '';
+            }
             if ($dateOrAdmission->stent_removal_date) {
                 return $dateOrAdmission->stent_removal_date->format('d.m.Y');
             }

@@ -335,22 +335,24 @@ class FollowUpScheduleService
         $combinedText = trim(($admission->follow_up ?? '') . "\n" . ($admission->discharge_advice ?? ''));
         $mentionsSuture = (bool) preg_match('/\b(suture|sutures|stitch|stitches|staple|staples|suture\s+removal)\b/i', $combinedText);
 
-        // 1. Stent Removal schedule
+        // 1. Stent Removal schedule (not applicable for medical cases)
         $stentDateIso = null;
         $stentEstimated = false;
         $stentSource = 'Stent removal date';
 
-        if ($admission->stent_removal_date) {
-            $stentDateIso = Carbon::parse($admission->stent_removal_date)->format('Y-m-d');
-        } elseif (DischargeSummaryFormatter::hasStent($admission)) {
-            $explicitStentLineDate = $this->findExplicitDateInTaggedLines($combinedText, '/\bstent\b/i', $timezone);
-            if ($explicitStentLineDate) {
-                $stentDateIso = $explicitStentLineDate;
-                $stentSource = 'Discharge / follow-up stent note';
-            } elseif ($admission->discharge_at) {
-                $stentDateIso = Carbon::parse($admission->discharge_at, $timezone)->addDays(30)->format('Y-m-d');
-                $stentEstimated = true;
-                $stentSource = 'Estimated (Discharge + 30 days)';
+        if (!$admission->isMedical()) {
+            if ($admission->stent_removal_date) {
+                $stentDateIso = Carbon::parse($admission->stent_removal_date)->format('Y-m-d');
+            } elseif (DischargeSummaryFormatter::hasStent($admission)) {
+                $explicitStentLineDate = $this->findExplicitDateInTaggedLines($combinedText, '/\bstent\b/i', $timezone);
+                if ($explicitStentLineDate) {
+                    $stentDateIso = $explicitStentLineDate;
+                    $stentSource = 'Discharge / follow-up stent note';
+                } elseif ($admission->discharge_at) {
+                    $stentDateIso = Carbon::parse($admission->discharge_at, $timezone)->addDays(30)->format('Y-m-d');
+                    $stentEstimated = true;
+                    $stentSource = 'Estimated (Discharge + 30 days)';
+                }
             }
         }
 
