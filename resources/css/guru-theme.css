@@ -2789,13 +2789,16 @@ input[style*="text-transform: uppercase"]::placeholder {
 }
 
 .a4-preview-sheet .a4-stamp-box {
+  display: inline-block;
+  width: fit-content;
+  max-width: 100%;
   margin: 5px auto 0 auto;
-  padding: 4px 8px;
+  padding: 4px 10px;
   border: 1.2pt solid #1e3a8a;
   border-radius: 2px;
   text-align: center;
   color: #1e3a8a;
-  line-height: 1.2;
+  line-height: 1.25;
 }
 
 .a4-preview-sheet .a4-stamp-name {

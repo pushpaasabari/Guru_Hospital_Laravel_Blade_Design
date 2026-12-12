@@ -685,17 +685,21 @@
 
     /* Doctor Stamp Pad Impression (Authentic Rubber Stamp Box) */
     .a4-stamp-box {
-        display: block;
+        display: inline-block;
+        width: fit-content;
+        max-width: 100%;
         margin: 4px auto 0 auto;
-        padding: 3px 6px;
+        padding: 4px 10px;
         border: 1.2pt solid #1e3a8a;
         border-radius: 2px;
         text-align: center;
         background: transparent;
         color: #1e3a8a;
+        line-height: 1.24;
     }
     .a4-stamp-line {
-        line-height: 1.18;
+        line-height: 1.22;
+        margin: 0;
     }
     .a4-stamp-name {
         font-size: 7.6pt;
