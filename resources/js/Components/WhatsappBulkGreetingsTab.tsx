@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { formatDateTime } from '../utils/dateFormatter';
+import WhatsappFormattedText from './WhatsappFormattedText';
 import {
   formatWhatsAppPhoneDisplay,
   readCsrfHeaders,
@@ -15,6 +16,9 @@ export interface BroadcastSummary {
   filter_consultant?: string | null;
   message_template: string;
   attachment_name?: string | null;
+  attachment_mime?: string | null;
+  attachment_is_image?: boolean;
+  attachment_url?: string | null;
   delay_ms: number;
   status: 'running' | 'paused' | 'completed' | 'cancelled';
   total_recipients: number;
@@ -59,6 +63,7 @@ interface Props {
   initialRecentBroadcasts?: BroadcastSummary[];
   whatsappTemplates?: WhatsappTemplateItem[];
   onLogRecorded: (log: any) => void;
+  onPreviewImage?: (url: string, name: string) => void;
 }
 
 const GREETING_PRESETS = [
@@ -66,29 +71,37 @@ const GREETING_PRESETS = [
     key: 'warm_wishes',
     label: 'General Wellness',
     title: 'Hospital Warm Wishes',
+    headline: 'Warm Wishes from Guru Hospital!',
     message:
-      'Warm greetings from *Guru Hospital*, {patient_name}! Wishing you and your family good health, happiness, and speedy well-being. For any follow-up assistance, feel free to contact our reception.',
+      'Warm greetings to you and your family, {patient_name}! Wishing you good health, happiness, and well-being. For any follow-up assistance, feel free to contact our reception.',
+    footer: 'Reply STOP to unsubscribe',
   },
   {
     key: 'festival',
     label: 'Festival Greetings',
     title: 'Festival Wishes to Patients',
+    headline: '🌾 Celebrate Pongal with Guru Hospital! 🌟',
     message:
-      'Happy Festive Wishes from *Guru Hospital* to you and your loved ones, {patient_name}! May this auspicious season bring peace, joy, and blessed health to your entire family.',
+      '_Wishing you and your loved ones, {patient_name}, peace, joy, and blessed good health this festive season!_',
+    footer: 'Reply STOP to unsubscribe',
   },
   {
     key: 'new_year',
     label: 'New Year Wishes',
     title: 'New Year Patient Greetings',
+    headline: '✨ Happy New Year from Guru Hospital! ✨',
     message:
-      'Warm New Year wishes from *Guru Hospital*, {patient_name}! Thank you for trusting our care team. Wishing you a healthy, joyful, and prosperous year ahead.',
+      '_Thank you for trusting our care team, {patient_name}. Wishing you a healthy, joyful, and prosperous year ahead._',
+    footer: 'Reply STOP to unsubscribe',
   },
   {
     key: 'maternal',
     label: 'Maternal & Baby Care',
     title: 'Maternal & Baby Wellness Greeting',
+    headline: 'Warm Regards from Guru Hospital!',
     message:
-      'Warm regards from *Guru Hospital*, {patient_name}! We hope you and your little one are keeping healthy and well. Do keep up with your routine immunization and wellness visits.',
+      '_We hope you and your little one are keeping healthy and well, {patient_name}. Do keep up with your routine immunization and wellness visits._',
+    footer: 'Reply STOP to unsubscribe',
   },
 ];
 
@@ -98,7 +111,11 @@ const SCOPE_LABELS: Record<string, string> = {
   discharged: 'Discharged Patients',
   inpatients: 'Current Inpatients Only',
   custom_dates: 'Custom Admission Date Range',
+  custom_numbers: 'Custom Number Group (Testing)',
 };
+
+const CUSTOM_NUMBERS_STORAGE_KEY = 'gh_wa_test_numbers_v1';
+const DEFAULT_HOSPITAL_CONTACT = '04342-262266 | +91-7418084266';
 
 const WORKFLOW_OPTIONS = [
   { value: 'all', label: 'All Clinical Workflows' },
@@ -117,6 +134,41 @@ function renderSamplePreview(template: string, sample?: AudienceSampleRow): stri
   });
 }
 
+function composeCardMessage(
+  headline: string,
+  body: string,
+  footer: string,
+  ctaLabel: string,
+  ctaUrl: string,
+  contactNumber: string
+): string {
+  const parts: string[] = [];
+  const cleanHeadline = headline.trim().replace(/^[*_]+|[*_]+$/g, '').trim();
+  const cleanBody = body.trim();
+  const cleanFooter = footer.trim();
+  const cleanLabel = ctaLabel.trim();
+  const cleanUrl = ctaUrl.trim();
+  const cleanContact = contactNumber.trim();
+
+  if (cleanHeadline) {
+    parts.push(`*_${cleanHeadline}_*`);
+  }
+  if (cleanBody) {
+    parts.push(cleanBody);
+  }
+  if (cleanFooter) {
+    parts.push(cleanFooter);
+  }
+  if (cleanUrl && /^https?:\/\//i.test(cleanUrl)) {
+    parts.push(cleanLabel ? `↗ *${cleanLabel}:* ${cleanUrl}` : cleanUrl);
+  }
+  if (cleanContact) {
+    parts.push(`📞 *Contact:* ${cleanContact}`);
+  }
+
+  return parts.join('\n\n');
+}
+
 function formatDurationEstimate(count: number, delayMs: number): string {
   const totalSec = Math.max(0, Math.round((count * delayMs) / 1000));
   if (totalSec < 60) return `~${totalSec} sec`;
@@ -132,17 +184,44 @@ export default function WhatsappBulkGreetingsTab({
   initialRecentBroadcasts = [],
   whatsappTemplates = [],
   onLogRecorded,
+  onPreviewImage,
 }: Props) {
   const [scope, setScope] = useState<string>('all');
   const [workflow, setWorkflow] = useState<string>('all');
   const [consultant, setConsultant] = useState<string>('');
   const [fromDate, setFromDate] = useState<string>('');
   const [toDate, setToDate] = useState<string>('');
+  const [customNumbers, setCustomNumbers] = useState<string>(() => {
+    try {
+      return typeof window !== 'undefined' ? window.localStorage.getItem(CUSTOM_NUMBERS_STORAGE_KEY) || '' : '';
+    } catch {
+      return '';
+    }
+  });
   const [delayMs, setDelayMs] = useState<number>(2500);
 
   const [title, setTitle] = useState<string>(GREETING_PRESETS[0].title);
+  const [headline, setHeadline] = useState<string>(GREETING_PRESETS[0].headline);
   const [messageText, setMessageText] = useState<string>(GREETING_PRESETS[0].message);
+  const [footerText, setFooterText] = useState<string>(GREETING_PRESETS[0].footer);
+  const [ctaLabel, setCtaLabel] = useState<string>('Explore More');
+  const [ctaUrl, setCtaUrl] = useState<string>('');
+  const [contactNumber, setContactNumber] = useState<string>(DEFAULT_HOSPITAL_CONTACT);
   const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
+  const [attachmentPreviewUrl, setAttachmentPreviewUrl] = useState<string | null>(null);
+  const [failedPreviewUrls, setFailedPreviewUrls] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    if (!attachmentFile || !/^image\/(jpe?g|png|webp)$/i.test(attachmentFile.type)) {
+      setAttachmentPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(attachmentFile);
+    setAttachmentPreviewUrl(url);
+    return () => {
+      URL.revokeObjectURL(url);
+    };
+  }, [attachmentFile]);
 
   const [preview, setPreview] = useState<AudiencePreview>({
     total_matched: 0,
@@ -181,23 +260,58 @@ export default function WhatsappBulkGreetingsTab({
     setRecentBroadcasts((prev) => [b, ...prev.filter((item) => item.id !== b.id)].slice(0, 10));
   };
 
+  useEffect(() => {
+    try {
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem(CUSTOM_NUMBERS_STORAGE_KEY, customNumbers);
+      }
+    } catch {}
+  }, [customNumbers]);
+
   // Refresh recipient count preview whenever audience filters change
   useEffect(() => {
     let cancelled = false;
-    const params = new URLSearchParams({ scope, workflow });
-    if (consultant) params.set('consultant', consultant);
-    if (scope === 'custom_dates') {
-      if (fromDate) params.set('from_date', fromDate);
-      if (toDate) params.set('to_date', toDate);
-    }
 
     const fetchPreview = async () => {
+      if (scope === 'custom_numbers' && !customNumbers.trim()) {
+        if (!cancelled) {
+          setPreview({
+            total_matched: 0,
+            unique_count: 0,
+            invalid_skipped: 0,
+            duplicates_merged: 0,
+            sample: [],
+          });
+          setLoadingPreview(false);
+        }
+        return;
+      }
+
       setLoadingPreview(true);
       try {
-        const res = await fetch(`/whatsapp/broadcast/preview?${params.toString()}`, {
-          headers: { Accept: 'application/json' },
-          credentials: 'same-origin',
-        });
+        let res: Response;
+        if (scope === 'custom_numbers') {
+          res = await fetch('/whatsapp/broadcast/preview', {
+            method: 'POST',
+            headers: readCsrfHeaders(true),
+            credentials: 'same-origin',
+            body: JSON.stringify({
+              scope: 'custom_numbers',
+              custom_numbers: customNumbers,
+            }),
+          });
+        } else {
+          const params = new URLSearchParams({ scope, workflow });
+          if (consultant) params.set('consultant', consultant);
+          if (scope === 'custom_dates') {
+            if (fromDate) params.set('from_date', fromDate);
+            if (toDate) params.set('to_date', toDate);
+          }
+          res = await fetch(`/whatsapp/broadcast/preview?${params.toString()}`, {
+            headers: { Accept: 'application/json' },
+            credentials: 'same-origin',
+          });
+        }
         const data = await res.json().catch(() => null);
         if (!cancelled && res.ok && data?.ok) {
           setPreview({
@@ -218,7 +332,7 @@ export default function WhatsappBulkGreetingsTab({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [scope, workflow, consultant, fromDate, toDate]);
+  }, [scope, workflow, consultant, fromDate, toDate, customNumbers]);
 
   // Paced 1-by-1 dispatch loop while a campaign is running
   useEffect(() => {
@@ -313,7 +427,11 @@ export default function WhatsappBulkGreetingsTab({
         if (fromDate) form.append('from_date', fromDate);
         if (toDate) form.append('to_date', toDate);
       }
-      form.append('message_text', messageText);
+      if (scope === 'custom_numbers') {
+        form.append('custom_numbers', customNumbers);
+      }
+      const composedMessage = composeCardMessage(headline, messageText, footerText, ctaLabel, ctaUrl, contactNumber);
+      form.append('message_text', composedMessage);
       form.append('delay_ms', String(delayMs));
       if (attachmentFile) {
         form.append('attachment', attachmentFile);
@@ -373,10 +491,29 @@ export default function WhatsappBulkGreetingsTab({
     }
   };
 
+  const composedTemplate = useMemo(
+    () => composeCardMessage(headline, messageText, footerText, ctaLabel, ctaUrl, contactNumber),
+    [headline, messageText, footerText, ctaLabel, ctaUrl, contactNumber]
+  );
+
   const renderedPreview = useMemo(
-    () => renderSamplePreview(messageText, preview.sample[0]),
+    () => renderSamplePreview(composedTemplate, preview.sample[0]),
+    [composedTemplate, preview.sample]
+  );
+
+  const renderedHeadline = useMemo(
+    () => renderSamplePreview(headline.trim().replace(/^[*_]+|[*_]+$/g, '').trim(), preview.sample[0]),
+    [headline, preview.sample]
+  );
+  const renderedBody = useMemo(
+    () => renderSamplePreview(messageText.trim(), preview.sample[0]),
     [messageText, preview.sample]
   );
+  const renderedFooter = useMemo(
+    () => renderSamplePreview(footerText.trim(), preview.sample[0]),
+    [footerText, preview.sample]
+  );
+  const hasValidCtaUrl = Boolean(ctaUrl.trim() && /^https?:\/\//i.test(ctaUrl.trim()));
 
   const isRunningOrPaused =
     activeBroadcast && (activeBroadcast.status === 'running' || activeBroadcast.status === 'paused');
@@ -446,8 +583,22 @@ export default function WhatsappBulkGreetingsTab({
                   {activeBroadcast.status.toUpperCase()}
                 </span>
                 {activeBroadcast.attachment_name && (
-                  <span className="badge bg-light text-dark border">
-                    <i className="bi bi-paperclip me-1"></i>
+                  <span className="badge bg-light text-dark border d-inline-flex align-items-center gap-1">
+                    {activeBroadcast.attachment_is_image &&
+                      activeBroadcast.attachment_url &&
+                      !failedPreviewUrls[activeBroadcast.attachment_url] && (
+                        <img
+                          src={activeBroadcast.attachment_url}
+                          alt={activeBroadcast.attachment_name}
+                          onError={() =>
+                            setFailedPreviewUrls((p) => ({ ...p, [activeBroadcast.attachment_url!]: true }))
+                          }
+                          onClick={() => onPreviewImage?.(activeBroadcast.attachment_url!, activeBroadcast.attachment_name!)}
+                          className="rounded-1 border"
+                          style={{ width: 20, height: 20, objectFit: 'cover', cursor: 'zoom-in' }}
+                        />
+                      )}
+                    <i className={`bi ${activeBroadcast.attachment_is_image ? 'bi-image' : 'bi-paperclip'}`}></i>
                     {activeBroadcast.attachment_name}
                   </span>
                 )}
@@ -572,38 +723,42 @@ export default function WhatsappBulkGreetingsTab({
               </select>
             </div>
 
-            <div className="col-6 col-md-4 col-lg-3">
-              <label className="form-label small fw-semibold mb-1">Clinical Workflow</label>
-              <select
-                className="form-select form-select-sm"
-                value={workflow}
-                onChange={(e) => setWorkflow(e.target.value)}
-              >
-                {WORKFLOW_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {scope !== 'custom_numbers' && (
+              <>
+                <div className="col-6 col-md-4 col-lg-3">
+                  <label className="form-label small fw-semibold mb-1">Clinical Workflow</label>
+                  <select
+                    className="form-select form-select-sm"
+                    value={workflow}
+                    onChange={(e) => setWorkflow(e.target.value)}
+                  >
+                    {WORKFLOW_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-            <div className="col-6 col-md-4 col-lg-3">
-              <label className="form-label small fw-semibold mb-1">Consultant / Doctor</label>
-              <select
-                className="form-select form-select-sm"
-                value={consultant}
-                onChange={(e) => setConsultant(e.target.value)}
-              >
-                <option value="">All Consultants</option>
-                {consultants.map((doc) => (
-                  <option key={doc} value={doc}>
-                    {doc}
-                  </option>
-                ))}
-              </select>
-            </div>
+                <div className="col-6 col-md-4 col-lg-3">
+                  <label className="form-label small fw-semibold mb-1">Consultant / Doctor</label>
+                  <select
+                    className="form-select form-select-sm"
+                    value={consultant}
+                    onChange={(e) => setConsultant(e.target.value)}
+                  >
+                    <option value="">All Consultants</option>
+                    {consultants.map((doc) => (
+                      <option key={doc} value={doc}>
+                        {doc}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </>
+            )}
 
-            <div className="col-12 col-md-6 col-lg-3">
+            <div className={`col-12 col-md-6 ${scope === 'custom_numbers' ? 'col-lg-4' : 'col-lg-3'}`}>
               <label className="form-label small fw-semibold mb-1">Anti-Ban Pacing Speed</label>
               <select
                 className="form-select form-select-sm"
@@ -615,6 +770,50 @@ export default function WhatsappBulkGreetingsTab({
                 <option value="6000">Extra Safe — 6.0s delay</option>
               </select>
             </div>
+
+            {scope === 'custom_numbers' && (
+              <div className="col-12 col-lg-5 d-flex align-items-end">
+                <div
+                  className="rounded-2 bg-info-subtle text-info-emphasis border border-info-subtle py-1 px-2 small w-100"
+                  style={{ lineHeight: 1.35 }}
+                >
+                  <i className="bi bi-flask me-1"></i>
+                  <strong>Test Mode:</strong> Real patient records untouched (max 100 numbers).
+                </div>
+              </div>
+            )}
+
+            {scope === 'custom_numbers' && (
+              <div className="col-12">
+                <div className="d-flex justify-content-between align-items-center mb-1">
+                  <label className="form-label small fw-semibold mb-0">
+                    Custom Test WhatsApp Numbers *
+                  </label>
+                  {customNumbers.trim() && (
+                    <button
+                      type="button"
+                      className="btn btn-link btn-sm text-danger p-0 text-decoration-none"
+                      style={{ fontSize: '0.75rem' }}
+                      onClick={() => setCustomNumbers('')}
+                    >
+                      Clear Numbers
+                    </button>
+                  )}
+                </div>
+                <textarea
+                  className="form-control form-control-sm font-monospace"
+                  rows={3}
+                  maxLength={4000}
+                  value={customNumbers}
+                  onChange={(e) => setCustomNumbers(e.target.value)}
+                  placeholder={'Enter 1 number per line or comma-separated:\n9876543210\nSabari: 9443322110\n+91 91234 56789 - Test Staff'}
+                />
+                <div className="text-muted mt-1" style={{ fontSize: '0.73rem' }}>
+                  Optional names (e.g. <code>Name: 9876543210</code>) personalize <code>{'{patient_name}'}</code>.
+                  Saved locally in your browser for quick repeat testing; duplicates are merged automatically.
+                </div>
+              </div>
+            )}
 
             {scope === 'custom_dates' && (
               <>
@@ -714,7 +913,9 @@ export default function WhatsappBulkGreetingsTab({
                     style={{ fontSize: '0.78rem' }}
                     onClick={() => {
                       setTitle(preset.title);
+                      setHeadline(preset.headline);
                       setMessageText(preset.message);
+                      setFooterText(preset.footer);
                     }}
                   >
                     {preset.label}
@@ -731,7 +932,9 @@ export default function WhatsappBulkGreetingsTab({
                       title={tpl.description || tpl.name}
                       onClick={() => {
                         setTitle(tpl.name);
+                        setHeadline('');
                         setMessageText(tpl.body);
+                        setFooterText('');
                       }}
                     >
                       <i className="bi bi-bookmark-star me-1"></i>
@@ -754,8 +957,22 @@ export default function WhatsappBulkGreetingsTab({
             </div>
 
             <div className="mb-2">
+              <label className="form-label small fw-semibold mb-1">
+                Card Headline <span className="text-muted fw-normal">(Bold &amp; Italic top line)</span>
+              </label>
+              <input
+                type="text"
+                className="form-control form-control-sm"
+                maxLength={160}
+                value={headline}
+                onChange={(e) => setHeadline(e.target.value)}
+                placeholder="e.g. 🌾 Celebrate Pongal with Guru Hospital! 🌟"
+              />
+            </div>
+
+            <div className="mb-2">
               <div className="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-1">
-                <label className="form-label small fw-semibold mb-0">Personalized Greeting Message *</label>
+                <label className="form-label small fw-semibold mb-0">Personalized Greeting Body *</label>
                 <div className="d-flex flex-wrap gap-1">
                   {['{patient_name}', '{uhid}', '{doctor}'].map((tag) => (
                     <button
@@ -773,12 +990,65 @@ export default function WhatsappBulkGreetingsTab({
               <textarea
                 ref={textAreaRef}
                 className="form-control form-control-sm"
-                rows={4}
-                maxLength={4000}
+                rows={3}
+                maxLength={3500}
                 value={messageText}
                 onChange={(e) => setMessageText(e.target.value)}
-                placeholder="Write a warm hospital greeting using {patient_name}..."
+                placeholder="Write a warm hospital greeting using {patient_name}... (use *bold* or _italic_)"
               />
+            </div>
+
+            <div className="row g-2 mb-2">
+              <div className="col-12 col-sm-6">
+                <label className="form-label small fw-semibold mb-1">Footer / Unsubscribe Line</label>
+                <input
+                  type="text"
+                  className="form-control form-control-sm"
+                  maxLength={120}
+                  value={footerText}
+                  onChange={(e) => setFooterText(e.target.value)}
+                  placeholder="e.g. Reply STOP to unsubscribe"
+                />
+              </div>
+              <div className="col-12 col-sm-6">
+                <label className="form-label small fw-semibold mb-1">
+                  Action Link Label <span className="text-muted fw-normal">(Optional)</span>
+                </label>
+                <input
+                  type="text"
+                  className="form-control form-control-sm"
+                  maxLength={40}
+                  value={ctaLabel}
+                  onChange={(e) => setCtaLabel(e.target.value)}
+                  placeholder="e.g. Explore More"
+                />
+              </div>
+              <div className="col-12">
+                <label className="form-label small fw-semibold mb-1">
+                  Action Link URL <span className="text-muted fw-normal">(Optional, https://...)</span>
+                </label>
+                <input
+                  type="url"
+                  className="form-control form-control-sm"
+                  maxLength={300}
+                  value={ctaUrl}
+                  onChange={(e) => setCtaUrl(e.target.value)}
+                  placeholder="https://guruhospital.example"
+                />
+              </div>
+              <div className="col-12">
+                <label className="form-label small fw-semibold mb-1">
+                  Hospital Contact Number <span className="text-muted fw-normal">(Added at bottom)</span>
+                </label>
+                <input
+                  type="text"
+                  className="form-control form-control-sm"
+                  maxLength={120}
+                  value={contactNumber}
+                  onChange={(e) => setContactNumber(e.target.value)}
+                  placeholder="e.g. 04342-262266 | +91-7418084266"
+                />
+              </div>
             </div>
 
             <div>
@@ -817,26 +1087,82 @@ export default function WhatsappBulkGreetingsTab({
                 Live Sample for Recipient #1
               </div>
               <div
-                className="rounded-3 p-3 shadow-sm small"
-                style={{
-                  backgroundColor: '#dcfce7',
-                  border: '1px solid #bbf7d0',
-                  whiteSpace: 'pre-wrap',
-                  overflowWrap: 'anywhere',
-                  color: '#0f172a',
-                }}
+                className="rounded-3 bg-white border shadow-sm overflow-hidden small"
+                style={{ maxWidth: 340, color: '#0f172a' }}
               >
-                {attachmentFile && (
-                  <div className="fw-semibold text-success mb-1 text-break">
-                    <i className="bi bi-image me-1"></i> {attachmentFile.name}
+                {attachmentPreviewUrl && attachmentFile && (
+                  <button
+                    type="button"
+                    onClick={() => onPreviewImage?.(attachmentPreviewUrl, attachmentFile.name)}
+                    className="d-block p-0 border-0 bg-transparent text-start w-100"
+                    style={{ cursor: 'zoom-in' }}
+                    title="Click to preview greeting card image"
+                  >
+                    <img
+                      src={attachmentPreviewUrl}
+                      alt={attachmentFile.name}
+                      className="d-block w-100"
+                      style={{
+                        maxHeight: 200,
+                        objectFit: 'cover',
+                        backgroundColor: '#f8fafc',
+                      }}
+                    />
+                  </button>
+                )}
+                {!attachmentPreviewUrl && attachmentFile && (
+                  <div className="px-3 pt-2 fw-semibold text-success text-break">
+                    <i className="bi bi-file-earmark-pdf me-1"></i> {attachmentFile.name}
                   </div>
                 )}
-                {renderedPreview || 'Enter a greeting message to preview.'}
+                <div className="px-3 py-2 d-flex flex-column gap-1">
+                  {renderedHeadline && (
+                    <div className="fw-bold fst-italic" style={{ fontSize: '0.9rem', lineHeight: 1.35 }}>
+                      {renderedHeadline}
+                    </div>
+                  )}
+                  <div style={{ lineHeight: 1.4 }}>
+                    {renderedBody ? (
+                      <WhatsappFormattedText text={renderedBody} />
+                    ) : (
+                      <span className="text-muted">Enter a greeting message to preview.</span>
+                    )}
+                  </div>
+                  {renderedFooter && (
+                    <div className="text-muted mt-1" style={{ fontSize: '0.75rem' }}>
+                      {renderedFooter}
+                    </div>
+                  )}
+                </div>
+                {hasValidCtaUrl && (
+                  <div className="border-top py-2 px-3 text-center fw-semibold text-success">
+                    <a
+                      href={ctaUrl.trim()}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-success text-decoration-none d-inline-flex align-items-center gap-1"
+                    >
+                      <i className="bi bi-box-arrow-up-right"></i>
+                      <span>{ctaLabel.trim() || 'Explore More'}</span>
+                    </a>
+                  </div>
+                )}
+                {contactNumber.trim() && (
+                  <div className="border-top bg-light-subtle px-3 py-2 text-center text-dark" style={{ fontSize: '0.78rem' }}>
+                    📞 <strong>Contact:</strong> {contactNumber.trim()}
+                  </div>
+                )}
               </div>
-              <div className="text-muted mt-2" style={{ fontSize: '0.73rem' }}>
+              <div className="text-muted mt-2" style={{ fontSize: '0.72rem', lineHeight: 1.35 }}>
                 Sample target:{' '}
                 <strong>{preview.sample[0]?.patient_name || 'Sample Patient'}</strong>
                 {preview.sample[0] ? ` (${formatWhatsAppPhoneDisplay(preview.sample[0].phone_normalized)})` : ''}
+                {hasValidCtaUrl && (
+                  <div className="mt-1">
+                    <i className="bi bi-info-circle me-1"></i>
+                    On linked WhatsApp Web, the action link sends as a clickable URL line inside the caption. Native Meta button cards require the Official WhatsApp Business Cloud API.
+                  </div>
+                )}
               </div>
             </div>
 
@@ -856,6 +1182,8 @@ export default function WhatsappBulkGreetingsTab({
               <span>
                 {isRunningOrPaused
                   ? 'Broadcast In Progress Above...'
+                  : scope === 'custom_numbers'
+                  ? `Send Test Greeting to ${preview.unique_count} Number${preview.unique_count === 1 ? '' : 's'}`
                   : `Send Greeting to ${preview.unique_count} Patient${preview.unique_count === 1 ? '' : 's'}`}
               </span>
             </button>
@@ -892,8 +1220,39 @@ export default function WhatsappBulkGreetingsTab({
                     <td>
                       <div className="fw-semibold text-dark">{b.title}</div>
                       {b.attachment_name && (
-                        <div className="small text-primary">
-                          <i className="bi bi-paperclip"></i> {b.attachment_name}
+                        <div className="d-flex align-items-center gap-2 mt-1">
+                          {b.attachment_is_image && b.attachment_url && !failedPreviewUrls[b.attachment_url] && (
+                            <button
+                              type="button"
+                              onClick={() => onPreviewImage?.(b.attachment_url!, b.attachment_name!)}
+                              className="p-0 border-0 bg-transparent flex-shrink-0"
+                              style={{ cursor: 'zoom-in' }}
+                              title="Click to preview greeting card"
+                            >
+                              <img
+                                src={b.attachment_url}
+                                alt={b.attachment_name}
+                                onError={() =>
+                                  setFailedPreviewUrls((p) => ({ ...p, [b.attachment_url!]: true }))
+                                }
+                                className="rounded-2 border"
+                                style={{ width: 40, height: 40, objectFit: 'cover' }}
+                              />
+                            </button>
+                          )}
+                          <div className="small text-primary text-break">
+                            {b.attachment_url ? (
+                              <a href={b.attachment_url} target="_blank" rel="noreferrer" className="text-primary text-decoration-none">
+                                <i className={`bi ${b.attachment_is_image ? 'bi-image' : 'bi-paperclip'} me-1`}></i>
+                                {b.attachment_name}
+                              </a>
+                            ) : (
+                              <>
+                                <i className={`bi ${b.attachment_is_image ? 'bi-image' : 'bi-paperclip'} me-1`}></i>
+                                {b.attachment_name}
+                              </>
+                            )}
+                          </div>
                         </div>
                       )}
                     </td>
@@ -945,8 +1304,10 @@ export default function WhatsappBulkGreetingsTab({
               <div className="modal-body">
                 <p className="small text-muted mb-3">
                   You are about to send an in-app WhatsApp greeting to{' '}
-                  <strong className="text-dark">{preview.unique_count} unique patients</strong> under scope{' '}
-                  <strong className="text-dark">{SCOPE_LABELS[scope] || scope}</strong>.
+                  <strong className="text-dark">
+                    {preview.unique_count} unique {scope === 'custom_numbers' ? 'test number(s)' : 'patients'}
+                  </strong>{' '}
+                  under scope <strong className="text-dark">{SCOPE_LABELS[scope] || scope}</strong>.
                 </p>
 
                 <ul className="list-group list-group-flush small border rounded-3 mb-3">
@@ -972,8 +1333,19 @@ export default function WhatsappBulkGreetingsTab({
                   )}
                 </ul>
 
+                {attachmentPreviewUrl && attachmentFile && (
+                  <div className="mb-2 text-center">
+                    <img
+                      src={attachmentPreviewUrl}
+                      alt={attachmentFile.name}
+                      className="rounded-2 border img-fluid"
+                      style={{ maxHeight: 180, objectFit: 'contain' }}
+                    />
+                  </div>
+                )}
+
                 <div className="p-2 bg-light rounded-3 border small" style={{ whiteSpace: 'pre-wrap' }}>
-                  {renderedPreview}
+                  <WhatsappFormattedText text={renderedPreview} />
                 </div>
               </div>
               <div className="modal-footer border-0 pt-0">

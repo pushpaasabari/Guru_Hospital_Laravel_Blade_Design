@@ -16,6 +16,8 @@ use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -27,6 +29,9 @@ class WhatsappController extends Controller
         'php', 'phtml', 'phar', 'js', 'mjs', 'cjs', 'html', 'htm', 'svg',
         'exe', 'dll', 'bat', 'cmd', 'sh', 'bash', 'ps1',
     ];
+
+    /** @var array<string, bool> */
+    private array $attachmentExistsCache = [];
 
     public function index(
         Request $request,
@@ -337,6 +342,7 @@ class WhatsappController extends Controller
         $docBase64 = null;
         $docFilename = null;
         $docMime = null;
+        $docPath = null;
 
         if ($attachPdf !== '') {
             if (!$admission) {
@@ -365,6 +371,7 @@ class WhatsappController extends Controller
             $docFilename = SecurityInputSanitizer::cleanText(basename((string) $uploadedFile->getClientOriginalName()), 255) ?: ('attachment.' . $ext);
             $docMime = strtolower((string) ($uploadedFile->getMimeType() ?: 'application/octet-stream'));
             $docBase64 = base64_encode((string) file_get_contents($uploadedFile->getRealPath()));
+            $docPath = $uploadedFile->store('whatsapp_attachments', 'local');
         }
 
         $result = $bridge->sendMessage(
@@ -393,6 +400,8 @@ class WhatsappController extends Controller
                 'delivery_mode' => 'bridge',
                 'status' => 'failed',
                 'attachment_name' => $docFilename,
+                'attachment_path' => $docPath,
+                'attachment_mime' => $docMime,
                 'error_message' => SecurityInputSanitizer::cleanNullableText($errorMsg, 500),
                 'launched_at' => now(),
             ]);
@@ -424,6 +433,8 @@ class WhatsappController extends Controller
             'status' => 'sent',
             'wa_message_id' => SecurityInputSanitizer::cleanNullableText($result['message_id'] ?? null, 120),
             'attachment_name' => $docFilename,
+            'attachment_path' => $docPath,
+            'attachment_mime' => $docMime,
             'launched_at' => now(),
         ]);
 
@@ -522,6 +533,7 @@ class WhatsappController extends Controller
             'consultant' => ['nullable', 'string', 'max:150'],
             'from_date' => ['nullable', 'date'],
             'to_date' => ['nullable', 'date'],
+            'custom_numbers' => ['nullable', 'string', 'max:4000'],
         ]);
 
         $audience = $broadcastService->resolveAudience($validated);
@@ -547,6 +559,7 @@ class WhatsappController extends Controller
             'consultant' => ['nullable', 'string', 'max:150'],
             'from_date' => ['nullable', 'date'],
             'to_date' => ['nullable', 'date'],
+            'custom_numbers' => ['nullable', 'string', 'max:4000'],
             'message_text' => ['required', 'string', 'max:4000'],
             'delay_ms' => ['nullable', 'integer', 'min:2000', 'max:10000'],
             'attachment' => ['nullable', 'file', 'max:10240', 'mimes:pdf,jpg,jpeg,png,webp'],
@@ -571,8 +584,11 @@ class WhatsappController extends Controller
 
         $audience = $broadcastService->resolveAudience($validated);
         if ($audience['unique_count'] === 0) {
+            $errMsg = $validated['scope'] === 'custom_numbers'
+                ? 'Enter at least one valid 10-digit or international WhatsApp number for the test group.'
+                : 'No patients with valid WhatsApp mobile numbers match the selected filters.';
             throw ValidationException::withMessages([
-                'scope' => 'No patients with valid WhatsApp mobile numbers match the selected filters.',
+                'scope' => $errMsg,
             ]);
         }
 
@@ -684,7 +700,6 @@ class WhatsappController extends Controller
                 'skipped_count' => $broadcast->skipped_count + $skipped,
                 'completed_at' => now(),
             ]);
-            $broadcastService->cleanupAttachment($broadcast);
 
             AuditService::log(
                 'whatsapp.broadcast_cancelled',
@@ -697,6 +712,61 @@ class WhatsappController extends Controller
         return response()->json([
             'ok' => true,
             'broadcast' => $broadcastService->formatBroadcast($broadcast->fresh('user:id,name')),
+        ]);
+    }
+
+    public function downloadLogAttachment(Request $request, WhatsappMessageLog $log): HttpResponse
+    {
+        if ($log->admission_id) {
+            $admission = Admission::findOrFail($log->admission_id);
+            $this->authorize('view', $admission);
+        }
+
+        return $this->streamStoredAttachment(
+            $log->attachment_path,
+            $log->attachment_name,
+            $log->attachment_mime
+        );
+    }
+
+    public function downloadBroadcastAttachment(Request $request, WhatsappBroadcast $broadcast): HttpResponse
+    {
+        $this->ensureAdmin($request);
+
+        return $this->streamStoredAttachment(
+            $broadcast->attachment_path,
+            $broadcast->attachment_name,
+            $broadcast->attachment_mime
+        );
+    }
+
+    private function streamStoredAttachment(?string $path, ?string $filename, ?string $mime): HttpResponse
+    {
+        $cleanPath = ltrim(str_replace('\\', '/', (string) $path), '/');
+        $allowedPrefix = str_starts_with($cleanPath, 'whatsapp_attachments/')
+            || str_starts_with($cleanPath, 'whatsapp_broadcasts/');
+
+        if ($cleanPath === '' || !$allowedPrefix || str_contains($cleanPath, '..') || !Storage::disk('local')->exists($cleanPath)) {
+            abort(404, 'Attachment file is not available.');
+        }
+
+        $safeMime = strtolower(trim((string) $mime));
+        if ($safeMime === 'image/jpg') {
+            $safeMime = 'image/jpeg';
+        }
+        if ($safeMime === '') {
+            $safeMime = 'application/octet-stream';
+        }
+
+        $inlineAllowed = in_array($safeMime, ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'], true);
+        $safeName = str_replace(['"', "\r", "\n", '\\', '/'], '_', (string) ($filename ?: basename($cleanPath)));
+        $disposition = ($inlineAllowed ? 'inline' : 'attachment') . '; filename="' . $safeName . '"';
+
+        return response(Storage::disk('local')->get($cleanPath), 200, [
+            'Content-Type' => $safeMime,
+            'Content-Disposition' => $disposition,
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, max-age=3600',
         ]);
     }
 
@@ -714,6 +784,15 @@ class WhatsappController extends Controller
      */
     private function formatLog(WhatsappMessageLog $log): array
     {
+        $hasFile = false;
+        if (!empty($log->attachment_path)) {
+            $path = (string) $log->attachment_path;
+            if (!array_key_exists($path, $this->attachmentExistsCache)) {
+                $this->attachmentExistsCache[$path] = Storage::disk('local')->exists($path);
+            }
+            $hasFile = $this->attachmentExistsCache[$path];
+        }
+
         return [
             'id' => $log->id,
             'admission_id' => $log->admission_id,
@@ -728,6 +807,11 @@ class WhatsappController extends Controller
             'delivery_mode' => $log->delivery_mode ?: 'bridge',
             'status' => $log->status ?: 'sent',
             'attachment_name' => $log->attachment_name,
+            'attachment_mime' => $log->attachment_mime,
+            'attachment_is_image' => $log->isImageAttachment(),
+            'attachment_url' => $hasFile
+                ? route('whatsapp.logs.attachment', ['log' => $log->id], false)
+                : null,
             'error_message' => $log->error_message,
             'sender_name' => $log->user?->name ?? 'Staff',
             'launched_at' => ($log->launched_at ?? $log->created_at)?->toIso8601String(),

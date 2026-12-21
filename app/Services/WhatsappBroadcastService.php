@@ -21,7 +21,13 @@ class WhatsappBroadcastService
         'discharged',
         'inpatients',
         'custom_dates',
+        'custom_numbers',
     ];
+
+    public const MAX_CUSTOM_NUMBERS = 100;
+
+    /** @var array<string, bool> */
+    private array $attachmentExistsCache = [];
 
     /**
      * Resolve deduplicated patient recipients matching the selected broadcast filters.
@@ -34,6 +40,11 @@ class WhatsappBroadcastService
         $scope = in_array($filters['scope'] ?? 'all', self::SCOPES, true)
             ? (string) $filters['scope']
             : 'all';
+
+        if ($scope === 'custom_numbers') {
+            return $this->resolveCustomNumbersAudience((string) ($filters['custom_numbers'] ?? ''));
+        }
+
         $workflow = trim((string) ($filters['workflow'] ?? 'all'));
         $consultant = trim((string) ($filters['consultant'] ?? ''));
         $fromDate = trim((string) ($filters['from_date'] ?? ''));
@@ -116,6 +127,96 @@ class WhatsappBroadcastService
             'workflow' => $workflow ?: 'all',
             'consultant' => $consultant,
             'total_matched' => $admissions->count(),
+            'unique_count' => count($uniqueRecipients),
+            'invalid_skipped' => $invalidSkipped,
+            'duplicates_merged' => $duplicatesMerged,
+            'recipients' => $uniqueRecipients,
+            'sample' => array_slice($uniqueRecipients, 0, 15),
+        ];
+    }
+
+    /**
+     * Parse, normalize, and deduplicate a custom test number group (never queries patient admissions).
+     *
+     * Supports plain numbers or labeled entries separated by newlines, commas, or semicolons:
+     * e.g. "9876543210", "Sabari: 9443322110", "+91 91234 56789 - Test Staff"
+     *
+     * @return array<string, mixed>
+     */
+    public function resolveCustomNumbersAudience(string $rawInput): array
+    {
+        $entries = preg_split('/[\r\n,;]+/', $rawInput) ?: [];
+        $uniqueRecipients = [];
+        $seenPhones = [];
+        $totalMatched = 0;
+        $invalidSkipped = 0;
+        $duplicatesMerged = 0;
+
+        foreach ($entries as $entry) {
+            $trimmed = trim((string) $entry);
+            if ($trimmed === '') {
+                continue;
+            }
+
+            $totalMatched++;
+            $label = '';
+            $phoneCandidate = $trimmed;
+
+            if (preg_match('/^(.+?)(?::|\s+-\s+|\t)(.+)$/', $trimmed, $m)) {
+                $left = trim($m[1]);
+                $right = trim($m[2]);
+                $leftNorm = WhatsappMessageLog::normalizeIndianPhone($left);
+                $rightNorm = WhatsappMessageLog::normalizeIndianPhone($right);
+
+                if ($rightNorm !== '' && $leftNorm === '') {
+                    $label = $left;
+                    $phoneCandidate = $right;
+                } elseif ($leftNorm !== '' && $rightNorm === '') {
+                    $label = $right;
+                    $phoneCandidate = $left;
+                }
+            }
+
+            $phoneNormalized = WhatsappMessageLog::normalizeIndianPhone($phoneCandidate);
+            if ($phoneNormalized === '') {
+                $invalidSkipped++;
+                continue;
+            }
+
+            if (isset($seenPhones[$phoneNormalized])) {
+                $duplicatesMerged++;
+                continue;
+            }
+
+            if (count($uniqueRecipients) >= self::MAX_CUSTOM_NUMBERS) {
+                $invalidSkipped++;
+                continue;
+            }
+
+            $seenPhones[$phoneNormalized] = true;
+            $cleanLabel = $label !== ''
+                ? SecurityInputSanitizer::cleanText($label, 120)
+                : ('Test Recipient #' . (count($uniqueRecipients) + 1));
+
+            $uniqueRecipients[] = [
+                'admission_id' => null,
+                'patient_name' => $cleanLabel !== '' ? $cleanLabel : ('Test Recipient #' . (count($uniqueRecipients) + 1)),
+                'uhid' => 'TEST',
+                'ip_no' => '',
+                'consultant' => '',
+                'diagnosis' => '',
+                'procedure' => '',
+                'follow_up' => '',
+                'phone_raw' => SecurityInputSanitizer::cleanText($phoneCandidate, 40),
+                'phone_normalized' => $phoneNormalized,
+            ];
+        }
+
+        return [
+            'scope' => 'custom_numbers',
+            'workflow' => 'all',
+            'consultant' => '',
+            'total_matched' => $totalMatched,
             'unique_count' => count($uniqueRecipients),
             'invalid_skipped' => $invalidSkipped,
             'duplicates_merged' => $duplicatesMerged,
@@ -287,7 +388,6 @@ class WhatsappBroadcastService
                     'status' => WhatsappBroadcast::STATUS_COMPLETED,
                     'completed_at' => $broadcast->completed_at ?: now(),
                 ]);
-                $this->cleanupAttachment($broadcast);
             }
 
             return [
@@ -365,6 +465,8 @@ class WhatsappBroadcastService
             'status' => $sentOk ? 'sent' : 'failed',
             'wa_message_id' => $recipient->wa_message_id,
             'attachment_name' => $docFilename,
+            'attachment_path' => $broadcast->attachment_path,
+            'attachment_mime' => $broadcast->attachment_mime,
             'error_message' => $errorMsg,
             'launched_at' => now(),
         ]);
@@ -386,7 +488,6 @@ class WhatsappBroadcastService
                 'completed_at' => now(),
                 'last_error' => null,
             ]);
-            $this->cleanupAttachment($broadcast);
         } elseif ($broadcast->last_error !== null && $sentOk) {
             $broadcast->update(['last_error' => null]);
         }
@@ -420,6 +521,15 @@ class WhatsappBroadcastService
      */
     public function formatBroadcast(WhatsappBroadcast $broadcast): array
     {
+        $hasFile = false;
+        if (!empty($broadcast->attachment_path)) {
+            $path = (string) $broadcast->attachment_path;
+            if (!array_key_exists($path, $this->attachmentExistsCache)) {
+                $this->attachmentExistsCache[$path] = Storage::disk('local')->exists($path);
+            }
+            $hasFile = $this->attachmentExistsCache[$path];
+        }
+
         return [
             'id' => $broadcast->id,
             'title' => $broadcast->title,
@@ -428,6 +538,11 @@ class WhatsappBroadcastService
             'filter_consultant' => $broadcast->filter_consultant,
             'message_template' => $broadcast->message_template,
             'attachment_name' => $broadcast->attachment_name,
+            'attachment_mime' => $broadcast->attachment_mime,
+            'attachment_is_image' => $broadcast->isImageAttachment(),
+            'attachment_url' => $hasFile
+                ? route('whatsapp.broadcasts.attachment', ['broadcast' => $broadcast->id], false)
+                : null,
             'delay_ms' => $broadcast->delay_ms,
             'status' => $broadcast->status,
             'total_recipients' => $broadcast->total_recipients,

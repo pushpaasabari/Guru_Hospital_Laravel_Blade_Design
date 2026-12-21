@@ -65,4 +65,15 @@ class WhatsappBroadcast extends Model
     {
         return max(0, $this->total_recipients - ($this->sent_count + $this->failed_count + $this->skipped_count));
     }
+
+    public function isImageAttachment(): bool
+    {
+        $mime = strtolower((string) $this->attachment_mime);
+        if (in_array($mime, ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'], true)) {
+            return true;
+        }
+
+        $ext = strtolower(pathinfo((string) $this->attachment_name, PATHINFO_EXTENSION));
+        return in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true);
+    }
 }

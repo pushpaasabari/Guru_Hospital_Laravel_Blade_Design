@@ -32,6 +32,8 @@ class WhatsappMessageLog extends Model
         'status',
         'wa_message_id',
         'attachment_name',
+        'attachment_path',
+        'attachment_mime',
         'error_message',
         'launched_at',
     ];
@@ -76,5 +78,16 @@ class WhatsappMessageLog extends Model
     public function admission(): BelongsTo
     {
         return $this->belongsTo(Admission::class);
+    }
+
+    public function isImageAttachment(): bool
+    {
+        $mime = strtolower((string) $this->attachment_mime);
+        if (in_array($mime, ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'], true)) {
+            return true;
+        }
+
+        $ext = strtolower(pathinfo((string) $this->attachment_name, PATHINFO_EXTENSION));
+        return in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true);
     }
 }

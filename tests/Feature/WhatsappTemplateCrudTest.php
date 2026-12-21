@@ -62,7 +62,9 @@ class WhatsappTemplateCrudTest extends TestCase
     public function test_admin_can_crud_toggle_and_expose_active_templates_on_whatsapp_hub(): void
     {
         $initialCount = WhatsappTemplate::count();
-        $this->assertGreaterThanOrEqual(4, $initialCount);
+        $this->assertGreaterThanOrEqual(8, $initialCount);
+        $this->assertDatabaseHas('whatsapp_templates', ['slug' => 'tamil-festival-greetings', 'is_active' => true]);
+        $this->assertDatabaseHas('whatsapp_templates', ['slug' => 'tamil-follow-up-reminder', 'is_active' => true]);
 
         // 1. View index page
         $this->actingAs($this->admin)

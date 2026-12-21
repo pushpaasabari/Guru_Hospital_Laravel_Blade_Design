@@ -370,10 +370,21 @@ const server = http.createServer(async (req, res) => {
       let sent;
       if (docBase64) {
         const buffer = Buffer.from(docBase64, 'base64');
-        if (mimetype.toLowerCase().startsWith('image/')) {
+        const lowerMime = mimetype.toLowerCase();
+        const extMatch = filename.toLowerCase().match(/\.(jpe?g|png|webp)$/);
+        const isImage =
+          ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(lowerMime) ||
+          Boolean(extMatch);
+
+        if (isImage) {
+          let imageMime = lowerMime;
+          if (imageMime === 'image/jpg' || (!imageMime.startsWith('image/') && extMatch)) {
+            const ext = extMatch ? extMatch[1] : 'jpeg';
+            imageMime = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+          }
           sent = await sock.sendMessage(targetJid, {
             image: buffer,
-            mimetype,
+            mimetype: imageMime,
             caption: text || undefined,
           });
         } else {

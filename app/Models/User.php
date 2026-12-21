@@ -134,6 +134,21 @@ class User extends Authenticatable
         return $this->isAdmin() || $this->isAuditor();
     }
 
+    public function canViewRecruitment(): bool
+    {
+        return $this->isAdmin() || $this->isDoctor() || $this->isAuditor();
+    }
+
+    public function canManageRecruitment(): bool
+    {
+        return $this->isAdmin();
+    }
+
+    public function canAssessMedicalFitness(): bool
+    {
+        return $this->isAdmin() || $this->isDoctor();
+    }
+
     /**
      * Determine whether Administration has activated password-change permission
      * both globally and for this user account.

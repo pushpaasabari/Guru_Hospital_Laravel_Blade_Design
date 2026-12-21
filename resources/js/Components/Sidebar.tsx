@@ -14,6 +14,9 @@ interface AuthUser {
   can_approve?: boolean;
   can_view_audit?: boolean;
   can_generate_pdf?: boolean;
+  can_view_recruitment?: boolean;
+  can_manage_recruitment?: boolean;
+  can_assess_medical_fitness?: boolean;
   unread_chat_count?: number;
   pending_tasks_count?: number;
 }
@@ -491,6 +494,19 @@ export default function Sidebar({ collapsed = false, onToggleCollapse }: Sidebar
                 <i className="bi bi-calendar2-check text-success"></i>
                 <span>Daily Attendance</span>
               </Link>
+
+              {user?.can_view_recruitment && (
+                <Link
+                  href="/recruitment"
+                  prefetch
+                  className={`fg-sidebar-link ${isLinkActive('/recruitment') ? 'active' : ''}`}
+                  onClick={closeMobile}
+                  title="Staff Recruitment & Medical Fitness"
+                >
+                  <i className="bi bi-person-plus text-primary"></i>
+                  <span>Staff Recruitment</span>
+                </Link>
+              )}
 
               <Link
                 href="/tasks"

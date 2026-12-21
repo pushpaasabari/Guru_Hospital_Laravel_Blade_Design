@@ -18,6 +18,7 @@ use App\Http\Controllers\ForgotPasswordController;
 use App\Http\Controllers\PasswordSettingsController;
 use App\Http\Controllers\PersonalTaskController;
 use App\Http\Controllers\ProcedureTemplateController;
+use App\Http\Controllers\RecruitmentController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\StaffAttendanceController;
 use App\Http\Controllers\TemplateController;
@@ -207,6 +208,26 @@ Route::middleware('auth')->group(function () {
     Route::patch('/attendance/members/{member}/toggle', [StaffAttendanceController::class, 'toggleMember'])->whereNumber('member')->name('attendance.members.toggle');
     Route::get('/attendance/export', [StaffAttendanceController::class, 'exportCsv'])->name('attendance.export');
 
+    // Staff Recruitment, Selection, Medical Fitness, Appointment & Onboarding
+    Route::get('/recruitment', [RecruitmentController::class, 'index'])->name('recruitment.index');
+    Route::get('/recruitment/export', [RecruitmentController::class, 'exportCsv'])->name('recruitment.export');
+    Route::get('/recruitment/create', [RecruitmentController::class, 'create'])->name('recruitment.create');
+    Route::post('/recruitment', [RecruitmentController::class, 'store'])->name('recruitment.store');
+    Route::get('/recruitment/{application}', [RecruitmentController::class, 'show'])->whereNumber('application')->name('recruitment.show');
+    Route::put('/recruitment/{application}', [RecruitmentController::class, 'update'])->whereNumber('application')->name('recruitment.update');
+    Route::put('/recruitment/{application}/screening', [RecruitmentController::class, 'updateScreening'])->whereNumber('application')->name('recruitment.screening');
+    Route::put('/recruitment/{application}/selection', [RecruitmentController::class, 'updateSelection'])->whereNumber('application')->name('recruitment.selection');
+    Route::put('/recruitment/{application}/medical-fitness', [RecruitmentController::class, 'updateMedicalFitness'])->whereNumber('application')->name('recruitment.medical-fitness');
+    Route::put('/recruitment/{application}/appointment', [RecruitmentController::class, 'updateAppointment'])->whereNumber('application')->name('recruitment.appointment');
+    Route::put('/recruitment/{application}/onboarding', [RecruitmentController::class, 'updateOnboarding'])->whereNumber('application')->name('recruitment.onboarding');
+    Route::post('/recruitment/{application}/sync-attendance', [RecruitmentController::class, 'syncToAttendance'])->whereNumber('application')->name('recruitment.sync-attendance');
+    Route::patch('/recruitment/{application}/status', [RecruitmentController::class, 'updateStatus'])->whereNumber('application')->name('recruitment.status');
+    Route::post('/recruitment/{application}/documents', [RecruitmentController::class, 'storeDocument'])->whereNumber('application')->name('recruitment.documents.store');
+    Route::get('/recruitment/{application}/documents/{document}', [RecruitmentController::class, 'downloadDocument'])->whereNumber('application')->whereNumber('document')->name('recruitment.documents.download');
+    Route::delete('/recruitment/{application}/documents/{document}', [RecruitmentController::class, 'destroyDocument'])->whereNumber('application')->whereNumber('document')->name('recruitment.documents.destroy');
+    Route::get('/recruitment/{application}/pdf/{type?}', [RecruitmentController::class, 'pdf'])->whereNumber('application')->name('recruitment.pdf');
+    Route::delete('/recruitment/{application}', [RecruitmentController::class, 'destroy'])->whereNumber('application')->name('recruitment.destroy');
+
     // Personal Task Management (Strictly Scoped per Authenticated User)
     Route::get('/tasks', [PersonalTaskController::class, 'index'])->name('tasks.index');
     Route::post('/tasks', [PersonalTaskController::class, 'store'])->name('tasks.store');
@@ -241,7 +262,13 @@ Route::middleware('auth')->group(function () {
     Route::get('/whatsapp/bridge/messages', [WhatsappController::class, 'bridgeMessages'])->name('whatsapp.bridge.messages');
     Route::get('/whatsapp/patients', [WhatsappController::class, 'patients'])->name('whatsapp.patients');
     Route::get('/whatsapp/patient-messages', [WhatsappController::class, 'patientMessages'])->name('whatsapp.patient_messages');
-    Route::get('/whatsapp/broadcast/preview', [WhatsappController::class, 'broadcastPreview'])->name('whatsapp.broadcast.preview');
+    Route::get('/whatsapp/logs/{log}/attachment', [WhatsappController::class, 'downloadLogAttachment'])
+        ->whereNumber('log')
+        ->name('whatsapp.logs.attachment');
+    Route::get('/whatsapp/broadcasts/{broadcast}/attachment', [WhatsappController::class, 'downloadBroadcastAttachment'])
+        ->whereNumber('broadcast')
+        ->name('whatsapp.broadcasts.attachment');
+    Route::match(['get', 'post'], '/whatsapp/broadcast/preview', [WhatsappController::class, 'broadcastPreview'])->name('whatsapp.broadcast.preview');
     Route::post('/whatsapp/broadcast/start', [WhatsappController::class, 'broadcastStart'])->name('whatsapp.broadcast.start');
     Route::post('/whatsapp/broadcast/{broadcast}/next', [WhatsappController::class, 'broadcastNext'])
         ->whereNumber('broadcast')

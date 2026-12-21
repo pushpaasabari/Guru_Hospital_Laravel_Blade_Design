@@ -286,9 +286,10 @@ class WhatsappIntegrationTest extends TestCase
                 && ($request['mimetype'] ?? null) === 'application/pdf';
         });
 
-        // 3. Custom safe file upload & blocked executable extension
+        // 3. Custom safe file upload, image preview persistence & blocked executable extension
+        Storage::fake('local');
         $pdfFile = UploadedFile::fake()->create('lab_report.pdf', 12, 'application/pdf');
-        $this->actingAs($this->staff)
+        $pdfResp = $this->actingAs($this->staff)
             ->post(route('whatsapp.send'), [
                 'phone' => '9876543210',
                 'message_text' => 'Attached lab report.',
@@ -296,7 +297,30 @@ class WhatsappIntegrationTest extends TestCase
                 'attachment' => $pdfFile,
             ], ['Accept' => 'application/json'])
             ->assertCreated()
-            ->assertJsonPath('log.attachment_name', 'lab_report.pdf');
+            ->assertJsonPath('log.attachment_name', 'lab_report.pdf')
+            ->assertJsonPath('log.attachment_is_image', false);
+
+        $this->assertNotEmpty($pdfResp->json('log.attachment_url'));
+
+        $imgFile = UploadedFile::fake()->image('greeting_preview.png', 160, 120);
+        $imgResp = $this->actingAs($this->staff)
+            ->post(route('whatsapp.send'), [
+                'phone' => '9876543210',
+                'message_text' => 'Warm wishes from Guru Hospital!',
+                'category' => 'greeting',
+                'attachment' => $imgFile,
+            ], ['Accept' => 'application/json'])
+            ->assertCreated()
+            ->assertJsonPath('log.attachment_name', 'greeting_preview.png')
+            ->assertJsonPath('log.attachment_is_image', true);
+
+        $imgUrl = (string) $imgResp->json('log.attachment_url');
+        $this->assertNotEmpty($imgUrl);
+        $this->actingAs($this->staff)
+            ->get($imgUrl)
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/png')
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
 
         $badFile = UploadedFile::fake()->create('payload.php', 5, 'application/x-httpd-php');
         $this->actingAs($this->staff)
@@ -515,10 +539,32 @@ class WhatsappIntegrationTest extends TestCase
             ->assertJsonPath('done', true)
             ->assertJsonPath('broadcast.status', 'completed')
             ->assertJsonPath('broadcast.sent_count', 2)
-            ->assertJsonPath('broadcast.failed_count', 0);
+            ->assertJsonPath('broadcast.failed_count', 0)
+            ->assertJsonPath('broadcast.attachment_is_image', true)
+            ->assertJsonPath('log.attachment_is_image', true);
 
         $this->assertDatabaseCount('whatsapp_message_logs', 2);
-        $this->assertEmpty(Storage::disk('local')->allFiles('whatsapp_broadcasts'));
+        // Single shared greeting card image is retained on private local disk for inline message previews
+        $this->assertCount(1, Storage::disk('local')->allFiles('whatsapp_broadcasts'));
+
+        $broadcastUrl = route('whatsapp.broadcasts.attachment', ['broadcast' => $broadcastId], false);
+        $this->actingAs($this->admin)
+            ->get($broadcastUrl)
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/png')
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
+
+        $this->actingAs($this->staff)
+            ->get($broadcastUrl)
+            ->assertForbidden();
+
+        $firstLog = WhatsappMessageLog::firstOrFail();
+        $this->assertNotNull($firstLog->attachment_path);
+        $this->actingAs($this->admin)
+            ->get(route('whatsapp.logs.attachment', ['log' => $firstLog->id], false))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/png')
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
     }
 
     public function test_admin_can_cancel_running_bulk_greeting_and_mark_remaining_skipped(): void
@@ -629,5 +675,114 @@ class WhatsappIntegrationTest extends TestCase
             ->assertOk()
             ->assertJsonCount(1, 'messages')
             ->assertJsonPath('messages.0.message_text', 'Discharge summary ready for Mrs. Kavitha Devi.');
+    }
+
+    public function test_admin_can_preview_and_send_custom_number_test_greeting_with_image(): void
+    {
+        Storage::fake('local');
+
+        // Seed an unrelated real patient to confirm custom_numbers NEVER targets real patients
+        Admission::create([
+            'patient_name' => 'REAL PATIENT UNTOUCHED',
+            'uhid' => 'UHID-REAL-01',
+            'ip_no' => '2026/7701',
+            'age' => '40',
+            'sex' => 'Male',
+            'contact' => '9000011111',
+            'format' => 'general',
+            'surgery_type' => 'medical',
+            'diagnosis' => 'FEVER',
+            'admission_at' => now(),
+            'status' => 'approved',
+            'created_by' => $this->admin->id,
+        ]);
+
+        $rawNumbers = "Admin Test: 9876543210\n+91 94433 22110 - Staff QA\n09876543210\n12345";
+
+        // Non-admin blocked
+        $this->actingAs($this->staff)
+            ->postJson(route('whatsapp.broadcast.preview'), [
+                'scope' => 'custom_numbers',
+                'custom_numbers' => $rawNumbers,
+            ])
+            ->assertForbidden();
+
+        // Admin preview parses labels, merges duplicate, skips invalid
+        $this->actingAs($this->admin)
+            ->postJson(route('whatsapp.broadcast.preview'), [
+                'scope' => 'custom_numbers',
+                'custom_numbers' => $rawNumbers,
+            ])
+            ->assertOk()
+            ->assertJsonPath('total_matched', 4)
+            ->assertJsonPath('unique_count', 2)
+            ->assertJsonPath('duplicates_merged', 1)
+            ->assertJsonPath('invalid_skipped', 1)
+            ->assertJsonPath('sample.0.patient_name', 'Admin Test')
+            ->assertJsonPath('sample.0.phone_normalized', '919876543210')
+            ->assertJsonPath('sample.1.patient_name', 'Staff QA')
+            ->assertJsonPath('sample.1.phone_normalized', '919443322110');
+
+        // Empty / invalid numbers fail cleanly with 422
+        $this->actingAs($this->admin)
+            ->postJson(route('whatsapp.broadcast.start'), [
+                'title' => 'Empty Test Group',
+                'scope' => 'custom_numbers',
+                'custom_numbers' => '12345',
+                'message_text' => 'Happy Festival!',
+            ])
+            ->assertUnprocessable();
+
+        $cardImage = UploadedFile::fake()->image('diwali_test_card.png', 200, 200);
+        $startResp = $this->actingAs($this->admin)
+            ->post(route('whatsapp.broadcast.start'), [
+                'title' => 'Festival Test Run',
+                'scope' => 'custom_numbers',
+                'custom_numbers' => $rawNumbers,
+                'delay_ms' => 2500,
+                'message_text' => 'Happy Festival {patient_name}! Regards, Guru Hospital.',
+                'attachment' => $cardImage,
+            ], ['Accept' => 'application/json'])
+            ->assertCreated()
+            ->assertJsonPath('broadcast.scope', 'custom_numbers')
+            ->assertJsonPath('broadcast.total_recipients', 2)
+            ->assertJsonPath('broadcast.attachment_is_image', true);
+
+        $broadcastId = (int) $startResp->json('broadcast.id');
+
+        Http::fake([
+            'http://127.0.0.1:3100/send' => Http::sequence()
+                ->push(['ok' => true, 'message_id' => 'WA_T1', 'jid' => '919876543210@s.whatsapp.net'], 200)
+                ->push(['ok' => true, 'message_id' => 'WA_T2', 'jid' => '919443322110@s.whatsapp.net'], 200),
+        ]);
+
+        $this->actingAs($this->admin)
+            ->postJson(route('whatsapp.broadcast.next', ['broadcast' => $broadcastId]))
+            ->assertOk()
+            ->assertJsonPath('log.patient_name', 'Admin Test')
+            ->assertJsonPath('log.admission_id', null)
+            ->assertJsonPath('log.attachment_is_image', true);
+
+        $this->actingAs($this->admin)
+            ->postJson(route('whatsapp.broadcast.next', ['broadcast' => $broadcastId]))
+            ->assertOk()
+            ->assertJsonPath('done', true)
+            ->assertJsonPath('broadcast.status', 'completed')
+            ->assertJsonPath('broadcast.sent_count', 2)
+            ->assertJsonPath('log.patient_name', 'Staff QA')
+            ->assertJsonPath('log.admission_id', null);
+
+        // Confirm real patient phone was NEVER sent anything
+        $this->assertDatabaseMissing('whatsapp_message_logs', [
+            'phone_normalized' => '919000011111',
+        ]);
+        $this->assertDatabaseCount('whatsapp_message_logs', 2);
+
+        $firstLog = WhatsappMessageLog::firstOrFail();
+        $this->actingAs($this->admin)
+            ->get(route('whatsapp.logs.attachment', ['log' => $firstLog->id], false))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/png')
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
     }
 }

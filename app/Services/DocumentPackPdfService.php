@@ -181,6 +181,14 @@ class DocumentPackPdfService
     }
 
     /**
+     * Renders an HTML document into an A4 Portrait PDF via Playwright Chromium.
+     */
+    public function generatePortraitPdfWithPlaywright(string $html, string $title = 'GURU HOSPITAL — Document'): string
+    {
+        return $this->renderHtmlWithPlaywright($html, 'recruitment_pdf', $title, 'pdf', 90);
+    }
+
+    /**
      * Renders an HTML report document into an A4 Landscape PDF via Playwright Chromium.
      */
     public function generateReportPdfWithPlaywright(string $html, string $title = 'GURU HOSPITAL — Day Report'): string

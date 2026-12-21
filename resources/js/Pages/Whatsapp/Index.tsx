@@ -3,6 +3,7 @@ import { Head, Link, router } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import Pagination from '../../Components/Pagination';
 import WhatsappBulkGreetingsTab, { BroadcastSummary } from '../../Components/WhatsappBulkGreetingsTab';
+import WhatsappFormattedText from '../../Components/WhatsappFormattedText';
 import { formatDate, formatDateTime } from '../../utils/dateFormatter';
 import { buildDischargeIntimationMessage } from '../../utils/dischargeIntimation';
 import { getPatientNameInitial } from '../../utils/inputNormalizers';
@@ -45,6 +46,9 @@ interface LogItem {
   delivery_mode?: string;
   status?: string;
   attachment_name?: string | null;
+  attachment_mime?: string | null;
+  attachment_is_image?: boolean;
+  attachment_url?: string | null;
   error_message?: string | null;
   sender_name: string;
   launched_at?: string | null;
@@ -128,6 +132,17 @@ const CATEGORY_BADGE: Record<string, { label: string; badgeClass: string }> = {
   },
 };
 
+function isImageFileName(name?: string | null): boolean {
+  if (!name) return false;
+  return /\.(jpe?g|png|webp)$/i.test(name.trim());
+}
+
+function getAttachmentIconClass(name?: string | null, isImage?: boolean): string {
+  if (isImage || isImageFileName(name)) return 'bi-file-earmark-image';
+  if (name && /\.pdf$/i.test(name.trim())) return 'bi-file-earmark-pdf';
+  return 'bi-paperclip';
+}
+
 export default function Index({
   logs,
   metrics,
@@ -171,9 +186,37 @@ export default function Index({
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const [sendNotice, setSendNotice] = useState<string | null>(null);
+  const [lightboxImage, setLightboxImage] = useState<{ url: string; name: string } | null>(null);
+  const [failedPreviewUrls, setFailedPreviewUrls] = useState<Record<string, boolean>>({});
+  const [composerPreviewUrl, setComposerPreviewUrl] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const threadEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!attachmentFile || !/^image\/(jpe?g|png|webp)$/i.test(attachmentFile.type)) {
+      setComposerPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(attachmentFile);
+    setComposerPreviewUrl(url);
+    return () => {
+      URL.revokeObjectURL(url);
+    };
+  }, [attachmentFile]);
+
+  useEffect(() => {
+    if (!lightboxImage) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxImage(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [lightboxImage]);
+
+  const markPreviewFailed = (url: string) => {
+    setFailedPreviewUrls((prev) => (prev[url] ? prev : { ...prev, [url]: true }));
+  };
 
   useEffect(() => {
     setLogRows(logs.data);
@@ -696,6 +739,7 @@ export default function Index({
             initialRecentBroadcasts={recentBroadcasts}
             whatsappTemplates={whatsappTemplates}
             onLogRecorded={recordLogLocally}
+            onPreviewImage={(url, name) => setLightboxImage({ url, name })}
           />
         ) : activeTab === 'inbox' ? (
           <div className="fg-chat-shell fg-chat-shell--compact-mobile shadow-sm" style={{ height: 'auto', maxHeight: 'none' }}>
@@ -816,7 +860,7 @@ export default function Index({
               </div>
 
               {/* Hospital-Dispatched Conversation History */}
-              <div className="fg-chat-messages d-flex flex-column gap-2" style={{ minHeight: 200, maxHeight: 280 }}>
+              <div className="fg-chat-messages d-flex flex-column gap-2" style={{ minHeight: 220, maxHeight: 420 }}>
                 {loadingMessages && patientMessages.length === 0 ? (
                   <div className="text-center text-muted my-auto small">
                     <span className="spinner-border spinner-border-sm me-2" role="status" />
@@ -826,6 +870,10 @@ export default function Index({
                   patientMessages.map((msg) => {
                     const catMeta = CATEGORY_BADGE[msg.category] ?? CATEGORY_BADGE.custom;
                     const isFailed = msg.status === 'failed';
+                    const canShowImage = Boolean(
+                      msg.attachment_is_image && msg.attachment_url && !failedPreviewUrls[msg.attachment_url]
+                    );
+                    const iconClass = getAttachmentIconClass(msg.attachment_name, msg.attachment_is_image);
                     return (
                       <div key={msg.id} className="d-flex flex-column align-items-end">
                         <div
@@ -850,12 +898,65 @@ export default function Index({
                               </span>
                             )}
                           </div>
-                          {msg.attachment_name && (
-                            <div className="fw-semibold text-success mb-1 text-break">
-                              <i className="bi bi-file-earmark-pdf me-1"></i> {msg.attachment_name}
+                          {canShowImage && msg.attachment_url && (
+                            <div className="mb-2">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setLightboxImage({
+                                    url: msg.attachment_url!,
+                                    name: msg.attachment_name || 'Attachment image',
+                                  })
+                                }
+                                className="d-block p-0 border-0 bg-transparent text-start w-100"
+                                style={{ cursor: 'zoom-in' }}
+                                title="Click to view full image"
+                              >
+                                <img
+                                  src={msg.attachment_url}
+                                  alt={msg.attachment_name || 'WhatsApp attachment'}
+                                  onError={() => markPreviewFailed(msg.attachment_url!)}
+                                  className="rounded-2 border d-block"
+                                  style={{
+                                    width: '100%',
+                                    maxWidth: 280,
+                                    maxHeight: 220,
+                                    objectFit: 'cover',
+                                    backgroundColor: '#ffffff',
+                                  }}
+                                />
+                              </button>
+                              {msg.attachment_name && (
+                                <div className="text-success fw-semibold mt-1 text-break" style={{ fontSize: '0.73rem' }}>
+                                  <i className="bi bi-image me-1"></i>
+                                  {msg.attachment_name}
+                                </div>
+                              )}
                             </div>
                           )}
-                          <div>{msg.message_text}</div>
+                          {!canShowImage && msg.attachment_name && (
+                            <div className="fw-semibold text-success mb-1 text-break">
+                              {msg.attachment_url ? (
+                                <a
+                                  href={msg.attachment_url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="text-success text-decoration-none"
+                                >
+                                  <i className={`bi ${iconClass} me-1`}></i>
+                                  {msg.attachment_name}
+                                </a>
+                              ) : (
+                                <>
+                                  <i className={`bi ${iconClass} me-1`}></i>
+                                  {msg.attachment_name}
+                                </>
+                              )}
+                            </div>
+                          )}
+                          <div>
+                            <WhatsappFormattedText text={msg.message_text} />
+                          </div>
                           {msg.error_message && (
                             <div className="text-danger mt-1" style={{ fontSize: '0.72rem' }}>
                               {msg.error_message}
@@ -989,6 +1090,30 @@ export default function Index({
                         </button>
                       )}
                     </div>
+                    {composerPreviewUrl && attachmentFile && (
+                      <div className="d-flex align-items-center gap-2 mt-2 p-2 rounded-2 bg-light border">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setLightboxImage({ url: composerPreviewUrl, name: attachmentFile.name })
+                          }
+                          className="p-0 border-0 bg-transparent flex-shrink-0"
+                          style={{ cursor: 'zoom-in' }}
+                          title="Preview selected image"
+                        >
+                          <img
+                            src={composerPreviewUrl}
+                            alt={attachmentFile.name}
+                            className="rounded-2 border"
+                            style={{ width: 52, height: 52, objectFit: 'cover' }}
+                          />
+                        </button>
+                        <div className="small text-muted min-w-0">
+                          <div className="fw-semibold text-dark text-truncate">{attachmentFile.name}</div>
+                          <div>Image ready to send with message</div>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -1105,8 +1230,47 @@ export default function Index({
                           <td>
                             <span className={`badge border ${meta.badgeClass}`}>{meta.label}</span>
                             {row.attachment_name && (
-                              <div className="small text-primary mt-1">
-                                <i className="bi bi-paperclip"></i> {row.attachment_name}
+                              <div className="d-flex flex-column align-items-start gap-1 mt-1">
+                                {row.attachment_is_image && row.attachment_url && !failedPreviewUrls[row.attachment_url] ? (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setLightboxImage({
+                                        url: row.attachment_url!,
+                                        name: row.attachment_name || 'Attachment image',
+                                      })
+                                    }
+                                    className="p-0 border-0 bg-transparent flex-shrink-0"
+                                    style={{ cursor: 'zoom-in' }}
+                                    title="Click to preview image"
+                                  >
+                                    <img
+                                      src={row.attachment_url}
+                                      alt={row.attachment_name}
+                                      onError={() => markPreviewFailed(row.attachment_url!)}
+                                      className="rounded-2 border d-block"
+                                      style={{ width: 64, height: 42, objectFit: 'cover' }}
+                                    />
+                                  </button>
+                                ) : null}
+                                <div className="small text-primary" style={{ maxWidth: 210, overflowWrap: 'anywhere' }}>
+                                  {row.attachment_url ? (
+                                    <a
+                                      href={row.attachment_url}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="text-primary text-decoration-none"
+                                    >
+                                      <i className={`bi ${getAttachmentIconClass(row.attachment_name, row.attachment_is_image)} me-1`}></i>
+                                      {row.attachment_name}
+                                    </a>
+                                  ) : (
+                                    <>
+                                      <i className={`bi ${getAttachmentIconClass(row.attachment_name, row.attachment_is_image)} me-1`}></i>
+                                      {row.attachment_name}
+                                    </>
+                                  )}
+                                </div>
                               </div>
                             )}
                           </td>
@@ -1140,6 +1304,56 @@ export default function Index({
           </div>
         )}
       </div>
+
+      {/* Attachment Image Lightbox Modal */}
+      {lightboxImage && (
+        <div
+          className="modal d-block"
+          tabIndex={-1}
+          role="dialog"
+          aria-modal="true"
+          style={{ backgroundColor: 'rgba(15, 23, 42, 0.78)', zIndex: 1070 }}
+          onClick={() => setLightboxImage(null)}
+        >
+          <div
+            className="modal-dialog modal-dialog-centered modal-lg"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-content border-0 shadow-lg overflow-hidden" style={{ borderRadius: '14px' }}>
+              <div className="modal-header py-2 px-3 bg-white border-bottom d-flex justify-content-between align-items-center gap-2">
+                <h6 className="modal-title fw-semibold text-dark text-truncate flex-grow-1 min-w-0 mb-0">
+                  <i className="bi bi-image text-success me-2"></i>
+                  {lightboxImage.name}
+                </h6>
+                <div className="d-flex align-items-center gap-2 flex-shrink-0">
+                  <a
+                    href={lightboxImage.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn btn-outline-secondary btn-sm py-0 px-2"
+                  >
+                    <i className="bi bi-box-arrow-up-right me-1"></i>Open
+                  </a>
+                  <button
+                    type="button"
+                    className="btn-close btn-sm m-0"
+                    onClick={() => setLightboxImage(null)}
+                    aria-label="Close"
+                  />
+                </div>
+              </div>
+              <div className="modal-body p-3 bg-dark bg-opacity-10 text-center">
+                <img
+                  src={lightboxImage.url}
+                  alt={lightboxImage.name}
+                  className="img-fluid rounded-2 shadow-sm"
+                  style={{ maxHeight: '72vh', objectFit: 'contain' }}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </AppLayout>
   );
 }
