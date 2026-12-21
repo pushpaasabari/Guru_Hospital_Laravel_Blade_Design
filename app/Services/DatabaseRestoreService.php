@@ -68,7 +68,7 @@ class DatabaseRestoreService
     /**
      * Restore the active database connection from an archive after creating a pre-restore safety snapshot.
      *
-     * @return array{statements_executed: int, was_protected: bool, entry_name: string, pre_restore_file: ?string}
+     * @return array{statements_executed: int, was_protected: bool, entry_name: string, pre_restore_file: ?string, converted_from: ?string, tables_restored: ?int, rows_restored: ?int}
      */
     public function restoreFromArchive(
         string $archivePath,
@@ -84,6 +84,28 @@ class DatabaseRestoreService
         $extracted = $this->extractSqlFromArchive($archivePath, $originalName, $archivePassword);
         $statements = $extracted['statements'];
 
+        $connectionName = (string) config('database.default');
+        $connection = DB::connection($connectionName);
+        $pdo = $connection->getPdo();
+        $driver = (string) $connection->getDriverName();
+
+        $converter = new MySqlDumpToSqliteConverter();
+        $isMySqlToSqlite = $driver === 'sqlite' && $converter->isMySqlDump($extracted['sql'], $statements);
+        $isSqliteToMySql = in_array($driver, ['mysql', 'mariadb'], true) && $converter->isSqliteDump($extracted['sql'], $statements);
+
+        if ($isSqliteToMySql) {
+            throw new RuntimeException(
+                'This backup archive is a SQLite dump and cannot be restored directly into MySQL/MariaDB. Upload a MySQL backup archive for this database.'
+            );
+        }
+
+        $parsedMySql = null;
+        $sqliteSchemas = null;
+        if ($isMySqlToSqlite) {
+            $parsedMySql = $converter->parseDump($statements);
+            $sqliteSchemas = $converter->inspectAndValidateTargetSchema($pdo, $parsedMySql);
+        }
+
         $preRestoreFile = null;
         if ($createSafetySnapshot) {
             $preSnapshot = $backupService->runBackup('pre_restore', $adminUserId, true);
@@ -92,12 +114,20 @@ class DatabaseRestoreService
             }
         }
 
-        $connectionName = (string) config('database.default');
-        $connection = DB::connection($connectionName);
-        $pdo = $connection->getPdo();
-        $driver = (string) $connection->getDriverName();
+        $convertedFrom = null;
+        $tablesRestored = null;
+        $rowsRestored = null;
+        $statementsExecuted = count($statements);
 
-        $this->executeRestoreStatements($pdo, $driver, $statements);
+        if ($isMySqlToSqlite && $parsedMySql !== null && $sqliteSchemas !== null) {
+            $result = $converter->restoreParsedIntoSqlite($pdo, $parsedMySql, $sqliteSchemas);
+            $convertedFrom = 'mysql';
+            $tablesRestored = $result['tables_restored'];
+            $rowsRestored = $result['rows_restored'];
+            $statementsExecuted = $result['statements_executed'];
+        } else {
+            $this->executeRestoreStatements($pdo, $driver, $statements);
+        }
 
         Cache::flush();
 
@@ -111,21 +141,27 @@ class DatabaseRestoreService
             }
         }
 
+        $auditDetail = $convertedFrom === 'mysql'
+            ? "MySQL dump converted & restored into SQLite: {$rowsRestored} row(s) across {$tablesRestored} table(s)"
+            : "{$statementsExecuted} SQL statements";
+
         AuditService::log(
             'backup.restored',
             'DatabaseBackup',
             $sourceRecord?->id,
-            "Database restored from '{$originalName}' ({$extracted['entry_name']}, "
-                .count($statements).' SQL statements'
+            "Database restored from '{$originalName}' ({$extracted['entry_name']}, {$auditDetail}"
                 .($preRestoreFile ? ", pre-restore safety snapshot: {$preRestoreFile}" : '')
                 .')'
         );
 
         return [
-            'statements_executed' => count($statements),
+            'statements_executed' => $statementsExecuted,
             'was_protected' => $extracted['was_protected'],
             'entry_name' => $extracted['entry_name'],
             'pre_restore_file' => $preRestoreFile,
+            'converted_from' => $convertedFrom,
+            'tables_restored' => $tablesRestored,
+            'rows_restored' => $rowsRestored,
         ];
     }
 

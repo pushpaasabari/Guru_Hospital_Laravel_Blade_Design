@@ -500,6 +500,244 @@ class DatabaseBackupTest extends TestCase
         }
     }
 
+    public function test_super_admin_can_restore_protected_mysql_pdo_backup_zip_into_sqlite(): void
+    {
+        File::ensureDirectoryExists($this->testBackupDir);
+
+        // Create an existing local record that must be replaced on restore
+        Admission::create([
+            'patient_name' => 'LOCAL ONLY BEFORE MYSQL RESTORE',
+            'uhid' => 'UHID-LOCAL-OLD',
+            'ip_no' => 'IP-LOCAL-OLD',
+            'format' => 'general',
+            'surgery_type' => 'other',
+            'diagnosis' => 'Old Local Case',
+            'admission_at' => '2026-12-01 09:00:00',
+            'created_by' => $this->admin->id,
+            'status' => 'draft',
+        ]);
+
+        $adminPasswordHash = addslashes((string) $this->admin->password);
+        $mysqlSql = <<<SQL
+-- Guru Hospital Database Backup (MySQL PDO)
+-- Database: guru_hospital_prod
+-- Generated: 2026-12-20T19:51:42+05:30
+
+SET NAMES utf8mb4;
+SET FOREIGN_KEY_CHECKS=0;
+SET SQL_MODE='NO_AUTO_VALUE_ON_ZERO';
+
+-- Table: users
+DROP TABLE IF EXISTS `users`;
+CREATE TABLE `users` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `name` varchar(255) NOT NULL,
+  `email` varchar(255) NOT NULL,
+  `password` varchar(255) NOT NULL,
+  `role` varchar(50) NOT NULL DEFAULT 'doctor',
+  `is_active` tinyint(1) NOT NULL DEFAULT '1',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `users_email_unique` (`email`)
+) ENGINE=InnoDB AUTO_INCREMENT=10 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO `users` (`id`, `name`, `email`, `password`, `role`, `is_active`) VALUES
+(1, 'Hospital Super Admin', 'admin@guruhospital.local', '{$adminPasswordHash}', 'super_admin', 1),
+(5, 'Prod Doctor', 'prod.doc@guruhospital.local', '{$adminPasswordHash}', 'doctor', 1);
+
+-- Table: admissions
+DROP TABLE IF EXISTS `admissions`;
+CREATE TABLE `admissions` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `patient_name` varchar(160) NOT NULL,
+  `uhid` varchar(60) NOT NULL,
+  `ip_no` varchar(60) NOT NULL,
+  `format` varchar(50) NOT NULL DEFAULT 'general',
+  `surgery_type` varchar(50) NOT NULL DEFAULT 'other',
+  `diagnosis` text NOT NULL,
+  `consultant` varchar(255) DEFAULT NULL,
+  `procedure_note` text,
+  `discharge_advice` text,
+  `blood_loss_ml` decimal(8,2) DEFAULT NULL,
+  `admission_at` timestamp NULL DEFAULT NULL,
+  `created_by` bigint(20) unsigned DEFAULT NULL,
+  `status` varchar(50) NOT NULL DEFAULT 'draft',
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `admissions_ip_no_unique` (`ip_no`),
+  CONSTRAINT `admissions_created_by_foreign` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`)
+) ENGINE=InnoDB AUTO_INCREMENT=45 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO `admissions` (`id`, `patient_name`, `uhid`, `ip_no`, `format`, `surgery_type`, `diagnosis`, `consultant`, `procedure_note`, `discharge_advice`, `blood_loss_ml`, `admission_at`, `created_by`, `status`, `created_at`, `updated_at`) VALUES
+(40, 'MRS. O\\'BRIEN', 'UHID-MY-40', 'IP-MY-40', 'general', 'medical', 'ACUTE FEVER,Observation (Stage 1)', 'DR.K.AMBIKA M.S (O&G)', 'Line 1\\nLine 2 \\\\ C:\\\\path\\nIt''s stable', 'ஸ்டெண்ட் குறிப்பு: Review after 7 days', NULL, '2026-12-19 10:00:00', 5, 'draft', '2026-12-19 10:00:00', '2026-12-19 10:00:00'),
+(44, 'MR. SECOND PROD ROW', 'UHID-MY-44', 'IP-MY-44', 'general', 'other', 'RENAL CALCULUS', 'DR.N.JAYAPRAKASH', 'Uneventful', 'Review in OPD', 25.50, '2026-12-20 08:30:00', 1, 'draft', '2026-12-20 08:30:00', '2026-12-20 08:30:00');
+
+SET FOREIGN_KEY_CHECKS=1;
+SQL;
+
+        $zipPath = $this->createProtectedZipFixture($mysqlSql, 'guru_hospital_db_mysql_2026-12-20_19-51-42.zip', 'guru_hospital_db_mysql.sql.gz', 'MysqlPass#2026');
+
+        $response = $this->actingAs($this->admin)->post(route('backups.restore.upload'), [
+            'backup_file' => new UploadedFile($zipPath, 'guru_hospital_db_mysql_2026-12-20_19-51-42.zip', 'application/zip', null, true),
+            'archive_password' => 'MysqlPass#2026',
+            'admin_password' => 'Secret123!',
+            'confirm_text' => 'RESTORE',
+        ]);
+
+        $response->assertRedirect(route('backups.restore.index'))
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('status', fn ($msg) => str_contains((string) $msg, 'MySQL backup converted to SQLite') && str_contains((string) $msg, '4 row(s)'));
+
+        $this->assertDatabaseMissing('admissions', ['uhid' => 'UHID-LOCAL-OLD']);
+        $this->assertDatabaseHas('users', ['email' => 'prod.doc@guruhospital.local', 'id' => 5]);
+
+        $restored = Admission::where('ip_no', 'IP-MY-40')->first();
+        $this->assertNotNull($restored);
+        $this->assertSame(40, $restored->id);
+        $this->assertSame("MRS. O'BRIEN", $restored->patient_name);
+        $this->assertSame('ACUTE FEVER,Observation (Stage 1)', $restored->diagnosis);
+        $this->assertSame('DR.K.AMBIKA M.S (O&G)', $restored->consultant);
+        $this->assertSame("Line 1\nLine 2 \\ C:\\path\nIt's stable", $restored->procedure_note);
+        $this->assertSame('ஸ்டெண்ட் குறிப்பு: Review after 7 days', $restored->discharge_advice);
+        $this->assertNull($restored->blood_loss_ml);
+
+        // Next insert must succeed cleanly without colliding with restored IDs (sequence sync)
+        $afterRestore = Admission::create([
+            'patient_name' => 'AFTER MYSQL RESTORE',
+            'uhid' => 'UHID-AFTER-MY',
+            'ip_no' => 'IP-AFTER-MY',
+            'format' => 'general',
+            'surgery_type' => 'medical',
+            'diagnosis' => 'Post Restore Check',
+            'admission_at' => '2026-12-20 12:00:00',
+            'created_by' => 1,
+            'status' => 'draft',
+        ]);
+        $this->assertGreaterThan(44, $afterRestore->id);
+    }
+
+    public function test_super_admin_can_restore_mysqldump_without_column_lists_into_sqlite(): void
+    {
+        File::ensureDirectoryExists($this->testBackupDir);
+
+        $pdo = \Illuminate\Support\Facades\DB::connection()->getPdo();
+        $infoStmt = $pdo->query('PRAGMA table_info("admissions")');
+        $sqliteCols = array_column($infoStmt->fetchAll(\PDO::FETCH_ASSOC), 'name');
+
+        $createColDefs = implode(",\n  ", array_map(fn (string $c) => "`{$c}` text DEFAULT NULL", $sqliteCols));
+        $rowValues = [];
+        foreach ($sqliteCols as $col) {
+            $rowValues[] = match ($col) {
+                'id' => '73',
+                'patient_name' => "'MRS. SUBASHINI'",
+                'uhid' => "'2022/2341'",
+                'ip_no' => "'2026/971'",
+                'format' => "'general'",
+                'surgery_type' => "'medical'",
+                'diagnosis' => "'MEDICAL CASE TEST'",
+                'status' => "'generated'",
+                'created_by' => (string) $this->admin->id,
+                'admission_at' => "'2026-12-12 09:00:00'",
+                default => 'NULL',
+            };
+        }
+        $valuesStr = implode(', ', $rowValues);
+
+        $mysqldumpSql = <<<SQL
+/*M!999999\- enable the sandbox mode */
+-- MariaDB dump 10.19  Distrib 10.11.8-MariaDB
+/*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
+LOCK TABLES `admissions` WRITE;
+DROP TABLE IF EXISTS `admissions`;
+CREATE TABLE `admissions` (
+  {$createColDefs},
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `admissions_ip_no_unique` (`ip_no`)
+) ENGINE=InnoDB AUTO_INCREMENT=74 DEFAULT CHARSET=utf8mb4;
+INSERT INTO `admissions` VALUES ({$valuesStr});
+UNLOCK TABLES;
+/*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;
+SQL;
+
+        $zipPath = $this->createProtectedZipFixture($mysqldumpSql, 'prod_mysqldump.zip', 'prod_mysqldump.sql', 'DumpSecret#1');
+
+        $response = $this->actingAs($this->admin)->post(route('backups.restore.upload'), [
+            'backup_file' => new UploadedFile($zipPath, 'prod_mysqldump.zip', 'application/zip', null, true),
+            'archive_password' => 'DumpSecret#1',
+            'admin_password' => 'Secret123!',
+            'confirm_text' => 'RESTORE',
+        ]);
+
+        $response->assertRedirect(route('backups.restore.index'))
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('admissions', [
+            'id' => 73,
+            'patient_name' => 'MRS. SUBASHINI',
+            'uhid' => '2022/2341',
+            'ip_no' => '2026/971',
+            'surgery_type' => 'medical',
+        ]);
+
+        // Verify dialect detector differentiates SQLite vs MySQL dumps accurately
+        $converter = new \App\Services\MySqlDumpToSqliteConverter();
+        $this->assertTrue($converter->isMySqlDump($mysqldumpSql));
+        $this->assertFalse($converter->isSqliteDump($mysqldumpSql));
+        $this->assertTrue($converter->isSqliteDump("-- Guru Hospital Database Backup (SQLite PDO)\nPRAGMA foreign_keys=OFF;"));
+    }
+
+    public function test_mysql_backup_with_missing_non_empty_table_fails_safely_without_wiping_sqlite(): void
+    {
+        File::ensureDirectoryExists($this->testBackupDir);
+
+        $existing = Admission::create([
+            'patient_name' => 'SAFE EXISTING PATIENT',
+            'uhid' => 'UHID-SAFE-99',
+            'ip_no' => 'IP-SAFE-99',
+            'format' => 'general',
+            'surgery_type' => 'medical',
+            'diagnosis' => 'Keep Intact',
+            'admission_at' => now(),
+            'created_by' => $this->admin->id,
+            'status' => 'draft',
+        ]);
+
+        $mysqlSql = <<<SQL
+-- Guru Hospital Database Backup (MySQL PDO)
+SET FOREIGN_KEY_CHECKS=0;
+CREATE TABLE `non_existent_prod_table` (`id` bigint unsigned NOT NULL AUTO_INCREMENT, PRIMARY KEY (`id`)) ENGINE=InnoDB;
+INSERT INTO `non_existent_prod_table` (`id`) VALUES (1);
+SQL;
+
+        $zipPath = $this->createProtectedZipFixture($mysqlSql, 'missing_table_mysql.zip', 'dump.sql', 'Missing#123');
+
+        $response = $this->actingAs($this->admin)->post(route('backups.restore.upload'), [
+            'backup_file' => new UploadedFile($zipPath, 'missing_table_mysql.zip', 'application/zip', null, true),
+            'archive_password' => 'Missing#123',
+            'admin_password' => 'Secret123!',
+            'confirm_text' => 'RESTORE',
+        ]);
+
+        $response->assertSessionHasErrors('backup_file');
+        $this->assertStringContainsString('non_existent_prod_table', (string) session('errors')->first('backup_file'));
+        $this->assertDatabaseHas('admissions', ['id' => $existing->id, 'patient_name' => 'SAFE EXISTING PATIENT']);
+        $this->assertSame(0, DatabaseBackup::where('trigger_type', 'pre_restore')->count());
+    }
+
+    private function createProtectedZipFixture(string $sql, string $zipFileName, string $innerEntryName, string $password): string
+    {
+        $zipPath = $this->testBackupDir.DIRECTORY_SEPARATOR.$zipFileName;
+        $payload = str_ends_with(strtolower($innerEntryName), '.gz') ? (string) gzencode($sql, 6) : $sql;
+
+        $zip = new ZipArchive();
+        $this->assertTrue($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) === true);
+        $this->assertTrue($zip->addFromString($innerEntryName, $payload));
+        $zip->setEncryptionName($innerEntryName, ZipArchive::EM_AES_256, $password);
+        $zip->close();
+
+        return $zipPath;
+    }
+
     private function configureSmtp(): void
     {
         $emailSetting = EmailSecuritySetting::current();

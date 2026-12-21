@@ -302,8 +302,12 @@ class DatabaseBackupController extends Controller
                 ? " Pre-restore safety snapshot saved as '{$summary['pre_restore_file']}'."
                 : '';
 
+            $detail = ($summary['converted_from'] ?? null) === 'mysql'
+                ? "MySQL backup converted to SQLite; {$summary['rows_restored']} row(s) across {$summary['tables_restored']} table(s)"
+                : "{$summary['statements_executed']} statements";
+
             return redirect()->route('backups.restore.index')
-                ->with('status', "Database restored cleanly from '{$databaseBackup->file_name}' ({$summary['statements_executed']} statements).{$preMsg}");
+                ->with('status', "Database restored cleanly from '{$databaseBackup->file_name}' ({$detail}).{$preMsg}");
         } catch (\Throwable $e) {
             return back()->withErrors([
                 'archive_password' => $e->getMessage(),
@@ -355,8 +359,12 @@ class DatabaseBackupController extends Controller
                 ? " Pre-restore safety snapshot saved as '{$summary['pre_restore_file']}'."
                 : '';
 
+            $detail = ($summary['converted_from'] ?? null) === 'mysql'
+                ? "MySQL backup converted to SQLite; {$summary['rows_restored']} row(s) across {$summary['tables_restored']} table(s)"
+                : "{$summary['statements_executed']} statements";
+
             return redirect()->route('backups.restore.index')
-                ->with('status', "Database restored cleanly from uploaded file '{$originalName}' ({$summary['statements_executed']} statements).{$preMsg}");
+                ->with('status', "Database restored cleanly from uploaded file '{$originalName}' ({$detail}).{$preMsg}");
         } catch (\Throwable $e) {
             return back()->withErrors([
                 'backup_file' => $e->getMessage(),
