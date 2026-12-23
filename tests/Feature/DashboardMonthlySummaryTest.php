@@ -259,6 +259,84 @@ class DashboardMonthlySummaryTest extends TestCase
             ]);
     }
 
+    public function test_dashboard_uses_single_server_side_pagination_with_full_consultant_options_and_sorting(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-15 10:00:00', 'Asia/Kolkata'));
+
+        $doctor = User::create([
+            'name' => 'Dr. Pager',
+            'email' => 'pager@guruhospital.local',
+            'password' => bcrypt('Secret123!'),
+            'role' => 'doctor',
+            'is_active' => true,
+        ]);
+
+        // Oldest 5 admissions use DR. ALPHA (appear on page 2 by default id desc)
+        for ($i = 1; $i <= 15; $i++) {
+            Admission::create($this->admissionAttributes($doctor->id, [
+                'patient_name' => sprintf('PATIENT %02d', $i),
+                'uhid' => sprintf('GH-P-%02d', $i),
+                'ip_no' => sprintf('2026/P%02d', $i),
+                'admission_at' => '2026-12-' . str_pad((string) min($i, 28), 2, '0', STR_PAD_LEFT) . ' 10:00:00',
+                'discharge_at' => $i <= 5 ? null : '2026-12-20 12:00:00',
+                'consultant' => $i <= 5 ? 'DR. ALPHA' : 'DR. BETA',
+                'status' => 'draft',
+            ]));
+        }
+
+        // Default page 1: 10 rows, total 15, last_page 2, both consultants exposed
+        $this->actingAs($doctor)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Dashboard')
+                ->where('filters.per_page', 10)
+                ->where('admissions.total', 15)
+                ->where('admissions.current_page', 1)
+                ->where('admissions.last_page', 2)
+                ->has('admissions.data', 10)
+                ->where('consultantOptions', fn ($docs) => collect($docs)->contains('DR. ALPHA') && collect($docs)->contains('DR. BETA'))
+            );
+
+        // Page 2 returns remaining 5 rows
+        $this->actingAs($doctor)
+            ->get(route('dashboard', ['page' => 2]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('admissions.current_page', 2)
+                ->has('admissions.data', 5)
+            );
+
+        // Explicit per_page=25 fits all 15 rows on 1 page
+        $this->actingAs($doctor)
+            ->get(route('dashboard', ['per_page' => 25]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.per_page', 25)
+                ->where('admissions.last_page', 1)
+                ->has('admissions.data', 15)
+            );
+
+        // Server-side sort ascending returns PATIENT 01 first
+        $this->actingAs($doctor)
+            ->get(route('dashboard', ['sort' => 'patient_name', 'dir' => 'asc']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.sort', 'patient_name')
+                ->where('filters.dir', 'asc')
+                ->where('admissions.data.0.patient_name', 'PATIENT 01')
+            );
+
+        // Server-side in_admission filter matches only the 5 undischarged rows
+        $this->actingAs($doctor)
+            ->get(route('dashboard', ['status' => 'in_admission']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('admissions.total', 5)
+                ->has('admissions.data', 5)
+            );
+    }
+
     /**
      * @param  array<string, mixed>  $overrides
      * @return array<string, mixed>

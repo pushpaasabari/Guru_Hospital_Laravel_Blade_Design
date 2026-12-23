@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef, useCallback } from 'react';
 import { Link, router } from '@inertiajs/react';
 import ActionDropdown, {
   buildAdmissionRowActionMenuItems,
@@ -7,7 +7,6 @@ import ActionDropdown, {
   buildEditStageMenuItems,
 } from './ActionDropdown';
 import DischargeIntimationModal from './DischargeIntimationModal';
-import Pagination from './Pagination';
 import { formatDate, parseWallClockParts } from '../utils/dateFormatter';
 import { openDocumentPreview } from '../utils/documentPreviewModal';
 import {
@@ -52,8 +51,12 @@ export interface AdmissionsDataTableProps {
     current_page: number;
     last_page: number;
     total: number;
+    per_page?: number;
+    from?: number | null;
+    to?: number | null;
     links: Array<{ url: string | null; label: string; active: boolean }>;
   };
+  consultantOptions?: string[];
   counts: {
     total: number;
     draft: number;
@@ -73,6 +76,9 @@ export interface AdmissionsDataTableProps {
     date_from?: string;
     date_to?: string;
     all_dates?: boolean;
+    month?: string;
+    sort?: string;
+    dir?: string;
     per_page?: string | number;
   };
   auth: {
@@ -97,6 +103,7 @@ function extractIsoCalendarDate(raw?: string | null): string {
 
 export default function AdmissionsDataTable({
   admissions,
+  consultantOptions: serverConsultantOptions,
   counts,
   filters = {},
   auth,
@@ -105,8 +112,10 @@ export default function AdmissionsDataTable({
   subtitle = 'Interactive live clinical dossier tracker',
 }: AdmissionsDataTableProps) {
   const isArchive = mode === 'archive';
+  const basePath = isArchive ? '/admissions' : '/dashboard';
+  const defaultPerPage = isArchive ? 25 : 10;
 
-  // Dynamic client-side controls
+  // Server-backed filter & pagination state
   const [searchQuery, setSearchQuery] = useState(filters.search || '');
   const [statusFilter, setStatusFilter] = useState(filters.status || 'all');
   const [formatFilter, setFormatFilter] = useState(filters.format || 'all');
@@ -117,11 +126,17 @@ export default function AdmissionsDataTable({
   const [showDateFilters, setShowDateFilters] = useState<boolean>(
     isArchive ? Boolean(filters.date_from || filters.date_to) : false
   );
-  const [sortField, setSortField] = useState<SortField>('id');
-  const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
-  const [pageSize, setPageSize] = useState<number>(isArchive ? 25 : 10);
-  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [sortField, setSortField] = useState<SortField>((filters.sort as SortField) || 'id');
+  const [sortDirection, setSortDirection] = useState<SortDirection>(filters.dir === 'asc' ? 'asc' : 'desc');
+  const [pageSize, setPageSize] = useState<number>(Number(filters.per_page) || admissions.per_page || defaultPerPage);
   const [intimationAdmission, setIntimationAdmission] = useState<any>(null);
+  const searchMountedRef = useRef(false);
+
+  const currentPage = admissions.current_page || 1;
+  const totalPages = Math.max(1, admissions.last_page || 1);
+  const totalEntries = admissions.total ?? admissions.data.length;
+  const showingFrom = totalEntries === 0 ? 0 : (admissions.from ?? (currentPage - 1) * pageSize + 1);
+  const showingTo = totalEntries === 0 ? 0 : (admissions.to ?? Math.min(showingFrom + admissions.data.length - 1, totalEntries));
 
   useEffect(() => {
     setSearchQuery(filters.search || '');
@@ -131,7 +146,9 @@ export default function AdmissionsDataTable({
     setConsultantFilter(filters.consultant || 'all');
     setDateFrom(filters.date_from || '');
     setDateTo(filters.date_to || '');
-    setCurrentPage(1);
+    setSortField((filters.sort as SortField) || 'id');
+    setSortDirection(filters.dir === 'asc' ? 'asc' : 'desc');
+    setPageSize(Number(filters.per_page) || admissions.per_page || defaultPerPage);
   }, [
     filters.search,
     filters.status,
@@ -141,19 +158,113 @@ export default function AdmissionsDataTable({
     filters.date_from,
     filters.date_to,
     filters.all_dates,
+    filters.sort,
+    filters.dir,
+    filters.per_page,
+    admissions.per_page,
+    defaultPerPage,
   ]);
+
+  const navigateWithParams = useCallback(
+    (overrides: Record<string, string | number | boolean | undefined> = {}, replace = true) => {
+      const next: Record<string, string | number> = {};
+      const resolvedSearch = overrides.search !== undefined ? String(overrides.search) : searchQuery;
+      const resolvedStatus = overrides.status !== undefined ? String(overrides.status) : statusFilter;
+      const resolvedFormat = overrides.format !== undefined ? String(overrides.format) : formatFilter;
+      const resolvedWorkflow = overrides.surgery_type !== undefined ? String(overrides.surgery_type) : workflowFilter;
+      const resolvedConsultant = overrides.consultant !== undefined ? String(overrides.consultant) : consultantFilter;
+      const resolvedDateFrom = overrides.date_from !== undefined ? String(overrides.date_from) : dateFrom;
+      const resolvedDateTo = overrides.date_to !== undefined ? String(overrides.date_to) : dateTo;
+      const resolvedAllDates =
+        overrides.all_dates !== undefined ? Boolean(overrides.all_dates) : Boolean(filters.all_dates);
+      const resolvedMonth = overrides.month !== undefined ? String(overrides.month) : String(filters.month || '');
+      const resolvedSort = overrides.sort !== undefined ? String(overrides.sort) : sortField;
+      const resolvedDir = overrides.dir !== undefined ? String(overrides.dir) : sortDirection;
+      const resolvedPerPage = overrides.per_page !== undefined ? Number(overrides.per_page) : pageSize;
+      const resolvedPage = overrides.page !== undefined ? Number(overrides.page) : 1;
+
+      if (resolvedSearch.trim()) next.search = resolvedSearch.trim();
+      if (resolvedStatus && resolvedStatus !== 'all') next.status = resolvedStatus;
+      if (resolvedFormat && resolvedFormat !== 'all') next.format = resolvedFormat;
+      if (resolvedWorkflow && resolvedWorkflow !== 'all') next.surgery_type = resolvedWorkflow;
+      if (resolvedConsultant && resolvedConsultant !== 'all') next.consultant = resolvedConsultant;
+
+      if (!isArchive) {
+        if (resolvedAllDates) {
+          next.all_dates = 1;
+        } else if (overrides.date_from !== undefined || overrides.date_to !== undefined) {
+          if (resolvedDateFrom) next.date_from = resolvedDateFrom;
+          if (resolvedDateTo) next.date_to = resolvedDateTo;
+        } else if (resolvedMonth) {
+          next.month = resolvedMonth;
+        } else if (resolvedDateFrom || resolvedDateTo) {
+          if (resolvedDateFrom) next.date_from = resolvedDateFrom;
+          if (resolvedDateTo) next.date_to = resolvedDateTo;
+        }
+      } else {
+        if (resolvedDateFrom) next.date_from = resolvedDateFrom;
+        if (resolvedDateTo) next.date_to = resolvedDateTo;
+      }
+
+      if (resolvedSort && resolvedSort !== 'id') next.sort = resolvedSort;
+      if (resolvedDir && (resolvedSort !== 'id' || resolvedDir !== 'desc')) next.dir = resolvedDir;
+      if (resolvedPerPage && resolvedPerPage !== defaultPerPage) next.per_page = resolvedPerPage;
+      if (resolvedPage > 1) next.page = resolvedPage;
+
+      router.get(basePath, next, {
+        preserveState: true,
+        preserveScroll: true,
+        replace,
+      });
+    },
+    [
+      basePath,
+      isArchive,
+      defaultPerPage,
+      searchQuery,
+      statusFilter,
+      formatFilter,
+      workflowFilter,
+      consultantFilter,
+      dateFrom,
+      dateTo,
+      filters.all_dates,
+      filters.month,
+      sortField,
+      sortDirection,
+      pageSize,
+    ]
+  );
+
+  // Debounced server-side live search
+  useEffect(() => {
+    if (!searchMountedRef.current) {
+      searchMountedRef.current = true;
+      return;
+    }
+    if (searchQuery.trim() === (filters.search || '').trim()) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      navigateWithParams({ search: searchQuery, page: 1 });
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
 
   const inAdmissionCount =
     counts.in_admission ?? admissions.data.filter((item) => !item.discharge_at || String(item.discharge_at).trim() === '').length;
 
   const consultantOptions = useMemo(() => {
+    if (serverConsultantOptions && serverConsultantOptions.length > 0) {
+      return serverConsultantOptions;
+    }
     const names = new Set<string>();
     for (const item of admissions.data) {
       const c = item.consultant?.trim();
       if (c) names.add(c);
     }
     return Array.from(names).sort((a, b) => a.localeCompare(b));
-  }, [admissions.data]);
+  }, [serverConsultantOptions, admissions.data]);
 
   // Status configuration
   const statusTabs = [
@@ -186,19 +297,13 @@ export default function AdmissionsDataTable({
     }
   };
 
-  // Toggle column sort
+  // Toggle column sort (server-side across all matching records)
   const handleSort = (field: SortField) => {
-    if (sortField === field) {
-      setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'));
-    } else {
-      setSortField(field);
-      setSortDirection('asc');
-    }
-    setCurrentPage(1);
+    const nextDir: SortDirection = sortField === field ? (sortDirection === 'asc' ? 'desc' : 'asc') : 'asc';
+    setSortField(field);
+    setSortDirection(nextDir);
+    navigateWithParams({ sort: field, dir: nextDir, page: 1 });
   };
-
-  const defaultDateFrom = !isArchive ? (filters.date_from || '') : '';
-  const defaultDateTo = !isArchive ? (filters.date_to || '') : '';
 
   // Reset all filters
   const handleResetFilters = () => {
@@ -207,20 +312,19 @@ export default function AdmissionsDataTable({
     setFormatFilter('all');
     setWorkflowFilter('all');
     setConsultantFilter('all');
-    setDateFrom(defaultDateFrom);
-    setDateTo(defaultDateTo);
+    setDateFrom('');
+    setDateTo('');
     setSortField('id');
     setSortDirection('desc');
-    setCurrentPage(1);
-
-    if (!isArchive && filters.all_dates) {
-      router.get('/dashboard', {}, { preserveScroll: true });
-    }
+    router.get(basePath, pageSize !== defaultPerPage ? { per_page: pageSize } : {}, {
+      preserveState: true,
+      preserveScroll: true,
+    });
   };
 
   const hasDateFilterOverride = isArchive
     ? dateFrom !== '' || dateTo !== ''
-    : Boolean(filters.all_dates) || dateFrom !== defaultDateFrom || dateTo !== defaultDateTo;
+    : Boolean(filters.all_dates);
 
   const isFiltered =
     searchQuery.trim() !== '' ||
@@ -230,107 +334,9 @@ export default function AdmissionsDataTable({
     consultantFilter !== 'all' ||
     hasDateFilterOverride;
 
-  // 1. Dynamic filtering
-  const filteredItems = useMemo(() => {
-    let items = admissions.data;
-
-    // Status / admission state filter
-    if (statusFilter === 'in_admission') {
-      items = items.filter((item) => !item.discharge_at || String(item.discharge_at).trim() === '');
-    } else if (statusFilter !== 'all') {
-      items = items.filter((item) => item.status === statusFilter);
-    }
-
-    // Format filter
-    if (formatFilter !== 'all') {
-      items = items.filter((item) => item.format?.toLowerCase() === formatFilter.toLowerCase());
-    }
-
-    // Workflow filter
-    if (workflowFilter !== 'all') {
-      items = items.filter((item) => item.surgery_type?.toLowerCase() === workflowFilter.toLowerCase());
-    }
-
-    // Consultant filter
-    if (consultantFilter !== 'all') {
-      const targetDoc = consultantFilter.toLowerCase();
-      items = items.filter((item) => (item.consultant || '').trim().toLowerCase() === targetDoc);
-    }
-
-    // Admission Date Range filter (wall-clock safe)
-    if (dateFrom) {
-      items = items.filter((item) => {
-        const d = extractIsoCalendarDate(item.admission_at);
-        return d !== '' && d >= dateFrom;
-      });
-    }
-    if (dateTo) {
-      items = items.filter((item) => {
-        const d = extractIsoCalendarDate(item.admission_at);
-        return d !== '' && d <= dateTo;
-      });
-    }
-
-    // Search query
-    if (searchQuery.trim() !== '') {
-      const q = searchQuery.toLowerCase().trim();
-      items = items.filter((item) => {
-        const mrd = resolveMrdNo(item.mrd_no, item.ip_no);
-        return (
-          item.patient_name?.toLowerCase().includes(q) ||
-          item.uhid?.toLowerCase().includes(q) ||
-          item.ip_no?.toLowerCase().includes(q) ||
-          mrd?.toLowerCase().includes(q) ||
-          item.consultant?.toLowerCase().includes(q) ||
-          item.department?.toLowerCase().includes(q) ||
-          item.ward_room_no?.toLowerCase().includes(q) ||
-          item.diagnosis?.toLowerCase().includes(q) ||
-          item.procedure_done?.toLowerCase().includes(q) ||
-          item.procedure_name?.toLowerCase().includes(q) ||
-          item.status?.toLowerCase().includes(q) ||
-          item.format?.toLowerCase().includes(q) ||
-          formatSummaryFormatShortLabel(item.format).toLowerCase().includes(q) ||
-          item.surgery_type?.toLowerCase().includes(q)
-        );
-      });
-    }
-
-    return items;
-  }, [admissions.data, statusFilter, formatFilter, workflowFilter, consultantFilter, dateFrom, dateTo, searchQuery]);
-
-  // 2. Dynamic sorting
-  const sortedItems = useMemo(() => {
-    const list = [...filteredItems];
-    list.sort((a, b) => {
-      let valA: any = a[sortField];
-      let valB: any = b[sortField];
-
-      if (valA === undefined || valA === null) valA = '';
-      if (valB === undefined || valB === null) valB = '';
-
-      if (sortField === 'patient_name') {
-        valA = stripPatientNamePrefix(String(valA)) || String(valA);
-        valB = stripPatientNamePrefix(String(valB)) || String(valB);
-      }
-
-      if (typeof valA === 'string') valA = valA.toLowerCase();
-      if (typeof valB === 'string') valB = valB.toLowerCase();
-
-      if (valA < valB) return sortDirection === 'asc' ? -1 : 1;
-      if (valA > valB) return sortDirection === 'asc' ? 1 : -1;
-      return 0;
-    });
-    return list;
-  }, [filteredItems, sortField, sortDirection]);
-
-  // 3. Dynamic pagination
-  const totalEntries = sortedItems.length;
-  const totalPages = pageSize === -1 ? 1 : Math.ceil(totalEntries / pageSize) || 1;
-  const paginatedItems = useMemo(() => {
-    if (pageSize === -1) return sortedItems;
-    const startIdx = (currentPage - 1) * pageSize;
-    return sortedItems.slice(startIdx, startIdx + pageSize);
-  }, [sortedItems, currentPage, pageSize]);
+  // Server already applies search, filters, sorting, and pagination
+  const paginatedItems = admissions.data;
+  const sortedItems = admissions.data;
 
   // Calculate length of stay duration without browser timezone drift
   const getStayDuration = (admAt?: string, disAt?: string) => {
@@ -592,7 +598,7 @@ export default function AdmissionsDataTable({
                 type="button"
                 onClick={() => {
                   setStatusFilter(tab.key);
-                  setCurrentPage(1);
+                  navigateWithParams({ status: tab.key, page: 1 });
                 }}
                 className={`btn btn-sm d-flex align-items-center gap-1 transition-all ${
                   isActive
@@ -636,8 +642,9 @@ export default function AdmissionsDataTable({
                 className="form-select form-select-sm shadow-none"
                 value={pageSize}
                 onChange={(e) => {
-                  setPageSize(Number(e.target.value));
-                  setCurrentPage(1);
+                  const nextSize = Number(e.target.value);
+                  setPageSize(nextSize);
+                  navigateWithParams({ per_page: nextSize, page: 1 });
                 }}
                 style={{ width: '80px', borderRadius: '8px', fontSize: '12.5px' }}
               >
@@ -645,7 +652,7 @@ export default function AdmissionsDataTable({
                 <option value={25}>25</option>
                 <option value={50}>50</option>
                 <option value={100}>100</option>
-                <option value={-1}>All</option>
+                <option value={200}>200</option>
               </select>
               <span className="text-muted small" style={{ fontSize: '12.5px' }}>entries</span>
             </div>
@@ -658,7 +665,7 @@ export default function AdmissionsDataTable({
               value={workflowFilter}
               onChange={(e) => {
                 setWorkflowFilter(e.target.value);
-                setCurrentPage(1);
+                navigateWithParams({ surgery_type: e.target.value, page: 1 });
               }}
               style={{ width: '135px', borderRadius: '8px', fontSize: '12.5px' }}
             >
@@ -676,7 +683,7 @@ export default function AdmissionsDataTable({
               value={formatFilter}
               onChange={(e) => {
                 setFormatFilter(e.target.value);
-                setCurrentPage(1);
+                navigateWithParams({ format: e.target.value, page: 1 });
               }}
               style={{ width: '130px', borderRadius: '8px', fontSize: '12.5px' }}
             >
@@ -695,7 +702,7 @@ export default function AdmissionsDataTable({
                 value={consultantFilter}
                 onChange={(e) => {
                   setConsultantFilter(e.target.value);
-                  setCurrentPage(1);
+                  navigateWithParams({ consultant: e.target.value, page: 1 });
                 }}
                 style={{ width: '155px', borderRadius: '8px', fontSize: '12.5px' }}
                 aria-label="Filter by Consultant Doctor"
@@ -742,14 +749,16 @@ export default function AdmissionsDataTable({
                 value={searchQuery}
                 onChange={(e) => {
                   setSearchQuery(e.target.value);
-                  setCurrentPage(1);
                 }}
                 style={{ borderRadius: '8px', fontSize: '12.5px' }}
               />
               {searchQuery && (
                 <button
                   type="button"
-                  onClick={() => setSearchQuery('')}
+                  onClick={() => {
+                    setSearchQuery('');
+                    navigateWithParams({ search: '', page: 1 });
+                  }}
                   className="btn btn-sm btn-link position-absolute top-50 end-0 translate-middle-y me-1 p-0 text-muted"
                   style={{ textDecoration: 'none', lineHeight: 1 }}
                   title="Clear search"
@@ -774,7 +783,9 @@ export default function AdmissionsDataTable({
                 value={dateFrom}
                 onChange={(e) => {
                   setDateFrom(e.target.value);
-                  setCurrentPage(1);
+                  if (isArchive) {
+                    navigateWithParams({ date_from: e.target.value, page: 1 });
+                  }
                 }}
                 style={{ borderRadius: '8px' }}
               />
@@ -789,7 +800,9 @@ export default function AdmissionsDataTable({
                 value={dateTo}
                 onChange={(e) => {
                   setDateTo(e.target.value);
-                  setCurrentPage(1);
+                  if (isArchive) {
+                    navigateWithParams({ date_to: e.target.value, page: 1 });
+                  }
                 }}
                 style={{ borderRadius: '8px' }}
               />
@@ -803,7 +816,7 @@ export default function AdmissionsDataTable({
                   const today = extractIsoCalendarDate(new Date().toISOString()) || new Date().toISOString().slice(0, 10);
                   setDateFrom(today);
                   setDateTo(today);
-                  setCurrentPage(1);
+                  navigateWithParams({ date_from: today, date_to: today, all_dates: false, page: 1 });
                 }}
               >
                 Today
@@ -816,9 +829,11 @@ export default function AdmissionsDataTable({
                   const end = new Date();
                   const start = new Date();
                   start.setDate(end.getDate() - 6);
-                  setDateFrom(start.toISOString().slice(0, 10));
-                  setDateTo(end.toISOString().slice(0, 10));
-                  setCurrentPage(1);
+                  const fromStr = start.toISOString().slice(0, 10);
+                  const toStr = end.toISOString().slice(0, 10);
+                  setDateFrom(fromStr);
+                  setDateTo(toStr);
+                  navigateWithParams({ date_from: fromStr, date_to: toStr, all_dates: false, page: 1 });
                 }}
               >
                 Last 7 Days
@@ -830,12 +845,12 @@ export default function AdmissionsDataTable({
                   style={{ borderRadius: '8px', fontSize: '12px' }}
                   onClick={() => {
                     if (!isArchive) {
-                      router.get('/dashboard', { all_dates: 1 }, { preserveScroll: true });
+                      navigateWithParams({ all_dates: true, date_from: '', date_to: '', page: 1 });
                       return;
                     }
                     setDateFrom('');
                     setDateTo('');
-                    setCurrentPage(1);
+                    navigateWithParams({ date_from: '', date_to: '', page: 1 });
                   }}
                 >
                   {isArchive ? 'Clear Dates' : 'All Dates'}
@@ -1224,32 +1239,28 @@ export default function AdmissionsDataTable({
         </table>
       </div>
 
-      {/* 4. Dynamic DataTable Pagination Footer */}
-      <div className="card-footer bg-white p-3 border-0 d-flex flex-wrap align-items-center justify-content-center justify-content-md-between gap-3">
+      {/* Unified Single Pagination Footer (Server-Side) */}
+      <div className="card-footer bg-white p-3 border-top border-light-subtle d-flex flex-wrap align-items-center justify-content-center justify-content-md-between gap-3">
         <div className="text-muted small" style={{ fontSize: '12.5px' }}>
           {totalEntries === 0 ? (
             'Showing 0 entries'
           ) : (
             <>
-              Showing <span className="fw-semibold text-dark">{pageSize === -1 ? 1 : (currentPage - 1) * pageSize + 1}</span> to{' '}
-              <span className="fw-semibold text-dark">
-                {pageSize === -1 ? totalEntries : Math.min(currentPage * pageSize, totalEntries)}
-              </span>{' '}
-              of <span className="fw-semibold text-dark">{totalEntries}</span> entries
-              {isFiltered && <span className="ms-1 text-muted">(filtered from {admissions.data.length} records)</span>}
+              Showing <span className="fw-semibold text-dark">{showingFrom}</span> to{' '}
+              <span className="fw-semibold text-dark">{showingTo}</span> of{' '}
+              <span className="fw-semibold text-dark">{totalEntries}</span> entries
             </>
           )}
         </div>
 
-        {totalPages > 1 && pageSize !== -1 && (
+        {totalPages > 1 && (
           <nav aria-label="Admissions directory pagination">
             <ul className="pagination pagination-sm mb-0 gap-1">
-              {/* First button */}
               <li className={`page-item ${currentPage === 1 ? 'disabled' : ''}`}>
                 <button
                   type="button"
                   className="page-link shadow-none border-0"
-                  onClick={() => setCurrentPage(1)}
+                  onClick={() => navigateWithParams({ page: 1 }, false)}
                   disabled={currentPage === 1}
                   style={{ borderRadius: '6px' }}
                   title="First Page"
@@ -1258,12 +1269,11 @@ export default function AdmissionsDataTable({
                 </button>
               </li>
 
-              {/* Prev button */}
               <li className={`page-item ${currentPage === 1 ? 'disabled' : ''}`}>
                 <button
                   type="button"
                   className="page-link shadow-none border-0"
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  onClick={() => navigateWithParams({ page: Math.max(1, currentPage - 1) }, false)}
                   disabled={currentPage === 1}
                   style={{ borderRadius: '6px' }}
                   title="Previous Page"
@@ -1272,7 +1282,6 @@ export default function AdmissionsDataTable({
                 </button>
               </li>
 
-              {/* Page numbers */}
               {pageNumbers.map((page, idx) => {
                 if (page === '...') {
                   return (
@@ -1289,7 +1298,7 @@ export default function AdmissionsDataTable({
                       className={`page-link shadow-none border-0 ${
                         isCurrent ? 'bg-primary text-white fw-bold' : 'text-dark'
                       }`}
-                      onClick={() => setCurrentPage(Number(page))}
+                      onClick={() => navigateWithParams({ page: Number(page) }, false)}
                       style={{ borderRadius: '6px', minWidth: '30px', textAlign: 'center' }}
                     >
                       {page}
@@ -1298,12 +1307,11 @@ export default function AdmissionsDataTable({
                 );
               })}
 
-              {/* Next button */}
               <li className={`page-item ${currentPage === totalPages ? 'disabled' : ''}`}>
                 <button
                   type="button"
                   className="page-link shadow-none border-0"
-                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  onClick={() => navigateWithParams({ page: Math.min(totalPages, currentPage + 1) }, false)}
                   disabled={currentPage === totalPages}
                   style={{ borderRadius: '6px' }}
                   title="Next Page"
@@ -1312,12 +1320,11 @@ export default function AdmissionsDataTable({
                 </button>
               </li>
 
-              {/* Last button */}
               <li className={`page-item ${currentPage === totalPages ? 'disabled' : ''}`}>
                 <button
                   type="button"
                   className="page-link shadow-none border-0"
-                  onClick={() => setCurrentPage(totalPages)}
+                  onClick={() => navigateWithParams({ page: totalPages }, false)}
                   disabled={currentPage === totalPages}
                   style={{ borderRadius: '6px' }}
                   title="Last Page"
@@ -1329,16 +1336,6 @@ export default function AdmissionsDataTable({
           </nav>
         )}
       </div>
-
-      {/* Server Batch Pagination (when total records exceed current server page size) */}
-      {admissions.last_page > 1 && (
-        <>
-          <div className="border-top bg-light-subtle px-3 py-2 text-center small text-muted">
-            Archive Batch {admissions.current_page} of {admissions.last_page} (Total {admissions.total} records in database)
-          </div>
-          <Pagination links={admissions.links} />
-        </>
-      )}
 
       {/* Discharge Intimation WhatsApp Copy Modal */}
       {intimationAdmission && (

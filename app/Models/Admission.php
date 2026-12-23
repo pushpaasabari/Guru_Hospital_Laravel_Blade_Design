@@ -325,12 +325,38 @@ class Admission extends Model
             $applyDateBounds($query);
         }
 
-        $query->latest('id');
+        $allowedSorts = ['id', 'patient_name', 'uhid', 'admission_at', 'discharge_at', 'consultant', 'format', 'status'];
+        $sort = (string) $request->input('sort', 'id');
+        if (!in_array($sort, $allowedSorts, true)) {
+            $sort = 'id';
+        }
+        $dir = strtolower((string) $request->input('dir', 'desc')) === 'asc' ? 'asc' : 'desc';
+
+        $query->orderBy($sort, $dir);
+        if ($sort !== 'id') {
+            $query->orderByDesc('id');
+        }
 
         $perPage = (int) $request->input('per_page', $defaultPerPage);
         if ($perPage < 5 || $perPage > 250) {
             $perPage = $defaultPerPage;
         }
+
+        $consultantQuery = static::query()
+            ->whereNotNull('consultant')
+            ->where('consultant', '!=', '');
+        if ($defaultCurrentMonth && !$allDates) {
+            $applyDateBounds($consultantQuery);
+        }
+        $consultantOptions = $consultantQuery
+            ->distinct()
+            ->orderBy('consultant')
+            ->pluck('consultant')
+            ->map(fn ($v) => trim((string) $v))
+            ->filter(fn ($v) => $v !== '')
+            ->unique()
+            ->values()
+            ->all();
 
         $admissions = $query->paginate($perPage)->withQueryString();
         $filters = $request->only([
@@ -339,13 +365,16 @@ class Admission extends Model
             'format',
             'surgery_type',
             'consultant',
+            'month',
         ]);
         $filters['date_from'] = $resolvedFrom ?: '';
         $filters['date_to'] = $resolvedTo ?: '';
         $filters['all_dates'] = $allDates;
         $filters['per_page'] = $perPage;
+        $filters['sort'] = $sort;
+        $filters['dir'] = $dir;
 
-        return compact('counts', 'admissions', 'filters');
+        return compact('counts', 'admissions', 'filters', 'consultantOptions');
     }
 
     /**

@@ -87,5 +87,42 @@ class AdmissionsArchiveDatatableTest extends TestCase
             ->has('admissions.data', 1)
             ->where('admissions.data.0.patient_name', 'MR. ARCHIVE TWO')
         );
+
+        // Add 28 more admissions (30 total) and confirm archive defaults to 25 per page with single server pagination
+        for ($i = 3; $i <= 30; $i++) {
+            Admission::create([
+                'patient_name' => sprintf('PATIENT ARCHIVE %02d', $i),
+                'uhid' => sprintf('GH-80%02d', $i),
+                'ip_no' => sprintf('2026/8%02d', $i),
+                'age' => '35',
+                'sex' => 'Male',
+                'admission_at' => '2026-11-10 10:00:00',
+                'consultant' => 'DR. ARCHIVE',
+                'department' => 'General',
+                'diagnosis' => 'OBS',
+                'format' => 'general',
+                'surgery_type' => 'medical',
+                'status' => 'draft',
+                'created_by' => $doctor->id,
+            ]);
+        }
+
+        $this->actingAs($doctor)
+            ->get(route('admissions.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.per_page', 25)
+                ->where('admissions.total', 30)
+                ->where('admissions.last_page', 2)
+                ->has('admissions.data', 25)
+            );
+
+        $this->actingAs($doctor)
+            ->get(route('admissions.index', ['page' => 2]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('admissions.current_page', 2)
+                ->has('admissions.data', 5)
+            );
     }
 }

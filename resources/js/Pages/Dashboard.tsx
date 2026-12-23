@@ -8,6 +8,9 @@ interface PaginationProps {
   current_page: number;
   last_page: number;
   total: number;
+  per_page?: number;
+  from?: number | null;
+  to?: number | null;
   links: Array<{ url: string | null; label: string; active: boolean }>;
 }
 
@@ -44,14 +47,19 @@ interface Props {
   };
   monthlySummary: MonthlySummaryData;
   admissions: PaginationProps;
+  consultantOptions?: string[];
   filters?: {
     search?: string;
     status?: string;
     format?: string;
     surgery_type?: string;
+    consultant?: string;
     date_from?: string;
     date_to?: string;
     all_dates?: boolean;
+    month?: string;
+    sort?: string;
+    dir?: string;
     per_page?: string | number;
   };
   auth: {
@@ -81,7 +89,7 @@ function getCurrentMonthKeyInTimezone(timezone: string): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
-export default function Dashboard({ counts, monthlySummary, admissions, filters = {}, auth }: Props) {
+export default function Dashboard({ counts, monthlySummary, admissions, consultantOptions = [], filters = {}, auth }: Props) {
   const [summary, setSummary] = useState<MonthlySummaryData>(monthlySummary);
   const [selectedMonth, setSelectedMonth] = useState<string>(monthlySummary.monthKey);
   const [isLoadingSummary, setIsLoadingSummary] = useState<boolean>(false);
@@ -140,9 +148,9 @@ export default function Dashboard({ counts, monthlySummary, admissions, filters 
     fetchMonthlySummary(nextMonthKey);
     router.get(
       '/dashboard',
-      { month: nextMonthKey },
+      { month: nextMonthKey, ...(filters.per_page ? { per_page: filters.per_page } : {}) },
       {
-        only: ['admissions', 'counts', 'filters'],
+        only: ['admissions', 'counts', 'filters', 'consultantOptions'],
         preserveState: true,
         preserveScroll: true,
       }
@@ -361,6 +369,7 @@ export default function Dashboard({ counts, monthlySummary, admissions, filters 
       <AdmissionsDataTable
         admissions={admissions}
         counts={counts}
+        consultantOptions={consultantOptions}
         filters={filters}
         auth={auth}
       />

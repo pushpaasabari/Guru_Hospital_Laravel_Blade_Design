@@ -30,7 +30,7 @@ class AdmissionController extends Controller
     {
         $this->authorize('viewAny', Admission::class);
 
-        return Inertia::render('Admissions/Index', Admission::buildDirectoryListing($request, 200));
+        return Inertia::render('Admissions/Index', Admission::buildDirectoryListing($request, 25));
     }
 
     public function create(): Response

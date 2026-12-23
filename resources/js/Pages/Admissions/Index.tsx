@@ -8,6 +8,9 @@ interface PaginationProps {
   current_page: number;
   last_page: number;
   total: number;
+  per_page?: number;
+  from?: number | null;
+  to?: number | null;
   links: Array<{ url: string | null; label: string; active: boolean }>;
 }
 
@@ -23,6 +26,7 @@ interface Props {
     in_admission?: number;
   };
   admissions: PaginationProps;
+  consultantOptions?: string[];
   filters?: {
     search?: string;
     status?: string;
@@ -31,6 +35,8 @@ interface Props {
     consultant?: string;
     date_from?: string;
     date_to?: string;
+    sort?: string;
+    dir?: string;
     per_page?: string | number;
   };
   auth: {
@@ -41,7 +47,7 @@ interface Props {
   };
 }
 
-export default function AdmissionsIndex({ counts, admissions, filters = {}, auth }: Props) {
+export default function AdmissionsIndex({ counts, admissions, consultantOptions = [], filters = {}, auth }: Props) {
   return (
     <AppLayout>
       <Head title="Inpatient Admissions Archive — Guru Hospital" />
@@ -65,6 +71,7 @@ export default function AdmissionsIndex({ counts, admissions, filters = {}, auth
       <AdmissionsDataTable
         admissions={admissions}
         counts={counts}
+        consultantOptions={consultantOptions}
         filters={filters}
         auth={auth}
         mode="archive"
