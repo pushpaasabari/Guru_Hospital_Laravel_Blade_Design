@@ -50,6 +50,9 @@ class DocumentPackController extends Controller
             'stent_removal_date_formatted' => $isMedical ? '' : DischargeSummaryFormatter::resolveStentRemovalDate($admission),
             'consultant_with_degree' => $admission->consultant_with_degree,
             'doctor_stamp_details' => $admission->doctor_stamp_details,
+            'operation_doctor_stamp_details' => $admission->getDoctorStampFor(
+                $isMedical ? $admission->consultant : ($admission->surgeon ?: $admission->consultant)
+            ),
             'insurance_details' => $admission->insurance_details_list,
             'clinical_sections' => $sections,
             'investigation_rows' => $investigationRows,

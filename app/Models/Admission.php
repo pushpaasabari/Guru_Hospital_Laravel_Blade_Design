@@ -714,15 +714,23 @@ class Admission extends Model
      */
     public function getDoctorStampDetailsAttribute(): ?array
     {
-        $rawDoctor = trim((string) ($this->consultant ?: $this->surgeon));
+        return $this->getDoctorStampFor($this->consultant ?: $this->surgeon);
+    }
+
+    /**
+     * Resolves official doctor rubber stamp pad impression details for a specific doctor string.
+     */
+    public function getDoctorStampFor(?string $rawDoctor): ?array
+    {
+        $rawDoctor = trim((string) $rawDoctor);
         $doctor = trim((string) (preg_split('/[;\r\n|]+/', $rawDoctor)[0] ?? ''));
         if ($doctor === '') {
             return null;
         }
 
-        // Clean honorifics for staff directory lookup
-        $clean = preg_replace('/^(?:Dr\.?|Prof\.?|Staff\s+Nurse|Nurse|Sister|Miss|Mr\.?|Mrs\.?)\s+/i', '', $doctor);
-        $clean = trim($clean);
+        // Clean honorifics (with or without space after period, e.g. "DR.M.SRINIVASAN")
+        $clean = preg_replace('/^(?:Dr\.?\s*|Prof\.?\s*|Staff\s+Nurse\s+|Nurse\s+|Sister\s+|Miss\.?\s*|Mr\.?\s*|Mrs\.?\s*)/i', '', $doctor);
+        $clean = trim((string) $clean);
 
         // Attempt lookup from active ClinicalStaff
         $staff = ClinicalStaff::active()
@@ -733,7 +741,11 @@ class Admission extends Model
             ->first();
 
         if (!$staff && $clean !== '') {
-            $words = array_values(array_filter(preg_split('/[\s\.\-]+/', $clean), fn ($w) => strlen($w) >= 3));
+            $skipTokens = ['dr', 'ms', 'mch', 'md', 'da', 'dnb', 'dgo', 'mbbs', 'dm', 'frcs', 'mrcog', 'fcps', 'dch', 'uro', 'gastro', 'paed', 'ent', 'obg', 'o&g', 'gen', 'surg', 'prof'];
+            $words = array_values(array_filter(
+                preg_split('/[\s\.,\(\)\-]+/', $clean),
+                fn ($w) => strlen($w) >= 3 && !in_array(strtolower($w), $skipTokens, true)
+            ));
             foreach ($words as $word) {
                 $staff = ClinicalStaff::active()
                     ->where('name', 'like', "%{$word}%")
@@ -772,7 +784,7 @@ class Admission extends Model
 
         // Generic fallback for any other doctor / medical staff
         $docName = $doctor;
-        if (!preg_match('/^Dr\.?\s+/i', $docName)) {
+        if (!preg_match('/^Dr\.?/i', $docName)) {
             $docName = 'DR.' . $docName;
         }
         $docName = strtoupper($docName);

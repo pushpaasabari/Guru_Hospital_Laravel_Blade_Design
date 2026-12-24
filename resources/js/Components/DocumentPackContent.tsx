@@ -188,6 +188,24 @@ export default function DocumentPackContent({
   const [revisionModalOpen, setRevisionModalOpen] = useState(false);
   const [intimationModalOpen, setIntimationModalOpen] = useState(false);
 
+  const otRawNote = (admission.procedure_note || '').trim();
+  const otMatRegex =
+    /\r?\n[ \t]*((?:MATERIALS?\s+FORWARDED(?:\s+TO\s+[^\r\n:]*)?|SPECIMEN(?:S)?\s+(?:SENT|FORWARDED)[^\r\n:]*)\s*:?)[ \t]*\r?\n+([\s\S]+)$/i;
+  const otMatMatch = otRawNote ? otRawNote.match(otMatRegex) : null;
+  const otProcedureNote = otMatMatch
+    ? otRawNote.slice(0, otMatMatch.index).trimEnd()
+    : otRawNote;
+  const otExtractedMaterials = otMatMatch ? otMatMatch[2].trim() : '';
+  const otMaterialsText = Array.from(
+    new Set(
+      [(admission.specimen || '').trim(), otExtractedMaterials].filter(Boolean)
+    )
+  ).join('\n');
+  const otStamp =
+    digitalSummary?.operation_doctor_stamp_details !== undefined
+      ? digitalSummary.operation_doctor_stamp_details
+      : digitalSummary?.doctor_stamp_details ?? null;
+
   useEffect(() => {
     setActiveDoc(initialDoc || 'all');
   }, [admission.id, initialDoc]);
@@ -843,11 +861,13 @@ export default function DocumentPackContent({
                   <span style={{ fontWeight: 700, color: '#000a80' }}>IP No. :</span>{' '}
                   <span style={{ color: '#111' }}>{admission.ip_no}</span>
                 </div>
-                <div className="col-3 col-sm-2">
+                <div className="col-3 col-sm-1">
                   <span style={{ fontWeight: 700, color: '#000a80' }}>Ward :</span>
                 </div>
-                <div className="col-3 col-sm-2">
-                  <span style={{ fontWeight: 700, color: '#000a80' }}>Room / Bed No. :</span>{' '}
+                <div className="col-9 col-sm-3">
+                  <span className="text-nowrap" style={{ fontWeight: 700, color: '#000a80' }}>
+                    Room / Bed No. :
+                  </span>{' '}
                   <span style={{ color: '#111' }}>{admission.ward_room_no || ''}</span>
                 </div>
               </div>
@@ -1203,7 +1223,8 @@ export default function DocumentPackContent({
                             style={{
                               fontWeight: 700,
                               color: '#000a80',
-                              padding: '6px 8px',
+                              padding: '5px 7px',
+                              whiteSpace: 'nowrap',
                             }}
                           >
                             Asst. Anaesthetist
@@ -1248,16 +1269,16 @@ export default function DocumentPackContent({
                   ? 'CLINICAL PROCEDURE NOTE :'
                   : 'PROCEDURE NOTE :'}
               </div>
-              {admission.procedure_note && (
+              {otProcedureNote && (
                 <div
                   style={{
                     textAlign: 'justify',
                     marginBottom: '8px',
-                    lineHeight: 1.45,
+                    lineHeight: 1.4,
                     whiteSpace: 'pre-line',
                   }}
                 >
-                  {admission.procedure_note}
+                  {otProcedureNote}
                 </div>
               )}
 
@@ -1387,7 +1408,7 @@ export default function DocumentPackContent({
                 <div style={{ fontWeight: 700, fontSize: '9.5pt', color: '#000a80' }}>
                   {isNatDel ? 'OBSTETRICIAN / DOCTOR SEAL & SIGNATURE' : 'Signature of Doctor'}
                 </div>
-                {digitalSummary?.doctor_stamp_details ? (
+                {otStamp ? (
                   <div
                     style={{
                       display: 'inline-block',
@@ -1403,21 +1424,21 @@ export default function DocumentPackContent({
                     }}
                   >
                     <div style={{ fontSize: '7.2pt', fontWeight: 700, letterSpacing: '0.2px', textTransform: 'uppercase' }}>
-                      {digitalSummary.doctor_stamp_details.name}
+                      {otStamp.name}
                     </div>
                     <div style={{ fontSize: '6.7pt', fontWeight: 600, letterSpacing: '0.2px' }}>
-                      {digitalSummary.doctor_stamp_details.reg_no}
+                      {otStamp.reg_no}
                     </div>
                     <div style={{ fontSize: '6.7pt', fontWeight: 600, letterSpacing: '0.1px' }}>
-                      {digitalSummary.doctor_stamp_details.line1}
+                      {otStamp.line1}
                     </div>
-                    {digitalSummary.doctor_stamp_details.line2 && (
+                    {otStamp.line2 && (
                       <div style={{ fontSize: '6.7pt', fontWeight: 600, letterSpacing: '0.1px' }}>
-                        {digitalSummary.doctor_stamp_details.line2}
+                        {otStamp.line2}
                       </div>
                     )}
                     <div style={{ fontSize: '6.7pt', fontWeight: 600, letterSpacing: '0.2px' }}>
-                      {digitalSummary.doctor_stamp_details.location}
+                      {otStamp.location}
                     </div>
                   </div>
                 ) : (
@@ -1458,17 +1479,17 @@ export default function DocumentPackContent({
                 <span style={{ fontWeight: 700, color: '#000a80' }}>Name :</span>{' '}
                 <span style={{ fontWeight: 700, color: '#111' }}>{admission.patient_name}</span>
               </div>
-              <div className="col-12 col-sm-4">
+              <div className="col-12 col-sm-5 text-nowrap">
                 <span style={{ fontWeight: 700, color: '#000a80' }}>UHID / IP No. :</span>{' '}
                 <span style={{ color: '#111' }}>
                   {[admission.uhid, admission.ip_no].filter(Boolean).join(' / ')}
                 </span>
               </div>
-              <div className="col-6 col-sm-2">
+              <div className="col-6 col-sm-1 text-nowrap">
                 <span style={{ fontWeight: 700, color: '#000a80' }}>Age :</span>{' '}
                 <span style={{ color: '#111' }}>{admission.age}</span>
               </div>
-              <div className="col-6 col-sm-2">
+              <div className="col-6 col-sm-2 text-nowrap">
                 <span style={{ fontWeight: 700, color: '#000a80' }}>Sex :</span>{' '}
                 <span style={{ color: '#111' }}>{admission.sex || ''}</span>
               </div>
@@ -1517,16 +1538,16 @@ export default function DocumentPackContent({
               >
                 Materials Forwarded to HPE / C&amp;S / OTHERS
               </div>
-              {admission.specimen && (
+              {otMaterialsText && (
                 <div
                   style={{
-                    fontSize: '9.8pt',
+                    fontSize: '9.5pt',
                     color: '#111',
-                    lineHeight: 1.45,
+                    lineHeight: 1.42,
                     whiteSpace: 'pre-line',
                   }}
                 >
-                  {admission.specimen}
+                  {otMaterialsText}
                 </div>
               )}
             </div>
@@ -1546,7 +1567,7 @@ export default function DocumentPackContent({
               </div>
               <div className="text-end ms-auto" style={{ paddingTop: '38px' }}>
                 <strong style={{ color: '#000a80' }}>SIGNATURE OF DOCTOR</strong>
-                {digitalSummary?.doctor_stamp_details && (
+                {otStamp && (
                   <div className="mt-1">
                     <div
                       style={{
@@ -1562,21 +1583,21 @@ export default function DocumentPackContent({
                       }}
                     >
                       <div style={{ fontSize: '7.2pt', fontWeight: 700, letterSpacing: '0.2px', textTransform: 'uppercase' }}>
-                        {digitalSummary.doctor_stamp_details.name}
+                        {otStamp.name}
                       </div>
                       <div style={{ fontSize: '6.7pt', fontWeight: 600, letterSpacing: '0.2px' }}>
-                        {digitalSummary.doctor_stamp_details.reg_no}
+                        {otStamp.reg_no}
                       </div>
                       <div style={{ fontSize: '6.7pt', fontWeight: 600, letterSpacing: '0.1px' }}>
-                        {digitalSummary.doctor_stamp_details.line1}
+                        {otStamp.line1}
                       </div>
-                      {digitalSummary.doctor_stamp_details.line2 && (
+                      {otStamp.line2 && (
                         <div style={{ fontSize: '6.7pt', fontWeight: 600, letterSpacing: '0.1px' }}>
-                          {digitalSummary.doctor_stamp_details.line2}
+                          {otStamp.line2}
                         </div>
                       )}
                       <div style={{ fontSize: '6.7pt', fontWeight: 600, letterSpacing: '0.2px' }}>
-                        {digitalSummary.doctor_stamp_details.location}
+                        {otStamp.location}
                       </div>
                     </div>
                   </div>

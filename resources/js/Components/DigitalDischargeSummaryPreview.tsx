@@ -32,6 +32,13 @@ export interface DigitalSummaryPayload {
     line2?: string | null;
     location: string;
   } | null;
+  operation_doctor_stamp_details?: {
+    name: string;
+    reg_no: string;
+    line1: string;
+    line2?: string | null;
+    location: string;
+  } | null;
   insurance_details?: Array<{ label: string; value: string }>;
   clinical_sections?: {
     complaints: string;
