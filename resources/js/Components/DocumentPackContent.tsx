@@ -723,304 +723,871 @@ export default function DocumentPackContent({
             className="operation-theatre-document"
             style={{
               fontFamily: "Arial, 'Helvetica Neue', Helvetica, sans-serif",
-              fontSize: '11pt',
+              fontSize: '10pt',
               lineHeight: 1.4,
-              color: '#000',
+              color: '#111',
             }}
           >
-            <div className="fg-ot-letterhead-spacer"></div>
+            {/* Header */}
+            <div
+              className="d-flex flex-wrap align-items-center justify-content-between gap-3"
+              style={{ marginTop: 0, marginBottom: '10px' }}
+            >
+              <div className="d-flex align-items-center gap-2 gap-sm-3">
+                <img
+                  src="/images/guru-logo-emblem.png"
+                  alt="Guru Hospital Emblem"
+                  style={{ width: '58px', height: '58px', display: 'block', flexShrink: 0 }}
+                />
+                <div className="text-center">
+                  <div
+                    style={{
+                      fontFamily: "Arial, 'Helvetica Neue', Helvetica, sans-serif",
+                      fontSize: 'clamp(14pt, 2.2vw, 20pt)',
+                      fontWeight: 800,
+                      color: '#000a80',
+                      letterSpacing: '0.4px',
+                      lineHeight: 1.05,
+                    }}
+                  >
+                    GURU HOSPITAL
+                  </div>
+                  <div
+                    style={{
+                      fontFamily: "Arial, 'Helvetica Neue', Helvetica, sans-serif",
+                      fontSize: 'clamp(8.5pt, 1.3vw, 11.5pt)',
+                      fontWeight: 700,
+                      color: '#000a80',
+                      letterSpacing: '0.6px',
+                      marginTop: '2px',
+                    }}
+                  >
+                    DHARMAPURI - 636 701
+                  </div>
+                </div>
+              </div>
 
-            <div className="text-center mb-4 pt-2">
-              <h3
-                className="fw-bold text-decoration-underline text-uppercase mb-0"
-                style={{ letterSpacing: '0.5px', fontSize: '14pt' }}
+              <span
+                style={{
+                  display: 'inline-block',
+                  backgroundColor: '#ddedfc',
+                  border: '2px solid #000a80',
+                  borderRadius: '999px',
+                  padding: '8px 22px',
+                  fontFamily: "Arial, 'Helvetica Neue', Helvetica, sans-serif",
+                  fontSize: 'clamp(11pt, 1.6vw, 15pt)',
+                  fontWeight: 800,
+                  color: '#000a80',
+                  letterSpacing: '0.4px',
+                  textTransform: 'uppercase',
+                  whiteSpace: 'nowrap',
+                }}
               >
                 {isNatDel
-                  ? 'LABOUR / DELIVERY NOTES'
+                  ? 'DELIVERY RECORD'
                   : isMedical
-                  ? 'MEDICAL / CLINICAL PROCEDURE NOTES'
-                  : 'OPERATION THEATRE NOTES'}
-              </h3>
+                  ? 'PROCEDURE RECORD'
+                  : 'OPERATION RECORD'}
+              </span>
             </div>
 
-            <table className="ot-table" style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '4px' }}>
-              <tbody>
-                <tr>
-                  <td style={{ width: '15%', fontWeight: 'bold', padding: '2px 0' }}>NAME</td>
-                  <td style={{ width: '15px', textAlign: 'center', fontWeight: 'bold', padding: '2px 6px' }}>:</td>
-                  <td style={{ width: '35%', padding: '2px 0' }}>{admission.patient_name}</td>
-                  <td style={{ width: '15%', fontWeight: 'bold', padding: '2px 0' }}>IP.NO</td>
-                  <td style={{ width: '15px', textAlign: 'center', fontWeight: 'bold', padding: '2px 6px' }}>:</td>
-                  <td style={{ width: '33%', padding: '2px 0' }}>{admission.ip_no}</td>
-                </tr>
-                <tr>
-                  <td style={{ fontWeight: 'bold', padding: '2px 0' }}>AGE/SEX</td>
-                  <td style={{ textAlign: 'center', fontWeight: 'bold', padding: '2px 6px' }}>:</td>
-                  <td style={{ padding: '2px 0' }}>
-                    {admission.age ? `${admission.age} / ${admission.sex || 'Female'}` : admission.sex || 'Female'}
-                  </td>
-                  <td style={{ fontWeight: 'bold', padding: '2px 0' }}>UHID NO</td>
-                  <td style={{ textAlign: 'center', fontWeight: 'bold', padding: '2px 6px' }}>:</td>
-                  <td style={{ padding: '2px 0' }}>{admission.uhid}</td>
-                </tr>
-                <tr>
-                  <td style={{ fontWeight: 'bold', padding: '2px 0' }}>CONSULTANT</td>
-                  <td style={{ textAlign: 'center', fontWeight: 'bold', padding: '2px 6px' }}>:</td>
-                  <td style={{ padding: '2px 0' }}>{admission.consultant || (!isMedical ? admission.surgeon : '') || ''}</td>
-                  <td style={{ fontWeight: 'bold', padding: '2px 0' }}>PHONE</td>
-                  <td style={{ textAlign: 'center', fontWeight: 'bold', padding: '2px 6px' }}>:</td>
-                  <td style={{ padding: '2px 0' }}>{admission.contact || ''}</td>
-                </tr>
-                <tr>
-                  <td style={{ fontWeight: 'bold', padding: '2px 0' }}>ICD CODE</td>
-                  <td style={{ textAlign: 'center', fontWeight: 'bold', padding: '2px 6px' }}>:</td>
-                  <td style={{ padding: '2px 0' }}>{admission.icd_code || ''}</td>
-                  <td style={{ fontWeight: 'bold', padding: '2px 0' }}>DATE</td>
-                  <td style={{ textAlign: 'center', fontWeight: 'bold', padding: '2px 6px' }}>:</td>
-                  <td style={{ padding: '2px 0' }}>
-                    {formatDate(admission.procedure_at || admission.admission_at)}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+            {(isNatDel || isMedical) && (
+              <div
+                className="text-center text-uppercase fw-bold"
+                style={{
+                  margin: '0 0 8px 0',
+                  fontSize: '9.5pt',
+                  color: '#000a80',
+                  letterSpacing: '0.6px',
+                }}
+              >
+                {isNatDel ? 'LABOUR / DELIVERY NOTES' : 'MEDICAL / CLINICAL PROCEDURE NOTES'}
+              </div>
+            )}
 
-            <table className="ot-table mt-1" style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '4px' }}>
-              <tbody>
-                <tr>
-                  <td style={{ width: '15%', fontWeight: 'bold', padding: '2px 0' }}>ADDRESS</td>
-                  <td style={{ width: '15px', textAlign: 'center', fontWeight: 'bold', padding: '2px 6px' }}>:</td>
-                  <td style={{ width: '83%', padding: '2px 0' }}>{admission.address || ''}</td>
-                </tr>
-                <tr>
-                  <td style={{ fontWeight: 'bold', padding: '2px 0' }}>
-                    {isNatDel ? 'DELIVERY DATE' : isMedical ? 'PROCEDURE DATE' : 'DATE OF SURGERY'}
-                  </td>
-                  <td style={{ textAlign: 'center', fontWeight: 'bold', padding: '2px 6px' }}>:</td>
-                  <td style={{ padding: '2px 0' }}>{formatOtSurgeryDateTime(admission.procedure_at)}</td>
-                </tr>
-              </tbody>
-            </table>
+            {/* BOX 1: PATIENT INFORMATION */}
+            <div
+              style={{
+                border: '1.4px solid #000a80',
+                borderRadius: '11px',
+                padding: '9px 14px',
+                marginBottom: '10px',
+              }}
+            >
+              <div className="row g-2 mb-2" style={{ fontSize: '9.5pt' }}>
+                <div className="col-12 col-sm-5">
+                  <span style={{ fontWeight: 700, color: '#000a80' }}>Name :</span>{' '}
+                  <span style={{ fontWeight: 700, color: '#111' }}>{admission.patient_name}</span>
+                </div>
+                <div className="col-6 col-sm-3">
+                  <span style={{ fontWeight: 700, color: '#000a80' }}>UHID No. :</span>{' '}
+                  <span style={{ color: '#111' }}>{admission.uhid}</span>
+                </div>
+                <div className="col-3 col-sm-2">
+                  <span style={{ fontWeight: 700, color: '#000a80' }}>Age :</span>{' '}
+                  <span style={{ color: '#111' }}>{admission.age}</span>
+                </div>
+                <div className="col-3 col-sm-2">
+                  <span style={{ fontWeight: 700, color: '#000a80' }}>Sex :</span>{' '}
+                  <span style={{ color: '#111' }}>{admission.sex || ''}</span>
+                </div>
+              </div>
+              <div className="row g-2 pt-1" style={{ fontSize: '9.5pt' }}>
+                <div className="col-12 col-sm-5">
+                  <span style={{ fontWeight: 700, color: '#000a80' }}>Admitting Unit :</span>{' '}
+                  <span style={{ color: '#111' }}>
+                    {admission.department || admission.consultant || ''}
+                  </span>
+                </div>
+                <div className="col-6 col-sm-3">
+                  <span style={{ fontWeight: 700, color: '#000a80' }}>IP No. :</span>{' '}
+                  <span style={{ color: '#111' }}>{admission.ip_no}</span>
+                </div>
+                <div className="col-3 col-sm-2">
+                  <span style={{ fontWeight: 700, color: '#000a80' }}>Ward :</span>
+                </div>
+                <div className="col-3 col-sm-2">
+                  <span style={{ fontWeight: 700, color: '#000a80' }}>Room / Bed No. :</span>{' '}
+                  <span style={{ color: '#111' }}>{admission.ward_room_no || ''}</span>
+                </div>
+              </div>
+            </div>
 
-            <table className="ot-table mt-2" style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '4px' }}>
-              <tbody>
-                <tr>
-                  <td style={{ width: '15%', fontWeight: 'bold', padding: '2px 0' }}>DIAGNOSIS</td>
-                  <td style={{ width: '15px', textAlign: 'center', fontWeight: 'bold', padding: '2px 6px' }}>:</td>
-                  <td style={{ width: '83%', padding: '2px 0' }}>{admission.diagnosis}</td>
-                </tr>
-                <tr>
-                  <td style={{ fontWeight: 'bold', padding: '2px 0' }}>
-                    {isNatDel ? 'MODE OF DELIVERY' : isMedical ? 'CLINICAL PROCEDURE DONE' : 'PROCEDURE DONE'}
-                  </td>
-                  <td style={{ textAlign: 'center', fontWeight: 'bold', padding: '2px 6px' }}>:</td>
-                  <td style={{ padding: '2px 0' }}>{admission.procedure_done || admission.procedure_name || ''}</td>
-                </tr>
-              </tbody>
-            </table>
-
-            <table className="ot-table mt-2" style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '4px' }}>
-              <tbody>
-                <tr>
-                  <td style={{ width: '15%', fontWeight: 'bold', padding: '2px 0' }}>
-                    {isNatDel ? 'DELIVERY' : isMedical ? 'MEDICAL PROCEDURE' : 'SURGERY'}
-                  </td>
-                  <td style={{ width: '15px', textAlign: 'center', fontWeight: 'bold', padding: '2px 6px' }}>:</td>
-                  <td colSpan={4} style={{ padding: '2px 0' }}>
-                    <strong>
-                      {admission.procedure_name ||
-                        (isNatDel
-                          ? 'NORMAL VAGINAL DELIVERY'
-                          : isMedical
-                          ? admission.procedure_done || 'MEDICAL / CONSERVATIVE MANAGEMENT'
-                          : 'ELECTIVE LSCS')}
-                    </strong>
-                  </td>
-                </tr>
-                <tr>
-                  <td style={{ width: '15%', fontWeight: 'bold', padding: '2px 0' }}>
-                    {isNatDel ? 'DELIVERED BY' : isMedical ? 'ATTENDING PHYSICIAN' : 'SURGEON'}
-                  </td>
-                  <td style={{ width: '15px', textAlign: 'center', fontWeight: 'bold', padding: '2px 6px' }}>:</td>
-                  <td style={{ width: '35%', padding: '2px 0' }}>
-                    {isMedical ? admission.consultant || '' : admission.surgeon || admission.consultant || ''}
-                  </td>
-                  <td style={{ width: '15%', fontWeight: 'bold', padding: '2px 0' }}>ANESTHETIST</td>
-                  <td style={{ width: '15px', textAlign: 'center', fontWeight: 'bold', padding: '2px 6px' }}>:</td>
-                  <td style={{ width: '33%', padding: '2px 0' }}>{admission.anaesthetist || ''}</td>
-                </tr>
-                <tr>
-                  <td style={{ fontWeight: 'bold', padding: '2px 0' }}>
-                    {isNatDel ? 'ASSISTED BY / S/N' : isMedical ? 'CLINICAL STAFF / S/N' : 'ASSISTANT BY S/N'}
-                  </td>
-                  <td style={{ textAlign: 'center', fontWeight: 'bold', padding: '2px 6px' }}>:</td>
-                  <td style={{ padding: '2px 0' }}>
-                    {isMedical
-                      ? admission.assisted_by || admission.staff_nurse || admission.assistant || ''
-                      : admission.assisted_surgeon || admission.assisted_by || admission.staff_nurse || admission.assistant || ''}
-                  </td>
-                  <td style={{ fontWeight: 'bold', padding: '2px 0' }}>
-                    {isNatDel ? 'ANALGESIA / LA' : isMedical ? 'SEDATION / ANALGESIA' : 'ANESTHESIA TYPE'}
-                  </td>
-                  <td style={{ textAlign: 'center', fontWeight: 'bold', padding: '2px 6px' }}>:</td>
-                  <td style={{ padding: '2px 0' }}>
-                    {admission.anaesthesia_type ||
-                      (isNatDel ? 'Local Infiltration / None' : isMedical ? 'Nil' : 'Spinal')}
-                  </td>
-                </tr>
-                {(admission.ot_technician ||
-                  admission.assisted_anaesthetist ||
-                  (!isMedical && admission.assisted_surgeon && admission.staff_nurse)) && (
-                  <tr>
-                    <td style={{ fontWeight: 'bold', padding: '2px 0' }}>
-                      {!isMedical && admission.assisted_surgeon && admission.staff_nurse
-                        ? 'STAFF NURSE'
-                        : admission.ot_technician
-                        ? 'OT TECHNICIAN'
-                        : 'ASST. ANAESTHETIST'}
-                    </td>
-                    <td style={{ textAlign: 'center', fontWeight: 'bold', padding: '2px 6px' }}>:</td>
-                    <td style={{ padding: '2px 0' }}>
-                      {!isMedical && admission.assisted_surgeon && admission.staff_nurse
-                        ? admission.staff_nurse
-                        : admission.ot_technician || admission.assisted_anaesthetist}
-                    </td>
-                    {admission.assisted_anaesthetist &&
-                    (admission.ot_technician || (!isMedical && admission.assisted_surgeon && admission.staff_nurse)) ? (
-                      <>
-                        <td style={{ fontWeight: 'bold', padding: '2px 0' }}>ASST. ANESTHETIST</td>
-                        <td style={{ textAlign: 'center', fontWeight: 'bold', padding: '2px 6px' }}>:</td>
-                        <td style={{ padding: '2px 0' }}>{admission.assisted_anaesthetist}</td>
-                      </>
-                    ) : (
-                      <><td></td><td></td><td></td></>
-                    )}
-                  </tr>
+            {/* BOX 2: DIAGNOSIS */}
+            <div
+              style={{
+                border: '1.4px solid #000a80',
+                borderRadius: '11px',
+                padding: '8px 14px',
+                minHeight: '76px',
+                marginBottom: '10px',
+              }}
+            >
+              <div className="d-flex flex-wrap justify-content-between align-items-baseline gap-2">
+                <div style={{ fontWeight: 700, fontSize: '9.8pt', color: '#000a80' }}>
+                  Diagnosis
+                </div>
+                {admission.icd_code && (
+                  <div style={{ fontSize: '8.8pt', color: '#000a80' }}>
+                    <strong>ICD Code :</strong>{' '}
+                    <span style={{ color: '#111' }}>{admission.icd_code}</span>
+                  </div>
                 )}
-              </tbody>
-            </table>
+              </div>
+              {admission.diagnosis && (
+                <div
+                  style={{
+                    marginTop: '6px',
+                    fontSize: '10pt',
+                    fontWeight: 600,
+                    color: '#111',
+                    lineHeight: 1.4,
+                    whiteSpace: 'pre-line',
+                  }}
+                >
+                  {admission.diagnosis}
+                </div>
+              )}
+            </div>
 
-            <div className="mt-3">
-              <div style={{ fontWeight: 'bold', fontSize: '10.5pt', marginTop: '6px', marginBottom: '2px' }}>
-                {isNatDel ? 'DELIVERY NOTE :' : isMedical ? 'CLINICAL PROCEDURE NOTE :' : 'PROCEDURE NOTE :'}
+            {/* BOX 3: OPERATIVE PROCEDURE */}
+            {(() => {
+              const procedureMain =
+                admission.procedure_name ||
+                (isNatDel
+                  ? 'NORMAL VAGINAL DELIVERY'
+                  : isMedical
+                  ? admission.procedure_done || 'MEDICAL / CONSERVATIVE MANAGEMENT'
+                  : 'ELECTIVE LSCS');
+              const procedureDoneExtra = (admission.procedure_done || '').trim();
+              const showExtra =
+                procedureDoneExtra !== '' &&
+                procedureDoneExtra.toLowerCase() !== procedureMain.trim().toLowerCase();
+              return (
+                <div
+                  style={{
+                    border: '1.4px solid #000a80',
+                    borderRadius: '11px',
+                    padding: '8px 14px',
+                    minHeight: '86px',
+                    marginBottom: '10px',
+                  }}
+                >
+                  <div className="d-flex flex-wrap justify-content-between align-items-baseline gap-2">
+                    <div style={{ fontWeight: 700, fontSize: '9.8pt', color: '#000a80' }}>
+                      {isNatDel
+                        ? 'Mode of Delivery / Procedure'
+                        : isMedical
+                        ? 'Clinical / Medical Procedure'
+                        : 'Operative Procedure'}
+                    </div>
+                    <div style={{ fontSize: '9.3pt', color: '#000a80', whiteSpace: 'nowrap' }}>
+                      <strong>Date :</strong>{' '}
+                      <span style={{ color: '#111', fontWeight: 600 }}>
+                        {admission.procedure_at
+                          ? formatOtSurgeryDateTime(admission.procedure_at)
+                          : formatDate(admission.admission_at)}
+                      </span>
+                    </div>
+                  </div>
+                  <div
+                    style={{
+                      marginTop: '6px',
+                      fontSize: '10pt',
+                      fontWeight: 700,
+                      color: '#111',
+                      lineHeight: 1.4,
+                    }}
+                  >
+                    {procedureMain}
+                  </div>
+                  {showExtra && (
+                    <div style={{ marginTop: '3px', fontSize: '9.5pt', color: '#222' }}>
+                      {procedureDoneExtra}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
+            {/* TEAM & ANAESTHESIA GRID + BOX 4 */}
+            {(() => {
+              const hasExtraTeam = !!(admission.ot_technician || admission.assisted_anaesthetist);
+              const procCombined = `${admission.procedure_done || ''} ${admission.procedure_name || ''}`.trim();
+              const isLscs = /\b(lscs|caesarean|cesarean|c-section)\b/i.test(procCombined);
+              const showPediatricianRow =
+                admission.surgery_type === 'delivery' || isLscs || !!admission.pediatrician_name;
+              const pairExtraWithPediatrics =
+                showPediatricianRow &&
+                Boolean(admission.ot_technician) !== Boolean(admission.assisted_anaesthetist);
+              const showSeparateExtraRow = hasExtraTeam && !pairExtraWithPediatrics;
+              const teamExtraRowsCount =
+                (showPediatricianRow ? 1 : 0) + (showSeparateExtraRow ? 1 : 0);
+              const procedureDetailMinHeight =
+                teamExtraRowsCount >= 2 ? '300px' : teamExtraRowsCount === 1 ? '330px' : '360px';
+              const cellBorder = '1.2px solid #000a80';
+              return (
+                <>
+                  <div className="table-responsive" style={{ marginBottom: '10px' }}>
+                  <table
+                    style={{
+                      width: '100%',
+                      borderCollapse: 'collapse',
+                      fontSize: '9.4pt',
+                      tableLayout: 'fixed',
+                      minWidth: '480px',
+                    }}
+                  >
+                    <tbody>
+                      <tr>
+                        <td
+                          style={{
+                            width: '16%',
+                            fontWeight: 700,
+                            color: '#000a80',
+                            padding: '6px 8px',
+                            borderRight: cellBorder,
+                            borderBottom: cellBorder,
+                          }}
+                        >
+                          {isNatDel
+                            ? 'DELIVERED BY'
+                            : isMedical
+                            ? 'ATTENDING PHYSICIAN'
+                            : 'Surgeon'}
+                        </td>
+                        <td
+                          style={{
+                            width: '34%',
+                            color: '#111',
+                            padding: '6px 10px',
+                            borderRight: cellBorder,
+                            borderBottom: cellBorder,
+                          }}
+                        >
+                          {isMedical
+                            ? admission.consultant || ''
+                            : admission.surgeon || admission.consultant || ''}
+                        </td>
+                        <td
+                          style={{
+                            width: '16%',
+                            fontWeight: 700,
+                            color: '#000a80',
+                            padding: '6px 8px',
+                            borderBottom: cellBorder,
+                          }}
+                        >
+                          Anaesthetist
+                        </td>
+                        <td
+                          style={{
+                            width: '34%',
+                            color: '#111',
+                            padding: '6px 10px',
+                            borderBottom: cellBorder,
+                          }}
+                        >
+                          {admission.anaesthetist || ''}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td
+                          style={{
+                            fontWeight: 700,
+                            color: '#000a80',
+                            padding: '6px 8px',
+                            borderRight: cellBorder,
+                            borderBottom: cellBorder,
+                          }}
+                        >
+                          {isNatDel
+                            ? 'Assisted By'
+                            : isMedical
+                            ? 'Clinical Staff'
+                            : 'Assistant'}
+                        </td>
+                        <td
+                          style={{
+                            color: '#111',
+                            padding: '6px 10px',
+                            borderRight: cellBorder,
+                            borderBottom: cellBorder,
+                          }}
+                        >
+                          {isMedical
+                            ? admission.assisted_by || admission.assistant || ''
+                            : admission.assisted_surgeon ||
+                              admission.assisted_by ||
+                              admission.assistant ||
+                              ''}
+                        </td>
+                        <td
+                          style={{
+                            fontWeight: 700,
+                            color: '#000a80',
+                            padding: '6px 8px',
+                            borderBottom: cellBorder,
+                          }}
+                        >
+                          Anaesthesia
+                        </td>
+                        <td
+                          style={{
+                            color: '#111',
+                            padding: '6px 10px',
+                            borderBottom: cellBorder,
+                          }}
+                        >
+                          {admission.anaesthesia_type ||
+                            (isNatDel ? 'Local Infiltration / None' : isMedical ? 'Nil' : 'Spinal')}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td
+                          style={{
+                            fontWeight: 700,
+                            color: '#000a80',
+                            padding: '6px 8px',
+                            borderRight: cellBorder,
+                            borderBottom:
+                              showPediatricianRow || showSeparateExtraRow ? cellBorder : undefined,
+                          }}
+                        >
+                          TQ Time
+                        </td>
+                        <td
+                          style={{
+                            color: '#111',
+                            padding: '6px 10px',
+                            borderRight: cellBorder,
+                            borderBottom:
+                              showPediatricianRow || showSeparateExtraRow ? cellBorder : undefined,
+                          }}
+                        >
+                          &nbsp;
+                        </td>
+                        <td
+                          style={{
+                            fontWeight: 700,
+                            color: '#000a80',
+                            padding: '6px 8px',
+                            borderBottom:
+                              showPediatricianRow || showSeparateExtraRow ? cellBorder : undefined,
+                          }}
+                        >
+                          Nurse
+                        </td>
+                        <td
+                          style={{
+                            color: '#111',
+                            padding: '6px 10px',
+                            borderBottom:
+                              showPediatricianRow || showSeparateExtraRow ? cellBorder : undefined,
+                          }}
+                        >
+                          {admission.staff_nurse || ''}
+                        </td>
+                      </tr>
+                      {showPediatricianRow && (
+                        <tr>
+                          <td
+                            style={{
+                              fontWeight: 700,
+                              color: '#000a80',
+                              padding: '6px 8px',
+                              borderRight: cellBorder,
+                              borderBottom: showSeparateExtraRow ? cellBorder : undefined,
+                            }}
+                          >
+                            Pediatrician
+                          </td>
+                          <td
+                            colSpan={pairExtraWithPediatrics ? undefined : 3}
+                            style={{
+                              color: '#111',
+                              padding: '6px 10px',
+                              borderRight: pairExtraWithPediatrics ? cellBorder : undefined,
+                              borderBottom: showSeparateExtraRow ? cellBorder : undefined,
+                            }}
+                          >
+                            {admission.pediatrician_name || ''}
+                          </td>
+                          {pairExtraWithPediatrics && (
+                            <>
+                              <td
+                                style={{
+                                  fontWeight: 700,
+                                  color: '#000a80',
+                                  padding: '6px 8px',
+                                  borderBottom: showSeparateExtraRow ? cellBorder : undefined,
+                                }}
+                              >
+                                {admission.ot_technician ? 'OT Technician' : 'Asst. Anaesthetist'}
+                              </td>
+                              <td
+                                style={{
+                                  color: '#111',
+                                  padding: '6px 10px',
+                                  borderBottom: showSeparateExtraRow ? cellBorder : undefined,
+                                }}
+                              >
+                                {admission.ot_technician || admission.assisted_anaesthetist}
+                              </td>
+                            </>
+                          )}
+                        </tr>
+                      )}
+                      {showSeparateExtraRow && (
+                        <tr>
+                          <td
+                            style={{
+                              fontWeight: 700,
+                              color: '#000a80',
+                              padding: '6px 8px',
+                              borderRight: cellBorder,
+                            }}
+                          >
+                            OT Technician
+                          </td>
+                          <td
+                            style={{
+                              color: '#111',
+                              padding: '6px 10px',
+                              borderRight: cellBorder,
+                            }}
+                          >
+                            {admission.ot_technician || ''}
+                          </td>
+                          <td
+                            style={{
+                              fontWeight: 700,
+                              color: '#000a80',
+                              padding: '6px 8px',
+                            }}
+                          >
+                            Asst. Anaesthetist
+                          </td>
+                          <td style={{ color: '#111', padding: '6px 10px' }}>
+                            {admission.assisted_anaesthetist || ''}
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                  {/* BOX 4: PROCEDURE IN DETAIL */}
+                  <div
+                    style={{
+                      border: '1.4px solid #000a80',
+                      borderRadius: '11px',
+                      padding: '10px 14px',
+                      minHeight: procedureDetailMinHeight,
+                      marginBottom: '14px',
+                      fontSize: '9.8pt',
+                      lineHeight: 1.45,
+                      color: '#111',
+                    }}
+                  >
+              <div
+                style={{
+                  fontWeight: 700,
+                  fontSize: '9.8pt',
+                  color: '#000a80',
+                  marginBottom: '8px',
+                }}
+              >
+                Procedure in Detail
+              </div>
+
+              <div style={{ fontWeight: 700, fontSize: '9.2pt', marginBottom: '2px' }}>
+                {isNatDel
+                  ? 'DELIVERY NOTE :'
+                  : isMedical
+                  ? 'CLINICAL PROCEDURE NOTE :'
+                  : 'PROCEDURE NOTE :'}
               </div>
               {admission.procedure_note && (
-                <div style={{ fontSize: '10.5pt', textAlign: 'justify', marginBottom: '6px', lineHeight: 1.45, whiteSpace: 'pre-line' }}>
+                <div
+                  style={{
+                    textAlign: 'justify',
+                    marginBottom: '8px',
+                    lineHeight: 1.45,
+                    whiteSpace: 'pre-line',
+                  }}
+                >
                   {admission.procedure_note}
                 </div>
               )}
-              {(!isMedical || admission.incision) && (
-                <div style={{ fontWeight: 'bold', fontSize: '10.5pt', marginTop: '6px', marginBottom: '2px' }}>
-                  {isNatDel ? 'EPISIOTOMY / TEAR :' : isMedical ? 'APPROACH / ACCESS :' : 'INCISION :'}{' '}
-                  {admission.incision && <span style={{ fontWeight: 'normal' }}>{admission.incision}</span>}
+
+              {admission.incision && (
+                <div style={{ marginTop: '6px', marginBottom: '6px' }}>
+                  <strong style={{ fontSize: '9.2pt' }}>
+                    {isNatDel
+                      ? 'EPISIOTOMY / TEAR :'
+                      : isMedical
+                      ? 'APPROACH / ACCESS :'
+                      : 'INCISION :'}
+                  </strong>{' '}
+                  <span>{admission.incision}</span>
+                </div>
+              )}
+
+              {admission.findings && (
+                <>
+                  <div
+                    style={{
+                      fontWeight: 700,
+                      fontSize: '9.2pt',
+                      marginTop: '6px',
+                      marginBottom: '2px',
+                    }}
+                  >
+                    FINDINGS :
+                  </div>
+                  <div
+                    style={{
+                      textAlign: 'justify',
+                      marginBottom: '6px',
+                      lineHeight: 1.45,
+                      whiteSpace: 'pre-line',
+                    }}
+                  >
+                    {admission.findings}
+                  </div>
+                </>
+              )}
+
+              {admission.complications && (
+                <>
+                  <div
+                    style={{
+                      fontWeight: 700,
+                      fontSize: '9.2pt',
+                      marginTop: '6px',
+                      marginBottom: '2px',
+                    }}
+                  >
+                    COMPLICATIONS :
+                  </div>
+                  <div
+                    style={{
+                      textAlign: 'justify',
+                      marginBottom: '6px',
+                      lineHeight: 1.45,
+                      whiteSpace: 'pre-line',
+                    }}
+                  >
+                    {admission.complications}
+                  </div>
+                </>
+              )}
+
+              {(admission.blood_loss_ml || admission.specimen || admission.drain) && (
+                <div className="row g-2 mt-2 mb-1" style={{ fontSize: '9.4pt' }}>
+                  <div className="col-12 col-sm-4">
+                    <strong>BLOOD LOSS (ML) :</strong>{' '}
+                    <span>{admission.blood_loss_ml ? `${admission.blood_loss_ml} ml` : ''}</span>
+                  </div>
+                  <div className="col-12 col-sm-4">
+                    <strong>SPECIMEN :</strong> <span>{admission.specimen || ''}</span>
+                  </div>
+                  <div className="col-12 col-sm-4">
+                    <strong>DRAIN :</strong> <span>{admission.drain || ''}</span>
+                  </div>
+                </div>
+              )}
+
+              {admission.surgery_type === 'delivery' && (
+                <div className="row g-2 mt-2 mb-1" style={{ fontSize: '9.5pt' }}>
+                  <div className="col-auto fw-bold">BABY :</div>
+                  <div className="col">
+                    {admission.newborns && admission.newborns.length > 0 ? (
+                      admission.newborns.map((baby, i) => (
+                        <div key={i} className="mb-1">
+                          Alive {baby.sex || 'newborn'} baby on{' '}
+                          {formatBabyBirthTime(baby.birth_at || admission.procedure_at)}
+                          <br />
+                          Baby Weight{' '}
+                          {baby.birth_weight_kg
+                            ? `${Number(baby.birth_weight_kg).toFixed(3)}Kg`
+                            : '—'}
+                          {baby.neonatal_care && (
+                            <span className="text-muted small"> ({baby.neonatal_care})</span>
+                          )}
+                          {baby.notes && (
+                            <div className="small text-secondary">
+                              Presentation / Notes: {baby.notes}
+                            </div>
+                          )}
+                        </div>
+                      ))
+                    ) : (
+                      <div className="text-muted">Newborn details not recorded.</div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+            </>
+              );
+            })()}
+
+            {/* FOOTER NOTE & SIGNATURE */}
+            <div
+              className="d-flex flex-wrap justify-content-between align-items-start gap-2"
+              style={{ marginTop: '4px', pageBreakInside: 'avoid' }}
+            >
+              <div style={{ fontSize: '8.5pt', color: '#000a80' }}>
+                Note: Pt. details, Date, Time &amp; Signature must be affixed in each and every
+                order.
+              </div>
+              <div className="text-end ms-auto" style={{ paddingTop: '38px' }}>
+                <div style={{ fontWeight: 700, fontSize: '9.5pt', color: '#000a80' }}>
+                  {isNatDel ? 'OBSTETRICIAN / DOCTOR SEAL & SIGNATURE' : 'Signature of Doctor'}
+                </div>
+                {digitalSummary?.doctor_stamp_details ? (
+                  <div
+                    style={{
+                      display: 'inline-block',
+                      marginTop: '6px',
+                      padding: '3px 9px',
+                      border: '1.2pt solid #1e3a8a',
+                      borderRadius: '2px',
+                      textAlign: 'center',
+                      background: 'transparent',
+                      color: '#1e3a8a',
+                      lineHeight: 1.2,
+                      fontFamily: "Arial, 'Helvetica Neue', Helvetica, sans-serif",
+                    }}
+                  >
+                    <div style={{ fontSize: '7.2pt', fontWeight: 700, letterSpacing: '0.2px', textTransform: 'uppercase' }}>
+                      {digitalSummary.doctor_stamp_details.name}
+                    </div>
+                    <div style={{ fontSize: '6.7pt', fontWeight: 600, letterSpacing: '0.2px' }}>
+                      {digitalSummary.doctor_stamp_details.reg_no}
+                    </div>
+                    <div style={{ fontSize: '6.7pt', fontWeight: 600, letterSpacing: '0.1px' }}>
+                      {digitalSummary.doctor_stamp_details.line1}
+                    </div>
+                    {digitalSummary.doctor_stamp_details.line2 && (
+                      <div style={{ fontSize: '6.7pt', fontWeight: 600, letterSpacing: '0.1px' }}>
+                        {digitalSummary.doctor_stamp_details.line2}
+                      </div>
+                    )}
+                    <div style={{ fontSize: '6.7pt', fontWeight: 600, letterSpacing: '0.2px' }}>
+                      {digitalSummary.doctor_stamp_details.location}
+                    </div>
+                  </div>
+                ) : (
+                  (isMedical ? admission.consultant : admission.surgeon || admission.consultant) && (
+                    <div style={{ fontSize: '8.3pt', color: '#333', marginTop: '3px' }}>
+                      {isMedical ? admission.consultant : admission.surgeon || admission.consultant}
+                    </div>
+                  )
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* DOCUMENT 2 (PAGE 2): OPERATION RECORD CONTINUATION SHEET */}
+      {(activeDoc === 'all' || activeDoc === 'operation_notes') && (
+        <div className="document-sheet mb-3 page-break">
+          <div
+            className="text-end text-muted small mb-2 no-print"
+            style={{ fontSize: '10.5px', letterSpacing: '0.05em', fontWeight: 600 }}
+          >
+            DOCUMENT 2 OF 3: CONTINUATION SHEET
+          </div>
+
+          <div
+            className="operation-theatre-document"
+            style={{
+              fontFamily: "Arial, 'Helvetica Neue', Helvetica, sans-serif",
+              fontSize: '10pt',
+              lineHeight: 1.4,
+              color: '#111',
+            }}
+          >
+            {/* TOP PATIENT STRIP */}
+            <div className="row g-2 mb-3" style={{ fontSize: '9.5pt', marginTop: '2px' }}>
+              <div className="col-12 col-sm-4">
+                <span style={{ fontWeight: 700, color: '#000a80' }}>Name :</span>{' '}
+                <span style={{ fontWeight: 700, color: '#111' }}>{admission.patient_name}</span>
+              </div>
+              <div className="col-12 col-sm-4">
+                <span style={{ fontWeight: 700, color: '#000a80' }}>UHID / IP No. :</span>{' '}
+                <span style={{ color: '#111' }}>
+                  {[admission.uhid, admission.ip_no].filter(Boolean).join(' / ')}
+                </span>
+              </div>
+              <div className="col-6 col-sm-2">
+                <span style={{ fontWeight: 700, color: '#000a80' }}>Age :</span>{' '}
+                <span style={{ color: '#111' }}>{admission.age}</span>
+              </div>
+              <div className="col-6 col-sm-2">
+                <span style={{ fontWeight: 700, color: '#000a80' }}>Sex :</span>{' '}
+                <span style={{ color: '#111' }}>{admission.sex || ''}</span>
+              </div>
+            </div>
+
+            {/* CONTINUATION LABEL & BOX */}
+            <div
+              style={{
+                fontWeight: 700,
+                fontSize: '9.8pt',
+                color: '#000a80',
+                margin: '0 0 6px 2px',
+              }}
+            >
+              Procedure in Detail Contd........................
+            </div>
+            <div
+              style={{
+                border: '1.4px solid #000a80',
+                borderRadius: '11px',
+                padding: '12px 14px',
+                minHeight: '470px',
+                marginBottom: '16px',
+              }}
+            >
+              &nbsp;
+            </div>
+
+            {/* MATERIALS FORWARDED BOX */}
+            <div
+              style={{
+                border: '1.4px solid #000a80',
+                borderRadius: '11px',
+                padding: '10px 14px',
+                minHeight: '185px',
+                marginBottom: '12px',
+              }}
+            >
+              <div
+                style={{
+                  fontWeight: 700,
+                  fontSize: '9.6pt',
+                  color: '#000a80',
+                  marginBottom: '8px',
+                }}
+              >
+                Materials Forwarded to HPE / C&amp;S / OTHERS
+              </div>
+              {admission.specimen && (
+                <div
+                  style={{
+                    fontSize: '9.8pt',
+                    color: '#111',
+                    lineHeight: 1.45,
+                    whiteSpace: 'pre-line',
+                  }}
+                >
+                  {admission.specimen}
                 </div>
               )}
             </div>
 
-            {admission.findings && (
-              <div className="mt-2">
-                <div style={{ fontWeight: 'bold', fontSize: '10.5pt', marginTop: '6px', marginBottom: '2px' }}>
-                  FINDINGS :
-                </div>
-                <div style={{ fontSize: '10.5pt', textAlign: 'justify', marginBottom: '6px', lineHeight: 1.45, whiteSpace: 'pre-line' }}>
-                  {admission.findings}
-                </div>
+            {/* NAME OF DOCTOR & SIGNATURE */}
+            <div
+              className="d-flex flex-wrap justify-content-between align-items-start gap-2"
+              style={{ margin: '4px 0 10px 0', pageBreakInside: 'avoid', fontSize: '9.5pt' }}
+            >
+              <div>
+                <strong style={{ color: '#000a80' }}>NAME OF DOCTOR :</strong>{' '}
+                {(isMedical ? admission.consultant : admission.surgeon || admission.consultant) && (
+                  <span style={{ color: '#111', fontWeight: 600 }}>
+                    {isMedical ? admission.consultant : admission.surgeon || admission.consultant}
+                  </span>
+                )}
               </div>
-            )}
-
-            {admission.complications && (
-              <div className="mt-2">
-                <div style={{ fontWeight: 'bold', fontSize: '10.5pt', marginTop: '6px', marginBottom: '2px' }}>
-                  COMPLICATIONS :
-                </div>
-                <div style={{ fontSize: '10.5pt', textAlign: 'justify', marginBottom: '6px', lineHeight: 1.45, whiteSpace: 'pre-line' }}>
-                  {admission.complications}
-                </div>
-              </div>
-            )}
-
-            <table className="ot-table ot-metrics-table mt-2 mb-2" style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <tbody>
-                <tr>
-                  <td style={{ width: '35%', padding: '2px 0' }}>
-                    <span style={{ fontWeight: 'bold' }}>BLOOD LOSS (ML) :</span>{' '}
-                    <span>{admission.blood_loss_ml ? `${admission.blood_loss_ml} ml` : ''}</span>
-                  </td>
-                  <td style={{ width: '35%', padding: '2px 0' }}>
-                    <span style={{ fontWeight: 'bold' }}>SPECIMEN :</span>{' '}
-                    <span>{admission.specimen || ''}</span>
-                  </td>
-                  <td style={{ width: '30%', padding: '2px 0' }}>
-                    <span style={{ fontWeight: 'bold' }}>DRAIN :</span>{' '}
-                    <span>{admission.drain || ''}</span>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-
-            {admission.surgery_type === 'delivery' && (
-              <table className="ot-table mt-2" style={{ width: '100%', borderCollapse: 'collapse' }}>
-                <tbody>
-                  <tr>
-                    <td style={{ width: '15%', fontWeight: 'bold', verticalAlign: 'top', padding: '2px 0' }}>
-                      BABY
-                    </td>
-                    <td style={{ width: '15px', textAlign: 'center', fontWeight: 'bold', verticalAlign: 'top', padding: '2px 6px' }}>
-                      :
-                    </td>
-                    <td style={{ width: '83%', padding: '2px 0' }}>
-                      {admission.newborns && admission.newborns.length > 0 ? (
-                        admission.newborns.map((baby, i) => (
-                          <div key={i} className="mb-1">
-                            Alive {baby.sex || 'newborn'} baby on{' '}
-                            {formatBabyBirthTime(baby.birth_at || admission.procedure_at)}
-                            <br />
-                            Baby Weight{' '}
-                            {baby.birth_weight_kg
-                              ? `${Number(baby.birth_weight_kg).toFixed(3)}Kg`
-                              : '—'}
-                            {baby.neonatal_care && (
-                              <span className="text-muted small"> ({baby.neonatal_care})</span>
-                            )}
-                            {baby.notes && (
-                              <div className="small text-secondary">
-                                Presentation / Notes: {baby.notes}
-                              </div>
-                            )}
-                          </div>
-                        ))
-                      ) : (
-                        <div className="text-muted">Newborn details not recorded.</div>
+              <div className="text-end ms-auto" style={{ paddingTop: '38px' }}>
+                <strong style={{ color: '#000a80' }}>SIGNATURE OF DOCTOR</strong>
+                {digitalSummary?.doctor_stamp_details && (
+                  <div className="mt-1">
+                    <div
+                      style={{
+                        display: 'inline-block',
+                        padding: '3px 9px',
+                        border: '1.2pt solid #1e3a8a',
+                        borderRadius: '2px',
+                        textAlign: 'center',
+                        background: 'transparent',
+                        color: '#1e3a8a',
+                        lineHeight: 1.2,
+                        fontFamily: "Arial, 'Helvetica Neue', Helvetica, sans-serif",
+                      }}
+                    >
+                      <div style={{ fontSize: '7.2pt', fontWeight: 700, letterSpacing: '0.2px', textTransform: 'uppercase' }}>
+                        {digitalSummary.doctor_stamp_details.name}
+                      </div>
+                      <div style={{ fontSize: '6.7pt', fontWeight: 600, letterSpacing: '0.2px' }}>
+                        {digitalSummary.doctor_stamp_details.reg_no}
+                      </div>
+                      <div style={{ fontSize: '6.7pt', fontWeight: 600, letterSpacing: '0.1px' }}>
+                        {digitalSummary.doctor_stamp_details.line1}
+                      </div>
+                      {digitalSummary.doctor_stamp_details.line2 && (
+                        <div style={{ fontSize: '6.7pt', fontWeight: 600, letterSpacing: '0.1px' }}>
+                          {digitalSummary.doctor_stamp_details.line2}
+                        </div>
                       )}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            )}
-
-            {admission.postoperative_orders && (
-              <div className="mt-2">
-                <div style={{ fontWeight: 'bold', fontSize: '10.5pt', marginTop: '6px', marginBottom: '2px' }}>
-                  {isNatDel ? 'POST-DELIVERY ORDERS :' : isMedical ? 'CLINICAL / TREATMENT ORDERS :' : 'POST-OPERATIVE ORDERS :'}
-                </div>
-                <div style={{ fontSize: '10.5pt', textAlign: 'justify', marginBottom: '6px', lineHeight: 1.45, whiteSpace: 'pre-line' }}>
-                  {admission.postoperative_orders}
-                </div>
+                      <div style={{ fontSize: '6.7pt', fontWeight: 600, letterSpacing: '0.2px' }}>
+                        {digitalSummary.doctor_stamp_details.location}
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
-            )}
+            </div>
 
-            <div className="text-end mt-5 pt-4" style={{ pageBreakInside: 'avoid' }}>
-              <span className="fw-bold" style={{ fontSize: '11pt', letterSpacing: '0.5px' }}>
-                {isNatDel
-                  ? 'OBSTETRICIAN / DOCTOR SEAL & SIGNATURE'
-                  : isMedical
-                  ? 'ATTENDING PHYSICIAN SEAL & SIGNATURE'
-                  : 'SURGEON SEAL & SIGNATURE'}
-              </span>
-              {(isMedical ? admission.consultant : admission.surgeon || admission.consultant) && (
-                <div style={{ fontSize: '9pt', color: '#444', marginTop: '4px' }}>
-                  {isMedical ? admission.consultant : admission.surgeon || admission.consultant}
-                </div>
-              )}
+            {/* FOOTER NOTE */}
+            <div style={{ fontSize: '8.5pt', color: '#000a80', marginTop: '6px', pageBreakInside: 'avoid' }}>
+              Note: Pt. details, Date, Time &amp; Signature must be affixed in each and every
+              order.
             </div>
           </div>
         </div>

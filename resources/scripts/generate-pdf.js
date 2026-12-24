@@ -182,13 +182,28 @@ async function main() {
         displayHeaderFooter: false,
         margin: { top: '0px', bottom: '0px', left: '0px', right: '0px' },
       });
+    } else if (
+      docType === 'operation_notes' ||
+      docType === 'operation-notes' ||
+      docType === 'operation' ||
+      docType === 'ot' ||
+      docType === 'ot_notes'
+    ) {
+      await page.pdf({
+        path: outputFile,
+        format: 'A4',
+        printBackground: true,
+        preferCSSPageSize: true,
+        displayHeaderFooter: false,
+        margin: { top: '0px', bottom: '0px', left: '0px', right: '0px' },
+      });
     } else {
       await page.pdf({
         path: outputFile,
         format: 'A4',
         printBackground: true,
         preferCSSPageSize: false,
-        displayHeaderFooter: true,
+        displayHeaderFooter: docType !== 'pack',
         headerTemplate: '<div style="font-size: 1px;"></div>',
         footerTemplate: `
           <div style="font-family: Arial, sans-serif; font-size: 8pt; width: 100%; display: flex; justify-content: space-between; padding: 0 12mm; color: #555555; box-sizing: border-box;">
