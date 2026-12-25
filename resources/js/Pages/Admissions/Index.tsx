@@ -76,7 +76,7 @@ export default function AdmissionsIndex({ counts, admissions, consultantOptions 
         auth={auth}
         mode="archive"
         title="Admissions Registry Archive"
-        subtitle="Advanced live archive with multi-field filters, column sorting, audit history &amp; direct PDFs"
+        subtitle="Search past admissions, export CSV, or open discharge PDFs."
       />
     </AppLayout>
   );

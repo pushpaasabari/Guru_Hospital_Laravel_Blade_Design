@@ -300,6 +300,8 @@ class WhatsappController extends Controller
         WhatsappBridgeService $bridge,
         DocumentPackPdfService $pdfService
     ): JsonResponse {
+        abort_unless($request->user()?->canEditAdmissions(), 403, 'You do not have permission to send WhatsApp messages.');
+
         $validated = $request->validate([
             'phone' => ['required', 'string', 'max:40'],
             'message_text' => ['nullable', 'string', 'max:4000'],
@@ -320,7 +322,7 @@ class WhatsappController extends Controller
             ]);
         }
 
-        $cleanMessage = SecurityInputSanitizer::cleanText((string) ($validated['message_text'] ?? ''), 4000);
+        $cleanMessage = SecurityInputSanitizer::cleanMultilineText((string) ($validated['message_text'] ?? ''), 4000);
         $attachPdf = trim((string) ($validated['attach_pdf'] ?? ''));
         $uploadedFile = $request->file('attachment');
 
@@ -460,6 +462,8 @@ class WhatsappController extends Controller
 
     public function logSend(Request $request): JsonResponse|RedirectResponse
     {
+        abort_unless($request->user()?->canEditAdmissions(), 403, 'You do not have permission to send WhatsApp messages.');
+
         $validated = $request->validate([
             'phone' => ['required', 'string', 'max:40'],
             'message_text' => ['required', 'string', 'max:4000'],
@@ -478,17 +482,21 @@ class WhatsappController extends Controller
             ]);
         }
 
-        $cleanMessage = SecurityInputSanitizer::cleanText($validated['message_text'], 4000);
+        $cleanMessage = SecurityInputSanitizer::cleanMultilineText($validated['message_text'], 4000);
         if ($cleanMessage === '') {
             throw ValidationException::withMessages([
                 'message_text' => 'Message content cannot be empty.',
             ]);
         }
 
-        $patientName = SecurityInputSanitizer::cleanNullableText($validated['patient_name'] ?? null, 200);
-        if ($patientName === null && !empty($validated['admission_id'])) {
-            $patientName = Admission::whereKey($validated['admission_id'])->value('patient_name');
+        $admission = null;
+        if (!empty($validated['admission_id'])) {
+            $admission = Admission::findOrFail($validated['admission_id']);
+            $this->authorize('view', $admission);
         }
+
+        $patientName = SecurityInputSanitizer::cleanNullableText($validated['patient_name'] ?? null, 200)
+            ?: $admission?->patient_name;
 
         $log = WhatsappMessageLog::create([
             'user_id' => $request->user()?->id,
@@ -717,7 +725,10 @@ class WhatsappController extends Controller
 
     public function downloadLogAttachment(Request $request, WhatsappMessageLog $log): HttpResponse
     {
-        if ($log->admission_id) {
+        $cleanPath = ltrim(str_replace('\\', '/', (string) $log->attachment_path), '/');
+        if (str_starts_with($cleanPath, 'whatsapp_broadcasts/')) {
+            $this->ensureAdmin($request);
+        } elseif ($log->admission_id) {
             $admission = Admission::findOrFail($log->admission_id);
             $this->authorize('view', $admission);
         }

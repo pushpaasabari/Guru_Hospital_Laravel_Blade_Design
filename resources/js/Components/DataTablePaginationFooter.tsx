@@ -106,6 +106,7 @@ export default function DataTablePaginationFooter({
                 disabled={currentPage === 1}
                 style={{ borderRadius: '6px' }}
                 title="First Page"
+                aria-label="First page"
               >
                 <i className="bi bi-chevron-double-left"></i>
               </button>
@@ -119,6 +120,7 @@ export default function DataTablePaginationFooter({
                 disabled={currentPage === 1}
                 style={{ borderRadius: '6px' }}
                 title="Previous Page"
+                aria-label="Previous page"
               >
                 <i className="bi bi-chevron-left"></i>
               </button>
@@ -141,6 +143,7 @@ export default function DataTablePaginationFooter({
                       isCurrent ? 'bg-primary text-white fw-bold' : 'text-dark'
                     }`}
                     onClick={() => onPageChange(Number(page))}
+                    aria-current={isCurrent ? 'page' : undefined}
                     style={{ borderRadius: '6px', minWidth: '30px', textAlign: 'center' }}
                   >
                     {page}
@@ -157,6 +160,7 @@ export default function DataTablePaginationFooter({
                 disabled={currentPage === totalPages}
                 style={{ borderRadius: '6px' }}
                 title="Next Page"
+                aria-label="Next page"
               >
                 <i className="bi bi-chevron-right"></i>
               </button>
@@ -170,6 +174,7 @@ export default function DataTablePaginationFooter({
                 disabled={currentPage === totalPages}
                 style={{ borderRadius: '6px' }}
                 title="Last Page"
+                aria-label="Last page"
               >
                 <i className="bi bi-chevron-double-right"></i>
               </button>

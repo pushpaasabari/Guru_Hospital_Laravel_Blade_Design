@@ -372,7 +372,7 @@ export default function Index({ staff, availableRoles, currentFilter }: Props) {
                 </div>
                 <button
                   type="button"
-                  className="btn-close"
+                  aria-label="Close" className="btn-close"
                   onClick={() => setModalOpen(false)}
                 ></button>
               </div>

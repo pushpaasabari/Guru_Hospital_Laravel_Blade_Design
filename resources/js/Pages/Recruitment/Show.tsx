@@ -1425,7 +1425,7 @@ export default function RecruitmentShow({
             >
               <div className="modal-header">
                 <h5 className="modal-title fw-bold">Update Recruitment Stage</h5>
-                <button type="button" className="btn-close" onClick={() => setStatusModalOpen(false)}></button>
+                <button type="button" aria-label="Close" className="btn-close" onClick={() => setStatusModalOpen(false)}></button>
               </div>
               <div className="modal-body">
                 <div className="mb-3">

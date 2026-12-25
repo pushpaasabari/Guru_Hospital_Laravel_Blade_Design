@@ -756,7 +756,7 @@ export default function AdmissionsTestReports({ admission }: Props) {
                   </div>
 
                   <div className="col-md-6 d-flex flex-column justify-content-end">
-                    <div className="small text-muted mb-1.5 fw-semibold">Quick Select ECG Presets:</div>
+                    <div className="small text-muted mb-1 fw-semibold">Quick Select ECG Presets:</div>
                     <div className="d-flex flex-wrap gap-2">
                       <button
                         type="button"
@@ -803,7 +803,7 @@ export default function AdmissionsTestReports({ admission }: Props) {
                     <button
                       type="button"
                       onClick={() => setShowCatalogModal(true)}
-                      className="btn btn-sm btn-danger fw-semibold d-inline-flex align-items-center gap-1.5 shadow-xs"
+                      className="btn btn-sm btn-danger fw-semibold d-inline-flex align-items-center gap-1 shadow-xs"
                     >
                       <i className="bi bi-card-checklist"></i>
                       <span>Browse Lab Requisition Slip (60+ Tests)</span>
@@ -820,11 +820,11 @@ export default function AdmissionsTestReports({ admission }: Props) {
 
                 {/* Quick Add Popular Hospital Tests */}
                 <div className="mb-3 p-2 bg-white rounded border">
-                  <div className="small fw-bold text-secondary mb-1.5 d-flex align-items-center gap-1">
+                  <div className="small fw-bold text-secondary mb-1 d-flex align-items-center gap-1">
                     <i className="bi bi-lightning-charge-fill text-warning"></i>
                     <span>Quick-Add Common Hospital Tests:</span>
                   </div>
-                  <div className="d-flex flex-wrap gap-1.5">
+                  <div className="d-flex flex-wrap gap-1">
                     {FREQUENT_LAB_TESTS.map((t) => {
                       const catalogItem = findLabTest(t.name);
                       const isAdded = catalogItem ? isTestAdded(catalogItem) : extraTests.some((e) => e.name.toLowerCase().includes(t.name.toLowerCase()));
@@ -840,7 +840,7 @@ export default function AdmissionsTestReports({ admission }: Props) {
                           style={{ fontSize: '0.78rem' }}
                           title={`Add ${t.name} (${t.category})`}
                         >
-                          <i className={`bi bi-${isAdded ? 'check2' : 'plus'} me-0.5`}></i>
+                          <i className={`bi bi-${isAdded ? 'check2' : 'plus'} me-1`}></i>
                           {t.name}
                         </button>
                       );
@@ -858,7 +858,7 @@ export default function AdmissionsTestReports({ admission }: Props) {
                   extraTests.map((t, idx) => {
                     const catalogItem = findLabTest(t.name);
                     return (
-                      <div key={idx} className="p-2.5 bg-white rounded border mb-2 shadow-xs">
+                      <div key={idx} className="p-2 bg-white rounded border mb-2 shadow-xs">
                         <div className="row g-2 align-items-center">
                           <div className="col-md-5">
                             <div className="input-group input-group-sm">
@@ -873,7 +873,7 @@ export default function AdmissionsTestReports({ admission }: Props) {
                               />
                             </div>
                             {catalogItem && (
-                              <div className="mt-1 d-flex flex-wrap align-items-center gap-1.5" style={{ fontSize: '0.72rem' }}>
+                              <div className="mt-1 d-flex flex-wrap align-items-center gap-1" style={{ fontSize: '0.72rem' }}>
                                 <span className="badge bg-secondary-subtle text-secondary border">
                                   {catalogItem.category}
                                 </span>
@@ -902,7 +902,7 @@ export default function AdmissionsTestReports({ admission }: Props) {
                                     key={oIdx}
                                     type="button"
                                     onClick={() => updateExtraTest(idx, 'value', opt)}
-                                    className={`btn btn-xs py-0 px-1.5 ${t.value === opt ? 'btn-success text-white' : 'btn-outline-secondary'}`}
+                                    className={`btn btn-xs py-0 px-1 ${t.value === opt ? 'btn-success text-white' : 'btn-outline-secondary'}`}
                                     style={{ fontSize: '0.70rem' }}
                                   >
                                     {opt}
@@ -1073,7 +1073,7 @@ export default function AdmissionsTestReports({ admission }: Props) {
                 </div>
                 <button
                   type="button"
-                  className="btn-close"
+                  aria-label="Close" className="btn-close"
                   onClick={() => setShowCatalogModal(false)}
                 />
               </div>
@@ -1144,7 +1144,7 @@ export default function AdmissionsTestReports({ admission }: Props) {
                           <span className="badge">{cat.tests.length}</span>
                         </div>
                         <div className="p-2 bg-white">
-                          <div className="d-flex flex-column gap-1.5">
+                          <div className="d-flex flex-column gap-1">
                             {cat.tests.map((test) => {
                               const added = isTestAdded(test);
                               return (

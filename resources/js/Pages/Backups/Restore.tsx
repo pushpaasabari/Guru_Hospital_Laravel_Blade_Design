@@ -395,7 +395,7 @@ export default function Restore({ backups, settings, stats }: Props) {
                   </h5>
                   <p className="text-muted small mb-0 font-monospace">{selectedBackup.file_name}</p>
                 </div>
-                <button type="button" className="btn-close" onClick={() => setSelectedBackup(null)}></button>
+                <button type="button" aria-label="Close" className="btn-close" onClick={() => setSelectedBackup(null)}></button>
               </div>
 
               <div className="modal-body p-4 d-flex flex-column gap-3">

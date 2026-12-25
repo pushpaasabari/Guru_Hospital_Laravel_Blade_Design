@@ -539,7 +539,7 @@ export default function EmailSecurity({ settings, staffUsers, stats }: Props) {
                     <span className="badge bg-secondary text-uppercase" style={{ fontSize: '10px' }}>
                       {staff.role.replace(/_/g, ' ')}
                     </span>
-                    <div className="text-muted small mt-0.5">{staff.department || 'General'}</div>
+                    <div className="text-muted small mt-1">{staff.department || 'General'}</div>
                   </td>
                   <td data-label="Account">
                     {staff.is_active ? (

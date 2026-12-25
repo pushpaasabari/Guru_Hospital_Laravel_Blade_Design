@@ -11,7 +11,7 @@
 
   --fg-text: #0f172a;
   --fg-text-secondary: #475569;
-  --fg-text-muted: #94a3b8;
+  --fg-text-muted: #64748b;
 
   --fg-border: #e2e8f0;
   --fg-border-strong: #cbd5e1;
@@ -35,7 +35,7 @@
   --fg-shadow-float: 0 20px 60px rgba(0, 0, 0, 0.05);
   --fg-shadow-nav: 0 4px 20px rgba(0, 0, 0, 0.04);
 
-  --fg-sidebar-width: 260px;
+  --fg-sidebar-width: 270px;
   --fg-content-width: 1320px;
   --fg-font: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
@@ -776,11 +776,29 @@ body {
   min-height: 32px;
 }
 
+/* Accessible keyboard focus indicator across interactive controls */
+:is(a, button, summary, [tabindex], input, select, textarea):focus-visible {
+  outline: 2px solid var(--fg-brand-blue, #2563eb) !important;
+  outline-offset: 2px;
+}
+
+:is(.form-control, .form-select):focus-visible {
+  outline: none !important;
+  border-color: var(--fg-brand-blue, #2563eb) !important;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16) !important;
+}
+
+.btn-xs {
+  padding: 0.2rem 0.55rem !important;
+  font-size: 0.75rem !important;
+  line-height: 1.3 !important;
+  min-height: 26px !important;
+}
+
 .form-control:focus,
 .form-select:focus {
   border-color: #111111 !important;
-  box-shadow: 0 0 0 3px rgba(17, 17, 17, 0.06) !important;
-  outline: none !important;
+  box-shadow: 0 0 0 3px rgba(17, 17, 17, 0.08) !important;
 }
 
 .form-label {
@@ -1309,13 +1327,9 @@ body {
 }
 
 .btn-auth-black:hover {
-  background: #1e293b;
-  transform: translateY(-1px);
-}
-
-.btn-auth-black:hover {
-  background: var(--fg-primary-hover, #262626);
+  background: var(--fg-primary-hover, #1e293b);
   color: #ffffff;
+  transform: translateY(-1px);
 }
 
 /* ─── Document Pack Sheet Presentation in Web UI ─────────────────────────── */
@@ -1385,10 +1399,6 @@ body {
 }
 
 /* ─── Left Sidebar Navigation Layout ─────────────────────────────────────── */
-:root {
-  --fg-sidebar-width: 270px;
-}
-
 .fg-app-shell {
   display: flex;
   min-height: 100vh;
@@ -3604,12 +3614,6 @@ input[style*="text-transform: uppercase"]::placeholder {
   .fg-preview-modal-body-canvas .fg-pdf-iframe-wrap {
     height: 68vh;
     min-height: 420px;
-  }
-}
-
-@media (max-width: 991.98px) and (min-width: 768px) {
-  .fg-chat-sidebar {
-    width: 260px;
   }
 }
 

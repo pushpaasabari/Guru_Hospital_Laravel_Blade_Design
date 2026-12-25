@@ -154,7 +154,7 @@ export default function Index({ templates }: Props) {
                       </>
                     ) : (
                       <span className="badge badge-superseded">
-                        <i className="bi bi-hourglass-split me-1"></i> Draft Placeholder
+                        <i className="bi bi-hourglass-split me-1"></i> Pending Approval
                       </span>
                     )}
                   </td>
@@ -189,7 +189,7 @@ export default function Index({ templates }: Props) {
                 </h5>
                 <button
                   type="button"
-                  className="btn-close"
+                  aria-label="Close" className="btn-close"
                   onClick={() => setEditingTemplate(null)}
                 ></button>
               </div>

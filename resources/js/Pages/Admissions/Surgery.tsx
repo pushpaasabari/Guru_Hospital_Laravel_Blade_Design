@@ -1528,7 +1528,7 @@ export default function AdmissionsSurgery({
                 </div>
 
                 {/* Order Rows Repeater */}
-                <div className="bg-light p-2.5 rounded-3 border">
+                <div className="bg-light p-2 rounded-3 border">
                   {orderRows.map((order, oIdx) => {
                     const trimmedOrder = order.trim();
                     const isNewOrder = trimmedOrder.length > 0 && !knownOrderKeys.has(trimmedOrder.toLowerCase());

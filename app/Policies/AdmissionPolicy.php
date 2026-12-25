@@ -29,7 +29,7 @@ class AdmissionPolicy
 
     public function submitForReview(User $user, Admission $admission): bool
     {
-        return $user->is_active && in_array($admission->status, ['draft', 'returned_for_correction'], true);
+        return $user->is_active && $user->canEditAdmissions() && in_array($admission->status, ['draft', 'returned_for_correction'], true);
     }
 
     public function approve(User $user, Admission $admission): bool

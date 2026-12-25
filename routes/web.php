@@ -191,12 +191,12 @@ Route::middleware('auth')->group(function () {
     // Protected Database Backups, Email Delivery & Restore (Admins)
     Route::get('/backups', [DatabaseBackupController::class, 'index'])->name('backups.index');
     Route::put('/backups/settings', [DatabaseBackupController::class, 'updateSettings'])->name('backups.settings.update');
-    Route::post('/backups/run', [DatabaseBackupController::class, 'runNow'])->name('backups.run');
+    Route::post('/backups/run', [DatabaseBackupController::class, 'runNow'])->middleware('throttle:password-security-action')->name('backups.run');
     Route::get('/backups/restore', [DatabaseBackupController::class, 'restorePage'])->name('backups.restore.index');
-    Route::post('/backups/restore/upload', [DatabaseBackupController::class, 'restoreFromUpload'])->name('backups.restore.upload');
-    Route::post('/backups/{databaseBackup}/email', [DatabaseBackupController::class, 'sendEmail'])->whereNumber('databaseBackup')->name('backups.email');
+    Route::post('/backups/restore/upload', [DatabaseBackupController::class, 'restoreFromUpload'])->middleware('throttle:password-security-action')->name('backups.restore.upload');
+    Route::post('/backups/{databaseBackup}/email', [DatabaseBackupController::class, 'sendEmail'])->whereNumber('databaseBackup')->middleware('throttle:password-security-action')->name('backups.email');
     Route::get('/backups/{databaseBackup}/download', [DatabaseBackupController::class, 'download'])->whereNumber('databaseBackup')->name('backups.download');
-    Route::post('/backups/{databaseBackup}/restore', [DatabaseBackupController::class, 'restoreFromBackup'])->whereNumber('databaseBackup')->name('backups.restore.stored');
+    Route::post('/backups/{databaseBackup}/restore', [DatabaseBackupController::class, 'restoreFromBackup'])->whereNumber('databaseBackup')->middleware('throttle:password-security-action')->name('backups.restore.stored');
     Route::delete('/backups/{databaseBackup}', [DatabaseBackupController::class, 'destroy'])->whereNumber('databaseBackup')->name('backups.destroy');
 
     // Daily Staff Attendance Register

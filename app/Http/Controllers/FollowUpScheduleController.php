@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Admission;
 use App\Services\DocumentPackPdfService;
 use App\Services\FollowUpScheduleService;
+use App\Support\CsvSanitizer;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Inertia\Inertia;
@@ -178,7 +179,7 @@ class FollowUpScheduleController extends Controller
             // UTF-8 BOM for clean Excel compatibility
             fwrite($handle, "\xEF\xBB\xBF");
 
-            fputcsv($handle, [
+            fputcsv($handle, CsvSanitizer::row([
                 'Doctor Name',
                 'Department',
                 'Scheduled Date',
@@ -197,7 +198,7 @@ class FollowUpScheduleController extends Controller
                 'Diagnosis',
                 'Discharge Date',
                 'Follow-Up Note',
-            ]);
+            ]));
 
             foreach ($doctorGroups as $group) {
                 foreach ($group['events'] as $ev) {
@@ -208,7 +209,7 @@ class FollowUpScheduleController extends Controller
                         !empty($ev['attender_relation']) ? "({$ev['attender_relation']})" : '',
                     ]));
 
-                    fputcsv($handle, [
+                    fputcsv($handle, CsvSanitizer::row([
                         $group['doctor_name'],
                         $group['department'] ?? '',
                         $ev['scheduled_date_display'],
@@ -227,7 +228,7 @@ class FollowUpScheduleController extends Controller
                         $ev['diagnosis'] ?? '',
                         $ev['discharge_at'] ?? '',
                         $ev['follow_up'] ?? '',
-                    ]);
+                    ]));
                 }
             }
 

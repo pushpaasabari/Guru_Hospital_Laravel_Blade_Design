@@ -260,7 +260,7 @@ export default function Index({ settings, backups, stats }: Props) {
         <div className="d-flex flex-wrap gap-2">
           <Link href="/backups/restore" className="btn btn-outline-warning text-dark">
             <i className="bi bi-arrow-counterclockwise me-1"></i>
-            Restore Backup Page
+            Restore Backup
           </Link>
           <button
             type="button"
@@ -834,7 +834,7 @@ export default function Index({ settings, backups, stats }: Props) {
                   <h5 className="modal-title fw-bold">Send Protected Backup by Email</h5>
                   <p className="text-muted small mb-0 font-monospace">{emailModalBackup.file_name}</p>
                 </div>
-                <button type="button" className="btn-close" onClick={() => setEmailModalBackup(null)}></button>
+                <button type="button" aria-label="Close" className="btn-close" onClick={() => setEmailModalBackup(null)}></button>
               </div>
               <div className="modal-body p-4">
                 <label className="form-label small fw-bold text-uppercase">

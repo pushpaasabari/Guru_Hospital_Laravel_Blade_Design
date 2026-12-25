@@ -278,7 +278,7 @@ export default function PasswordSettings({ account, securityStatus }: Props) {
                 <span className="fw-bold text-dark">Change Password via Email OTP</span>
               </div>
               <span
-                className={`badge rounded-pill px-2.5 py-1 ${
+                className={`badge rounded-pill px-2 py-1 ${
                   isPasswordFlowReady
                     ? 'bg-success-subtle text-success border border-success-subtle'
                     : 'bg-warning-subtle text-warning-emphasis border border-warning-subtle'
@@ -388,8 +388,7 @@ export default function PasswordSettings({ account, securityStatus }: Props) {
                         type="button"
                         className="fg-pwd-toggle-btn"
                         onClick={() => setShowCurrentPwd((v) => !v)}
-                        tabIndex={-1}
-                        aria-label="Toggle current password visibility"
+                        aria-label={showCurrentPwd ? 'Hide current password' : 'Show current password'}
                       >
                         <i className={`bi ${showCurrentPwd ? 'bi-eye-slash' : 'bi-eye'}`}></i>
                       </button>
@@ -435,8 +434,7 @@ export default function PasswordSettings({ account, securityStatus }: Props) {
                         type="button"
                         className="fg-pwd-toggle-btn"
                         onClick={() => setShowNewPwd((v) => !v)}
-                        tabIndex={-1}
-                        aria-label="Toggle new password visibility"
+                        aria-label={showNewPwd ? 'Hide new password' : 'Show new password'}
                       >
                         <i className={`bi ${showNewPwd ? 'bi-eye-slash' : 'bi-eye'}`}></i>
                       </button>

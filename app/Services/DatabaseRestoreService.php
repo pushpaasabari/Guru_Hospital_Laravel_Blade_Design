@@ -109,9 +109,10 @@ class DatabaseRestoreService
         $preRestoreFile = null;
         if ($createSafetySnapshot) {
             $preSnapshot = $backupService->runBackup('pre_restore', $adminUserId, true);
-            if ($preSnapshot->status !== 'failed') {
-                $preRestoreFile = $preSnapshot->file_name;
+            if ($preSnapshot->status === 'failed') {
+                throw new RuntimeException('Restore aborted because the pre-restore safety snapshot failed.');
             }
+            $preRestoreFile = $preSnapshot->file_name;
         }
 
         $convertedFrom = null;
@@ -225,8 +226,34 @@ class DatabaseRestoreService
                 $zip->setPassword($trimmedPassword);
             }
 
-            $raw = @$zip->getFromIndex($targetIndex);
-            if ($raw === false || $raw === '') {
+            $stream = @$zip->getStreamIndex($targetIndex);
+            if ($stream === false) {
+                throw new RuntimeException(
+                    $isEncrypted
+                        ? 'Incorrect backup archive password or corrupted encrypted ZIP file.'
+                        : 'Unable to extract SQL content from ZIP archive.'
+                );
+            }
+
+            $raw = '';
+            $readBytes = 0;
+            try {
+                while (!feof($stream)) {
+                    $chunk = fread($stream, 65536);
+                    if ($chunk === false) {
+                        break;
+                    }
+                    $readBytes += strlen($chunk);
+                    if ($readBytes > self::MAX_UNCOMPRESSED_BYTES) {
+                        throw new RuntimeException('Extracted backup SQL exceeds the 200 MB safety limit.');
+                    }
+                    $raw .= $chunk;
+                }
+            } finally {
+                fclose($stream);
+            }
+
+            if ($raw === '') {
                 throw new RuntimeException(
                     $isEncrypted
                         ? 'Incorrect backup archive password or corrupted encrypted ZIP file.'
@@ -235,12 +262,12 @@ class DatabaseRestoreService
             }
 
             if (str_ends_with(mb_strtolower($entryName), '.sql.gz')) {
-                $decoded = @gzdecode($raw);
+                $decoded = @gzdecode($raw, self::MAX_UNCOMPRESSED_BYTES);
                 if ($decoded === false) {
                     throw new RuntimeException(
                         $isEncrypted
-                            ? 'Incorrect backup archive password or corrupted compressed SQL entry.'
-                            : 'Failed decompressing .sql.gz entry inside ZIP archive.'
+                            ? 'Incorrect backup archive password or compressed SQL entry exceeds the 200 MB safety limit.'
+                            : 'Failed decompressing .sql.gz entry inside ZIP archive (or exceeds the 200 MB limit).'
                     );
                 }
                 $raw = $decoded;

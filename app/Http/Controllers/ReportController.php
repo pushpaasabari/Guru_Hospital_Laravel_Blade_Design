@@ -10,6 +10,7 @@ use App\Services\DeliveryReportService;
 use App\Services\DocumentPackPdfService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
+use App\Support\CsvSanitizer;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Inertia\Inertia;
@@ -741,7 +742,7 @@ class ReportController extends Controller
             $handle = fopen('php://output', 'w');
             fwrite($handle, "\xEF\xBB\xBF");
 
-            fputcsv($handle, [
+            fputcsv($handle, CsvSanitizer::row([
                 'Month',
                 'Total Cases',
                 'Primi',
@@ -758,10 +759,10 @@ class ReportController extends Controller
                 'Total Babies',
                 'Male Babies',
                 'Female Babies',
-            ]);
+            ]));
 
             foreach ($monthlyBreakdown as $m) {
-                fputcsv($handle, [
+                fputcsv($handle, CsvSanitizer::row([
                     $m['month_label'],
                     $m['total_cases'],
                     $m['primi_count'],
@@ -778,7 +779,7 @@ class ReportController extends Controller
                     $m['babies_count'],
                     $m['male_babies'],
                     $m['female_babies'],
-                ]);
+                ]));
             }
 
             fclose($handle);
@@ -800,7 +801,7 @@ class ReportController extends Controller
             $handle = fopen('php://output', 'w');
             fwrite($handle, "\xEF\xBB\xBF");
 
-            fputcsv($handle, [
+            fputcsv($handle, CsvSanitizer::row([
                 'S.No',
                 'Category (Primi/G2-G5/MTP)',
                 'Gravida Group',
@@ -824,10 +825,10 @@ class ReportController extends Controller
                 'Total Babies',
                 'Male / Female Babies',
                 'Status',
-            ]);
+            ]));
 
             foreach ($rows as $idx => $row) {
-                fputcsv($handle, [
+                fputcsv($handle, CsvSanitizer::row([
                     $idx + 1,
                     $row['category_label'],
                     $row['gravida_label'] ?? '',
@@ -851,7 +852,7 @@ class ReportController extends Controller
                     $row['babies_count'],
                     "{$row['male_babies']} M / {$row['female_babies']} F",
                     strtoupper(str_replace('_', ' ', (string) $row['status'])),
-                ]);
+                ]));
             }
 
             fclose($handle);
@@ -1218,7 +1219,7 @@ class ReportController extends Controller
         $filename = 'birth_report_' . date('Y-m-d_His') . '.csv';
         return response()->streamDownload(function () use ($admissions) {
             $handle = fopen('php://output', 'w');
-            fputcsv($handle, [
+            fputcsv($handle, CsvSanitizer::row([
                 'Admission ID',
                 'Mother UHID',
                 'IP Number',
@@ -1238,13 +1239,13 @@ class ReportController extends Controller
                 'Baby 1 Neonatal Care',
                 'Baby 2 Sex',
                 'Baby 2 Birth Weight (kg)',
-            ]);
+            ]));
 
             foreach ($admissions as $adm) {
                 $b1 = $adm->newborns->first();
                 $b2 = $adm->newborns->skip(1)->first();
 
-                fputcsv($handle, [
+                fputcsv($handle, CsvSanitizer::row([
                     $adm->id,
                     $adm->uhid,
                     $adm->ip_no,
@@ -1264,7 +1265,7 @@ class ReportController extends Controller
                     $b1 ? $b1->neonatal_care : '',
                     $b2 ? ucfirst((string) $b2->sex) : '',
                     $b2 ? $b2->birth_weight_kg : '',
-                ]);
+                ]));
             }
             fclose($handle);
         }, $filename, [
@@ -1280,7 +1281,7 @@ class ReportController extends Controller
         $filename = 'surgery_report_' . date('Y-m-d_His') . '.csv';
         return response()->streamDownload(function () use ($surgeries) {
             $handle = fopen('php://output', 'w');
-            fputcsv($handle, [
+            fputcsv($handle, CsvSanitizer::row([
                 'Admission ID',
                 'UHID',
                 'IP Number',
@@ -1300,10 +1301,10 @@ class ReportController extends Controller
                 'Drain Placed',
                 'Stent Removal Date',
                 'Status',
-            ]);
+            ]));
 
             foreach ($surgeries as $surg) {
-                fputcsv($handle, [
+                fputcsv($handle, CsvSanitizer::row([
                     $surg->id,
                     $surg->uhid,
                     $surg->ip_no,
@@ -1323,7 +1324,7 @@ class ReportController extends Controller
                     $surg->drain,
                     $surg->stent_removal_date ? Carbon::parse($surg->stent_removal_date)->format('d.m.Y') : '',
                     $surg->status,
-                ]);
+                ]));
             }
             fclose($handle);
         }, $filename, [
@@ -1339,7 +1340,7 @@ class ReportController extends Controller
         $filename = 'medical_case_report_' . date('Y-m-d_His') . '.csv';
         return response()->streamDownload(function () use ($cases) {
             $handle = fopen('php://output', 'w');
-            fputcsv($handle, [
+            fputcsv($handle, CsvSanitizer::row([
                 'Admission ID',
                 'UHID',
                 'IP Number',
@@ -1359,14 +1360,14 @@ class ReportController extends Controller
                 'Discharge SpO2',
                 'Payment Mode',
                 'Status',
-            ]);
+            ]));
 
             foreach ($cases as $case) {
                 $los = ($case->admission_at && $case->discharge_at)
                     ? (Carbon::parse($case->admission_at)->diffInDays(Carbon::parse($case->discharge_at)) ?: 1)
                     : '';
 
-                fputcsv($handle, [
+                fputcsv($handle, CsvSanitizer::row([
                     $case->id,
                     $case->uhid,
                     $case->ip_no,
@@ -1386,7 +1387,7 @@ class ReportController extends Controller
                     $case->discharge_spo2,
                     $case->payment_mode,
                     $case->status,
-                ]);
+                ]));
             }
             fclose($handle);
         }, $filename, [
@@ -1402,7 +1403,7 @@ class ReportController extends Controller
         $filename = "month_wise_report_{$year}_{$period}_" . date('Y-m-d_His') . '.csv';
         return response()->streamDownload(function () use ($admissions) {
             $handle = fopen('php://output', 'w');
-            fputcsv($handle, [
+            fputcsv($handle, CsvSanitizer::row([
                 'Admission ID',
                 'UHID',
                 'IP Number',
@@ -1417,10 +1418,10 @@ class ReportController extends Controller
                 'Department',
                 'Ward / Room',
                 'Status',
-            ]);
+            ]));
 
             foreach ($admissions as $adm) {
-                fputcsv($handle, [
+                fputcsv($handle, CsvSanitizer::row([
                     $adm->id,
                     $adm->uhid,
                     $adm->ip_no,
@@ -1435,7 +1436,7 @@ class ReportController extends Controller
                     $adm->department,
                     $adm->ward_room_no,
                     $adm->status,
-                ]);
+                ]));
             }
             fclose($handle);
         }, $filename, [
@@ -1472,7 +1473,7 @@ class ReportController extends Controller
 
         return response()->streamDownload(function () use ($sections, $sectionMap, $activeKeys) {
             $handle = fopen('php://output', 'w');
-            fputcsv($handle, [
+            fputcsv($handle, CsvSanitizer::row([
                 'S.No',
                 'Name',
                 'UHID',
@@ -1500,7 +1501,7 @@ class ReportController extends Controller
                 'Discharge Condition & Vitals',
                 'Discharge Advice / Follow-Up / Removal Dates',
                 'Handover / Floor / MRD Incharge & Status',
-            ]);
+            ]));
 
             $serial = 0;
             foreach ($activeKeys as $key) {
@@ -1602,7 +1603,7 @@ class ReportController extends Controller
                         ? ($adm->census_stay_days ?? $adm->stay_days)
                         : $adm->stay_days;
 
-                    fputcsv($handle, [
+                    fputcsv($handle, CsvSanitizer::row([
                         $serial,
                         $adm->patient_name,
                         $adm->uhid,
@@ -1630,7 +1631,7 @@ class ReportController extends Controller
                         $dischConditionSummary,
                         $adviceFollowup,
                         $inchargeStatus,
-                    ]);
+                    ]));
                 }
             }
 
@@ -1690,7 +1691,7 @@ class ReportController extends Controller
 
         return response()->streamDownload(function () use ($admissions) {
             $handle = fopen('php://output', 'w');
-            fputcsv($handle, [
+            fputcsv($handle, CsvSanitizer::row([
                 'S.No',
                 'MRD File No',
                 'Patient Name',
@@ -1713,14 +1714,14 @@ class ReportController extends Controller
                 'Floor Incharge',
                 'MRD Incharge',
                 'Status',
-            ]);
+            ]));
 
             foreach ($admissions->values() as $idx => $adm) {
                 $los = ($adm->admission_at && $adm->discharge_at)
                     ? max(1, Carbon::parse($adm->admission_at)->diffInDays(Carbon::parse($adm->discharge_at)))
                     : '';
 
-                fputcsv($handle, [
+                fputcsv($handle, CsvSanitizer::row([
                     $idx + 1,
                     $adm->resolved_mrd_no,
                     $adm->patient_name,
@@ -1743,7 +1744,7 @@ class ReportController extends Controller
                     $adm->floor_incharge_name,
                     $adm->mrd_incharge_name,
                     $adm->status,
-                ]);
+                ]));
             }
 
             fclose($handle);
@@ -2022,7 +2023,7 @@ class ReportController extends Controller
 
         return response()->streamDownload(function () use ($admissions) {
             $handle = fopen('php://output', 'w');
-            fputcsv($handle, [
+            fputcsv($handle, CsvSanitizer::row([
                 'S.No',
                 'Patient Name',
                 'UHID',
@@ -2042,7 +2043,7 @@ class ReportController extends Controller
                 'Diagnosis / ICD',
                 'Admitting Vitals',
                 'Workflow Status',
-            ]);
+            ]));
 
             foreach ($admissions->values() as $idx => $adm) {
                 $stayStatus = empty($adm->discharge_at) ? 'In Admission (Active)' : 'Discharged';
@@ -2052,7 +2053,7 @@ class ReportController extends Controller
                 ]));
                 $vitals = $this->formatVitalsText($adm->vital_bp, $adm->vital_pulse, $adm->vital_spo2);
 
-                fputcsv($handle, [
+                fputcsv($handle, CsvSanitizer::row([
                     $idx + 1,
                     $adm->patient_name,
                     $adm->uhid,
@@ -2072,7 +2073,7 @@ class ReportController extends Controller
                     $diag,
                     $vitals,
                     strtoupper(str_replace('_', ' ', (string) $adm->status)),
-                ]);
+                ]));
             }
 
             fclose($handle);
@@ -2090,7 +2091,7 @@ class ReportController extends Controller
 
         return response()->streamDownload(function () use ($admissions) {
             $handle = fopen('php://output', 'w');
-            fputcsv($handle, [
+            fputcsv($handle, CsvSanitizer::row([
                 'S.No',
                 'Patient Name',
                 'UHID',
@@ -2112,7 +2113,7 @@ class ReportController extends Controller
                 'Advice & Follow-Up',
                 'MRD / Handover',
                 'Status',
-            ]);
+            ]));
 
             foreach ($admissions->values() as $idx => $adm) {
                 $diag = implode(' | ', array_filter([
@@ -2136,7 +2137,7 @@ class ReportController extends Controller
                     $adm->mrd_incharge_name ? 'MRD: ' . $adm->mrd_incharge_name : null,
                 ]));
 
-                fputcsv($handle, [
+                fputcsv($handle, CsvSanitizer::row([
                     $idx + 1,
                     $adm->patient_name,
                     $adm->uhid,
@@ -2158,7 +2159,7 @@ class ReportController extends Controller
                     $adviceFollowup,
                     $handover,
                     strtoupper(str_replace('_', ' ', (string) $adm->status)),
-                ]);
+                ]));
             }
 
             fclose($handle);

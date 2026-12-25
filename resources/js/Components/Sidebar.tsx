@@ -376,7 +376,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapse }: Sidebar
 
                 {/* Submenu with Report Items */}
                 {reportMenuOpen && (
-                  <div className="fg-sidebar-submenu" role="menu" aria-label="Report Submenu">
+                  <div className="fg-sidebar-submenu" aria-label="Report Submenu">
                     <Link
                       href="/reports/day"
                       prefetch
@@ -426,10 +426,10 @@ export default function Sidebar({ collapsed = false, onToggleCollapse }: Sidebar
                       prefetch
                       className={`fg-sidebar-sublink ${isLinkActive('/reports/birth') ? 'active' : ''}`}
                       onClick={closeMobile}
-                      title="Birth report"
+                      title="Birth Report"
                     >
                       <i className="bi bi-gender-ambiguous icon-report-birth"></i>
-                      <span>Birth report</span>
+                      <span>Birth Report</span>
                     </Link>
 
                     <Link
@@ -440,7 +440,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapse }: Sidebar
                       title="Delivery Report (Primi, G2-G5, MTP, Twins)"
                     >
                       <i className="bi bi-clipboard2-heart icon-report-delivery"></i>
-                      <span>Delivery report</span>
+                      <span>Delivery Report</span>
                     </Link>
 
                     <Link
@@ -470,10 +470,10 @@ export default function Sidebar({ collapsed = false, onToggleCollapse }: Sidebar
                       prefetch
                       className={`fg-sidebar-sublink ${isLinkActive('/reports/month-wise') ? 'active' : ''}`}
                       onClick={closeMobile}
-                      title="Month Wise report"
+                      title="Month-Wise Report"
                     >
                       <i className="bi bi-calendar3-range icon-report-month"></i>
-                      <span>Month Wise report</span>
+                      <span>Month-Wise Report</span>
                     </Link>
                   </div>
                 )}
@@ -579,7 +579,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapse }: Sidebar
 
                   {/* Submenu with Sub-Items */}
                   {adminMenuOpen && (
-                    <div className="fg-sidebar-submenu" role="menu" aria-label="Administration Submenu">
+                    <div className="fg-sidebar-submenu" aria-label="Administration Submenu">
                       {user.is_admin && (
                         <>
                           <Link

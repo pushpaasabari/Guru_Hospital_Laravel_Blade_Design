@@ -835,7 +835,7 @@ export default function Index({
                         <td key={day} className="text-center p-1">
                           {meta ? (
                             <span
-                              className={`badge border px-1 py-0.5 ${meta.badgeClass}`}
+                              className={`badge border px-1 py-1 ${meta.badgeClass}`}
                               style={{ fontSize: '10px' }}
                               title={`${mRow.name}: ${meta.label}`}
                             >
@@ -876,7 +876,7 @@ export default function Index({
                 <h5 className="modal-title fw-bold">
                   {editingMember ? 'Edit Attendance Staff Member' : 'Add Staff Member to Attendance'}
                 </h5>
-                <button type="button" className="btn-close" onClick={() => setShowAddModal(false)}></button>
+                <button type="button" aria-label="Close" className="btn-close" onClick={() => setShowAddModal(false)}></button>
               </div>
               <div className="modal-body p-4">
                 <div className="mb-3">

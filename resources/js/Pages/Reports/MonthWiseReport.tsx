@@ -144,11 +144,11 @@ export default function MonthWiseReport({
               <i className="bi bi-calendar3-range fs-5"></i>
             </span>
             <h1 className="h3 fw-bold mb-0 text-dark" style={{ letterSpacing: '-0.02em' }}>
-              Month Wise Report
+              Month-Wise Report
             </h1>
           </div>
           <p className="text-muted mb-0" style={{ fontSize: '13.5px' }}>
-            Comprehensive annual hospital census, clinical admissions breakdown &amp; monthly metrics
+            Monthly admissions, births, deliveries, and surgeries for the selected year.
           </p>
         </div>
 

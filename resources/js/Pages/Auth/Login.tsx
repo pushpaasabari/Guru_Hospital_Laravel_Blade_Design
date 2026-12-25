@@ -24,8 +24,8 @@ export default function Login({
   }>().props;
 
   const { data, setData, post, processing, errors } = useForm({
-    email: 'admin@guruhospital.local',
-    password: 'Admin@Guru2026',
+    email: '',
+    password: '',
     remember: false,
   });
 
@@ -43,7 +43,7 @@ export default function Login({
   const [forgotOtpErrors, setForgotOtpErrors] = useState<Record<string, string>>({});
 
   const forgotForm = useForm({
-    email: flash?.forgot_email || 'admin@guruhospital.local',
+    email: flash?.forgot_email || '',
     otp: '',
     new_password: '',
     new_password_confirmation: '',
@@ -154,7 +154,7 @@ export default function Login({
 
   return (
     <div className="fg-auth-page" style={{ minHeight: '100vh', background: 'var(--fg-page, #f4f5f7)', display: 'flex', flexDirection: 'column' }}>
-      <Head title="Welcome back — Guru Hospital" />
+      <Head title="Sign In" />
 
       {/* Top Header Navigation Bar */}
       <header
@@ -172,15 +172,9 @@ export default function Login({
               style={{ height: '48px', width: 'auto', objectFit: 'contain' }}
             />
           </div>
-
-          <div className="d-flex align-items-center gap-2 gap-sm-3">
-            <span className="badge bg-light text-muted border px-2.5 py-1.5 small d-none d-md-inline-flex align-items-center">
-              <i className="bi bi-shield-check text-success me-1"></i> Clinical Document Workflow
-            </span>
-            <a href="/login" className="text-decoration-none text-muted small fw-medium text-nowrap">
-              &larr; Back to home
-            </a>
-          </div>
+          <span className="text-muted small fw-medium d-none d-md-inline">
+            Guru Hospital · Dharmapuri
+          </span>
         </div>
       </header>
 
@@ -213,7 +207,7 @@ export default function Login({
 
             <h1 className="fg-auth-title">Welcome back</h1>
             <p className="fg-auth-subtitle">
-              Sign in to your organization account and continue your work.
+              Sign in to continue to Guru Hospital.
             </p>
 
             {flash?.status && !forgotModalOpen && (
@@ -263,8 +257,7 @@ export default function Login({
                     type="button"
                     className="fg-auth-input-toggle"
                     onClick={() => setShowPassword(!showPassword)}
-                    tabIndex={-1}
-                    aria-label="Toggle password visibility"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
                   >
                     <i className={`bi ${showPassword ? 'bi-eye-slash' : 'bi-eye'}`}></i>
                   </button>
@@ -342,7 +335,7 @@ export default function Login({
               <div className="modal-body p-4">
                 {!smtpReady && (
                   <div className="alert alert-warning border-0 small d-flex align-items-start gap-2 mb-3">
-                    <i className="bi bi-exclamation-triangle-fill mt-0.5 flex-shrink-0"></i>
+                    <i className="bi bi-exclamation-triangle-fill mt-1 flex-shrink-0"></i>
                     <span>
                       Hospital SMTP email credentials are not configured yet. Please ask your{' '}
                       <strong>Super Admin</strong> to configure SMTP in{' '}

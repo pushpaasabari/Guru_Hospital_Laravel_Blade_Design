@@ -265,7 +265,7 @@ export default function Index({ anesthesiaTypes }: Props) {
                 </div>
                 <button
                   type="button"
-                  className="btn-close"
+                  aria-label="Close" className="btn-close"
                   onClick={() => setModalOpen(false)}
                 ></button>
               </div>

@@ -587,28 +587,28 @@ export default function DocumentPackContent({
         <div className="btn-group btn-group-sm fg-mobile-wrap-group" role="group">
           <button
             type="button"
-            className={`btn py-1.5 px-3 fw-semibold ${activeDoc === 'all' ? 'btn-primary' : 'btn-outline-secondary'}`}
+            className={`btn py-1 px-3 fw-semibold ${activeDoc === 'all' ? 'btn-primary' : 'btn-outline-secondary'}`}
             onClick={() => setActiveDoc('all')}
           >
             <i className="bi bi-collection me-1"></i> All Documents
           </button>
           <button
             type="button"
-            className={`btn py-1.5 px-3 fw-semibold ${activeDoc === 'discharge_summary' ? 'btn-primary' : 'btn-outline-secondary'}`}
+            className={`btn py-1 px-3 fw-semibold ${activeDoc === 'discharge_summary' ? 'btn-primary' : 'btn-outline-secondary'}`}
             onClick={() => setActiveDoc('discharge_summary')}
           >
             <i className="bi bi-file-earmark-medical me-1"></i> 1. Discharge Summary
           </button>
           <button
             type="button"
-            className={`btn py-1.5 px-3 fw-semibold ${activeDoc === 'operation_notes' ? 'btn-primary' : 'btn-outline-secondary'}`}
+            className={`btn py-1 px-3 fw-semibold ${activeDoc === 'operation_notes' ? 'btn-primary' : 'btn-outline-secondary'}`}
             onClick={() => setActiveDoc('operation_notes')}
           >
             <i className="bi bi-journal-medical me-1"></i> {isMedical ? '2. Clinical Notes' : '2. OT Notes'}
           </button>
           <button
             type="button"
-            className={`btn py-1.5 px-3 fw-semibold ${activeDoc === 'mrd_form' ? 'btn-primary' : 'btn-outline-secondary'}`}
+            className={`btn py-1 px-3 fw-semibold ${activeDoc === 'mrd_form' ? 'btn-primary' : 'btn-outline-secondary'}`}
             onClick={() => setActiveDoc('mrd_form')}
           >
             <i className="bi bi-file-earmark-check me-1"></i> 3. MRD Form
@@ -626,14 +626,14 @@ export default function DocumentPackContent({
         <div className="btn-group btn-group-sm fg-mobile-wrap-group" role="group">
           <button
             type="button"
-            className={`btn py-1.5 px-3 fw-semibold ${viewMode === 'sheet' ? 'btn-dark' : 'btn-outline-secondary'}`}
+            className={`btn py-1 px-3 fw-semibold ${viewMode === 'sheet' ? 'btn-dark' : 'btn-outline-secondary'}`}
             onClick={() => setViewMode('sheet')}
           >
             <i className="bi bi-file-text me-1"></i> Formatted Sheet
           </button>
           <button
             type="button"
-            className={`btn py-1.5 px-3 fw-semibold ${viewMode === 'pdf' ? 'btn-danger text-white' : 'btn-outline-danger'}`}
+            className={`btn py-1 px-3 fw-semibold ${viewMode === 'pdf' ? 'btn-danger text-white' : 'btn-outline-danger'}`}
             onClick={() => setViewMode('pdf')}
           >
             <i className="bi bi-file-earmark-pdf-fill me-1"></i> Playwright PDF
@@ -1867,7 +1867,7 @@ function ReasonModal({
             <h5 className="modal-title fw-bold" style={{ letterSpacing: '-0.01em' }}>
               {title}
             </h5>
-            <button type="button" className="btn-close" onClick={onClose}></button>
+            <button type="button" aria-label="Close" className="btn-close" onClick={onClose}></button>
           </div>
           <div className="modal-body p-4">
             <p className="small text-muted mb-3">{description}</p>

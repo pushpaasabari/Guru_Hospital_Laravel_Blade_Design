@@ -361,7 +361,7 @@ class ChatController extends Controller
             'attachments.*' => ['file', 'max:' . self::MAX_FILE_SIZE_KB],
         ]);
 
-        $cleanBody = SecurityInputSanitizer::cleanNullableText($validated['body'] ?? null, 4000);
+        $cleanBody = SecurityInputSanitizer::cleanNullableMultilineText($validated['body'] ?? null, 4000);
         /** @var array<int, UploadedFile> $files */
         $files = $request->file('attachments', []) ?: [];
 

@@ -280,8 +280,9 @@ class DatabaseBackupService
             File::ensureDirectoryExists($dir, 0750);
             $localPath = rtrim($dir, DIRECTORY_SEPARATOR.'/').DIRECTORY_SEPARATOR.$fileName;
 
-            $tempSqlPath = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR.'/').DIRECTORY_SEPARATOR.$baseName.'_'.uniqid().'.sql';
+            $tempSqlPath = rtrim($dir, DIRECTORY_SEPARATOR.'/').DIRECTORY_SEPARATOR.'.tmp_'.$baseName.'_'.bin2hex(random_bytes(6)).'.sql';
             $this->writeSqlDump($connectionName, $driver, $connectionConfig, $tempSqlPath);
+            @chmod($tempSqlPath, 0600);
 
             if ($useGzipFallback) {
                 $this->compressSqlFileToGzip($tempSqlPath, $localPath);
@@ -579,9 +580,10 @@ class DatabaseBackupService
 
             $zip->setCompressionName($innerSqlName, ZipArchive::CM_DEFLATE, 9);
 
-            $cipher = defined('ZipArchive::EM_AES_256')
-                ? ZipArchive::EM_AES_256
-                : ZipArchive::EM_TRAD_PKWARE;
+            if (!defined('ZipArchive::EM_AES_256')) {
+                throw new RuntimeException('AES-256 ZIP encryption is not supported by this PHP ZipArchive build.');
+            }
+            $cipher = ZipArchive::EM_AES_256;
 
             if (!$zip->setEncryptionName($innerSqlName, $cipher, $password)) {
                 throw new RuntimeException('Failed applying password encryption to backup archive.');

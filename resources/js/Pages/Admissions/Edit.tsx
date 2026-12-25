@@ -500,7 +500,7 @@ export default function AdmissionsEdit({ admission, clinicalStaff = [] }: Props)
             </div>
             <button
               type="button"
-              className="btn btn-sm btn-outline-primary fw-semibold d-inline-flex align-items-center gap-1.5"
+              className="btn btn-sm btn-outline-primary fw-semibold d-inline-flex align-items-center gap-1"
               onClick={() => setCustomConsultant(!customConsultant)}
             >
               <i className={`bi ${customConsultant ? 'bi-list-ul' : 'bi-plus-circle'}`}></i>

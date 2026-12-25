@@ -5,9 +5,9 @@ namespace App\Support;
 class SecurityInputSanitizer
 {
     /**
-     * Remove ASCII control characters (including CR/LF/null bytes) and HTML tags, then trim.
+     * Remove ASCII control characters (including CR/LF/null bytes) and HTML tags, then trim and optionally truncate.
      */
-    public static function cleanText(?string $value): string
+    public static function cleanText(?string $value, ?int $maxLength = null): string
     {
         if ($value === null) {
             return '';
@@ -15,17 +15,51 @@ class SecurityInputSanitizer
 
         $noControl = preg_replace('/[\x00-\x1F\x7F]+/u', ' ', $value) ?? '';
         $stripped = strip_tags($noControl);
-        $collapsed = preg_replace('/\s+/u', ' ', $stripped) ?? '';
+        $collapsed = trim(preg_replace('/\s+/u', ' ', $stripped) ?? '');
 
-        return trim($collapsed);
+        if ($maxLength !== null && $maxLength > 0) {
+            return mb_substr($collapsed, 0, $maxLength, 'UTF-8');
+        }
+
+        return $collapsed;
     }
 
     /**
-     * Clean optional text, returning null when blank after sanitization.
+     * Clean optional single-line text, returning null when blank after sanitization.
      */
-    public static function cleanNullableText(?string $value): ?string
+    public static function cleanNullableText(?string $value, ?int $maxLength = null): ?string
     {
-        $cleaned = self::cleanText($value);
+        $cleaned = self::cleanText($value, $maxLength);
+        return $cleaned !== '' ? $cleaned : null;
+    }
+
+    /**
+     * Strip unsafe control bytes and HTML tags while preserving line breaks (\n), then trim and optionally truncate.
+     */
+    public static function cleanMultilineText(?string $value, ?int $maxLength = null): string
+    {
+        if ($value === null) {
+            return '';
+        }
+
+        $normalized = str_replace(["\r\n", "\r"], "\n", $value);
+        $noControl = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]+/u', '', $normalized) ?? '';
+        $stripped = strip_tags($noControl);
+        $cleaned = trim(preg_replace("/\n{3,}/", "\n\n", $stripped) ?? '');
+
+        if ($maxLength !== null && $maxLength > 0) {
+            return mb_substr($cleaned, 0, $maxLength, 'UTF-8');
+        }
+
+        return $cleaned;
+    }
+
+    /**
+     * Clean optional multi-line text, returning null when blank after sanitization.
+     */
+    public static function cleanNullableMultilineText(?string $value, ?int $maxLength = null): ?string
+    {
+        $cleaned = self::cleanMultilineText($value, $maxLength);
         return $cleaned !== '' ? $cleaned : null;
     }
 

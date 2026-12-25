@@ -183,7 +183,7 @@ export default function ActionDropdown({
                   <Link
                     href={item.href}
                     prefetch={item.prefetch ?? true}
-                    className={`dropdown-item py-1.5 ${item.className || ''}`}
+                    className={`dropdown-item py-1 ${item.className || ''}`}
                     onClick={() => setOpen(false)}
                   >
                     {item.iconClass && <i className={`${item.iconClass} me-2`}></i>}
@@ -199,7 +199,7 @@ export default function ActionDropdown({
                     href={item.href}
                     target={item.target || '_blank'}
                     rel="noreferrer"
-                    className={`dropdown-item py-1.5 ${item.className || ''}`}
+                    className={`dropdown-item py-1 ${item.className || ''}`}
                     onClick={() => setOpen(false)}
                   >
                     {item.iconClass && <i className={`${item.iconClass} me-2`}></i>}
@@ -213,7 +213,7 @@ export default function ActionDropdown({
                 <button
                   type="button"
                   disabled={item.disabled}
-                  className={`dropdown-item py-1.5 ${item.className || ''}`}
+                  className={`dropdown-item py-1 ${item.className || ''}`}
                   onClick={() => {
                     setOpen(false);
                     item.onClick();

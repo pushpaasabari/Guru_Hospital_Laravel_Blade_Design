@@ -537,7 +537,7 @@ export default function Index({
 
   return (
     <AppLayout>
-      <Head title="Embedded WhatsApp Web — Guru Hospital" />
+      <Head title="WhatsApp Messages" />
 
       <div className="d-flex flex-column gap-3">
         {/* Header & Live Connection Strip */}
@@ -545,10 +545,10 @@ export default function Index({
           <div>
             <h1 className="h4 fw-bold text-dark mb-1">
               <i className="bi bi-whatsapp text-success me-2"></i>
-              In-App WhatsApp Messaging &amp; PDF Delivery
+              WhatsApp Messages
             </h1>
             <p className="text-muted small mb-0">
-              Scan the QR code once to link your hospital WhatsApp device and send Discharge Summaries, Reminders &amp; Greetings directly to hospital patients inside this page.
+              Link the hospital WhatsApp device once to send discharge summaries, reminders, and greetings.
             </p>
           </div>
 

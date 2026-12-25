@@ -16,12 +16,20 @@ class LogHttpActivityMiddleware
     private const EXCLUDED_PATHS = [
         'audit-logs/events',
         'up',
+        'chat/unread-count',
+        'whatsapp/bridge/status',
     ];
 
     private const SENSITIVE_KEYS = [
         'password',
+        'new_password',
         'password_confirmation',
         'current_password',
+        'admin_password',
+        'smtp_password',
+        'backup_password',
+        'archive_password',
+        'otp',
         'google_client_secret',
         'google_refresh_token',
         'google_service_account_json',

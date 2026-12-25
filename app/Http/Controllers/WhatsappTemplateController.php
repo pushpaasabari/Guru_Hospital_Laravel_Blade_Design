@@ -160,7 +160,7 @@ class WhatsappTemplateController extends Controller
         ]);
 
         $name = SecurityInputSanitizer::cleanText($validated['name'], 120);
-        $body = SecurityInputSanitizer::cleanText($validated['body'], 4000);
+        $body = SecurityInputSanitizer::cleanMultilineText($validated['body'], 4000);
 
         if ($name === '') {
             throw ValidationException::withMessages(['name' => 'Template name cannot be empty.']);

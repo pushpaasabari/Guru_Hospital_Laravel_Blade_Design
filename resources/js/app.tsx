@@ -41,7 +41,10 @@ function scheduleCoreChunkPreload(): void {
 }
 
 createInertiaApp({
-  title: (title) => (title ? `${title} — Guru Hospital` : 'Guru Hospital — Clinical Document Workflow'),
+  title: (title) => {
+    if (!title) return 'Guru Hospital — Clinical Document Workflow';
+    return title.includes('Guru Hospital') ? title : `${title} — Guru Hospital`;
+  },
   resolve: async (name) => {
     const loader = pages[`./Pages/${name}.tsx`];
     if (!loader) {

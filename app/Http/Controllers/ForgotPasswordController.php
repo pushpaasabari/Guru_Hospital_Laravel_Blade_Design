@@ -107,7 +107,7 @@ class ForgotPasswordController extends Controller
             );
 
             return back()->withErrors([
-                'forgot_email' => $e->getMessage(),
+                'forgot_email' => 'Unable to send the reset code right now. Please try again later or contact the Administrator.',
             ]);
         }
     }

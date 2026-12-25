@@ -125,7 +125,7 @@ class ActivityAuditLoggingTest extends TestCase
         $this->assertDatabaseHas('audit_logs', [
             'user_id' => $this->admin->id,
             'action' => 'ui.change',
-            'description' => 'Selected \'CMCHISTN Government Scheme\' in \'format\' on /dashboard',
+            'description' => "Selected 'cmchistn' in 'format' on /dashboard",
         ]);
     }
 

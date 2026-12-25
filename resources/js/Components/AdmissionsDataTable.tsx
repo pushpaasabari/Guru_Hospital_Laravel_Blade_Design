@@ -109,7 +109,7 @@ export default function AdmissionsDataTable({
   auth,
   mode = 'directory',
   title = 'Inpatient Admissions Directory',
-  subtitle = 'Interactive live clinical dossier tracker',
+  subtitle = 'Current inpatient records',
 }: AdmissionsDataTableProps) {
   const isArchive = mode === 'archive';
   const basePath = isArchive ? '/admissions' : '/dashboard';
@@ -349,10 +349,14 @@ export default function AdmissionsDataTable({
     return diffDays <= 1 ? '1 Day' : `${diffDays} Days`;
   };
 
-  // Export current filtered dataset to CSV
+  // Export current page rows to CSV using Blob (safe for `#` characters) and neutralize formula triggers
   const exportToCSV = () => {
     if (sortedItems.length === 0) return;
-    const csvCell = (val?: string | number | null) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const csvCell = (val?: string | number | null) => {
+      const raw = String(val ?? '');
+      const safe = /^[=+\-@\t\r]/.test(raw) && !/^-[0-9]+(?:\.[0-9]+)?$/.test(raw) ? `'${raw}` : raw;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
     const headers = [
       'ID',
       'Patient Name',
@@ -391,16 +395,17 @@ export default function AdmissionsDataTable({
       csvCell(item.surgery_type),
       csvCell(item.status),
     ]);
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
+    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const blobUrl = URL.createObjectURL(blob);
+    const istToday = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `inpatient_admissions_${mode}_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute('href', blobUrl);
+    link.setAttribute('download', `inpatient_admissions_${mode}_${istToday}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(blobUrl);
   };
 
   // Helper for sort icon
@@ -562,10 +567,20 @@ export default function AdmissionsDataTable({
               })}
               primaryAction={
                 <a
-                  href={buildClinicalExamExportUrl('json')}
+                  href={buildClinicalExamExportUrl('json', {
+                    filters: {
+                      search: searchQuery,
+                      status: statusFilter,
+                      format: formatFilter,
+                      surgery_type: workflowFilter,
+                      consultant: consultantFilter,
+                      date_from: dateFrom,
+                      date_to: dateTo,
+                    },
+                  })}
                   className="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1 shadow-none"
                   style={{ fontSize: '12.5px', borderRadius: '8px 0 0 8px' }}
-                  title="Download all 2.2 Clinical & Systemic Examination data + phrase analytics (JSON)"
+                  title="Download filtered 2.2 Clinical & Systemic Examination data + phrase analytics (JSON)"
                 >
                   <i className="bi bi-clipboard2-pulse"></i>
                   <span>Export 2.2 Exam</span>
@@ -639,6 +654,7 @@ export default function AdmissionsDataTable({
             <div className="d-flex align-items-center gap-1">
               <span className="text-muted small" style={{ fontSize: '12.5px' }}>Show</span>
               <select
+                aria-label="Entries per page"
                 className="form-select form-select-sm shadow-none"
                 value={pageSize}
                 onChange={(e) => {
@@ -661,6 +677,7 @@ export default function AdmissionsDataTable({
 
             {/* Workflow Filter */}
             <select
+              aria-label="Filter by clinical workflow"
               className="form-select form-select-sm shadow-none fg-filter-select"
               value={workflowFilter}
               onChange={(e) => {
@@ -679,6 +696,7 @@ export default function AdmissionsDataTable({
 
             {/* Format Filter */}
             <select
+              aria-label="Filter by discharge summary format"
               className="form-select form-select-sm shadow-none fg-filter-select"
               value={formatFilter}
               onChange={(e) => {
@@ -744,8 +762,9 @@ export default function AdmissionsDataTable({
               <i className="bi bi-search fg-search-icon"></i>
               <input
                 type="text"
+                aria-label="Search patients"
                 className="form-control form-control-sm shadow-none"
-                placeholder="Live search patient, UHID, IP, doctor, diagnosis..."
+                placeholder="Search patient, UHID, IP, doctor, diagnosis..."
                 value={searchQuery}
                 onChange={(e) => {
                   setSearchQuery(e.target.value);
@@ -762,6 +781,7 @@ export default function AdmissionsDataTable({
                   className="btn btn-sm btn-link position-absolute top-50 end-0 translate-middle-y me-1 p-0 text-muted"
                   style={{ textDecoration: 'none', lineHeight: 1 }}
                   title="Clear search"
+                  aria-label="Clear search"
                 >
                   <i className="bi bi-x-circle-fill"></i>
                 </button>
@@ -813,7 +833,7 @@ export default function AdmissionsDataTable({
                 className="btn btn-sm btn-outline-secondary"
                 style={{ borderRadius: '8px', fontSize: '12px' }}
                 onClick={() => {
-                  const today = extractIsoCalendarDate(new Date().toISOString()) || new Date().toISOString().slice(0, 10);
+                  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
                   setDateFrom(today);
                   setDateTo(today);
                   navigateWithParams({ date_from: today, date_to: today, all_dates: false, page: 1 });
@@ -826,11 +846,11 @@ export default function AdmissionsDataTable({
                 className="btn btn-sm btn-outline-secondary"
                 style={{ borderRadius: '8px', fontSize: '12px' }}
                 onClick={() => {
+                  const fmtIst = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' });
                   const end = new Date();
-                  const start = new Date();
-                  start.setDate(end.getDate() - 6);
-                  const fromStr = start.toISOString().slice(0, 10);
-                  const toStr = end.toISOString().slice(0, 10);
+                  const start = new Date(end.getTime() - 6 * 24 * 60 * 60 * 1000);
+                  const fromStr = fmtIst.format(start);
+                  const toStr = fmtIst.format(end);
                   setDateFrom(fromStr);
                   setDateTo(toStr);
                   navigateWithParams({ date_from: fromStr, date_to: toStr, all_dates: false, page: 1 });
@@ -983,7 +1003,7 @@ export default function AdmissionsDataTable({
                             {item.consultant || '—'}
                             {item.department ? ` • ${item.department}` : ''}
                           </div>
-                          <div className="d-flex flex-wrap align-items-center gap-1 mt-0.5">
+                          <div className="d-flex flex-wrap align-items-center gap-1 mt-1">
                             <span>DOA: {item.admission_at ? formatDate(item.admission_at) : '—'}</span>
                             <span>→</span>
                             <span>DOD: {item.discharge_at ? formatDate(item.discharge_at) : '—'}</span>
@@ -1021,58 +1041,83 @@ export default function AdmissionsDataTable({
           <thead className="table-light text-muted small text-uppercase" style={{ letterSpacing: '0.04em', fontSize: '11px' }}>
             <tr>
               <th
-                onClick={() => handleSort('patient_name')}
-                style={{ cursor: 'pointer', userSelect: 'none', width: '23%' }}
+                style={{ width: '23%' }}
+                aria-sort={sortField === 'patient_name' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
                 className={sortField === 'patient_name' ? 'bg-primary-subtle text-primary' : ''}
               >
-                <div className="d-flex align-items-center justify-content-between gap-1">
+                <button
+                  type="button"
+                  onClick={() => handleSort('patient_name')}
+                  className="btn btn-link p-0 border-0 text-decoration-none text-reset text-uppercase fw-semibold d-flex align-items-center justify-content-between gap-1 w-100"
+                  style={{ fontSize: 'inherit', letterSpacing: 'inherit' }}
+                >
                   <span className="min-w-0">Patient Details</span>
                   {renderSortIcon('patient_name')}
-                </div>
+                </button>
               </th>
 
               <th
-                onClick={() => handleSort('admission_at')}
-                style={{ cursor: 'pointer', userSelect: 'none', width: '17%' }}
+                style={{ width: '17%' }}
+                aria-sort={sortField === 'admission_at' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
                 className={sortField === 'admission_at' ? 'bg-primary-subtle text-primary' : ''}
               >
-                <div className="d-flex align-items-center justify-content-between gap-1">
+                <button
+                  type="button"
+                  onClick={() => handleSort('admission_at')}
+                  className="btn btn-link p-0 border-0 text-decoration-none text-reset text-uppercase fw-semibold d-flex align-items-center justify-content-between gap-1 w-100"
+                  style={{ fontSize: 'inherit', letterSpacing: 'inherit' }}
+                >
                   <span className="min-w-0">Admission / Stay</span>
                   {renderSortIcon('admission_at')}
-                </div>
+                </button>
               </th>
 
               <th
-                onClick={() => handleSort('consultant')}
-                style={{ cursor: 'pointer', userSelect: 'none', width: '19%' }}
+                style={{ width: '19%' }}
+                aria-sort={sortField === 'consultant' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
                 className={sortField === 'consultant' ? 'bg-primary-subtle text-primary' : ''}
               >
-                <div className="d-flex align-items-center justify-content-between gap-1">
+                <button
+                  type="button"
+                  onClick={() => handleSort('consultant')}
+                  className="btn btn-link p-0 border-0 text-decoration-none text-reset text-uppercase fw-semibold d-flex align-items-center justify-content-between gap-1 w-100"
+                  style={{ fontSize: 'inherit', letterSpacing: 'inherit' }}
+                >
                   <span className="min-w-0">Doctor &amp; Department</span>
                   {renderSortIcon('consultant')}
-                </div>
+                </button>
               </th>
 
               <th
-                onClick={() => handleSort('format')}
-                style={{ cursor: 'pointer', userSelect: 'none', width: '15%' }}
+                style={{ width: '15%' }}
+                aria-sort={sortField === 'format' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
                 className={sortField === 'format' ? 'bg-primary-subtle text-primary' : ''}
               >
-                <div className="d-flex align-items-center justify-content-between gap-1">
+                <button
+                  type="button"
+                  onClick={() => handleSort('format')}
+                  className="btn btn-link p-0 border-0 text-decoration-none text-reset text-uppercase fw-semibold d-flex align-items-center justify-content-between gap-1 w-100"
+                  style={{ fontSize: 'inherit', letterSpacing: 'inherit' }}
+                >
                   <span className="min-w-0">Format &amp; Workflow</span>
                   {renderSortIcon('format')}
-                </div>
+                </button>
               </th>
 
               <th
-                onClick={() => handleSort('status')}
-                style={{ cursor: 'pointer', userSelect: 'none', width: '10%' }}
+                style={{ width: '10%' }}
+                aria-sort={sortField === 'status' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
                 className={sortField === 'status' ? 'bg-primary-subtle text-primary' : ''}
               >
-                <div className="d-flex align-items-center justify-content-between gap-1">
+                <button
+                  type="button"
+                  onClick={() => handleSort('status')}
+                  className="btn btn-link p-0 border-0 text-decoration-none text-reset text-uppercase fw-semibold d-flex align-items-center justify-content-between gap-1 w-100"
+                  style={{ fontSize: 'inherit', letterSpacing: 'inherit' }}
+                >
                   <span className="min-w-0">Status</span>
                   {renderSortIcon('status')}
-                </div>
+                </button>
               </th>
 
               <th className="text-end pe-3" style={{ width: '16%', userSelect: 'none', whiteSpace: 'nowrap' }}>
@@ -1135,7 +1180,7 @@ export default function AdmissionsDataTable({
                           <div className="fw-bold text-dark">
                             {item.patient_name}
                           </div>
-                          <div className="d-flex flex-wrap align-items-center gap-1 mt-0.5">
+                          <div className="d-flex flex-wrap align-items-center gap-1 mt-1">
                             {item.age && (
                               <span className="text-muted small" style={{ fontSize: '11px' }}>
                                 {item.age} Yrs &bull; {item.sex || 'Patient'}
@@ -1149,7 +1194,7 @@ export default function AdmissionsDataTable({
                             </span>
                           </div>
                           {isArchive && item.diagnosis && (
-                            <div className="text-muted mt-0.5" style={{ fontSize: '11px', lineHeight: 1.3 }} title={item.diagnosis}>
+                            <div className="text-muted mt-1" style={{ fontSize: '11px', lineHeight: 1.3 }} title={item.diagnosis}>
                               {item.diagnosis}
                             </div>
                           )}
@@ -1163,7 +1208,7 @@ export default function AdmissionsDataTable({
                         <i className="bi bi-box-arrow-in-right text-success" style={{ fontSize: '12px' }}></i>
                         <span>{item.admission_at ? formatDate(item.admission_at) : '—'}</span>
                       </div>
-                      <div className="d-flex align-items-center gap-1 text-muted small mt-0.5 flex-wrap" style={{ fontSize: '11.5px' }}>
+                      <div className="d-flex align-items-center gap-1 text-muted small mt-1 flex-wrap" style={{ fontSize: '11.5px' }}>
                         <i className="bi bi-box-arrow-right text-muted" style={{ fontSize: '12px' }}></i>
                         <span>to {item.discharge_at ? formatDate(item.discharge_at) : '—'}</span>
                         {stayDuration && (
@@ -1180,7 +1225,7 @@ export default function AdmissionsDataTable({
                         <i className="bi bi-person-badge text-primary me-1" style={{ fontSize: '12px' }}></i>
                         {item.consultant || '—'}
                       </div>
-                      <div className="text-muted small mt-0.5" style={{ fontSize: '11.5px' }}>
+                      <div className="text-muted small mt-1" style={{ fontSize: '11.5px' }}>
                         {item.department ? `${item.department}` : ''}
                         {item.ward_room_no && (
                           <> &bull; {item.ward_room_no}</>

@@ -718,6 +718,48 @@ class Admission extends Model
     }
 
     /**
+     * Match a doctor string against cached active ClinicalStaff without issuing per-call LIKE queries.
+     */
+    private function findClinicalStaffForDoctor(string $doctor, bool $requireQualification = false): ?ClinicalStaff
+    {
+        $clean = preg_replace('/^(?:Dr\.?\s*|Prof\.?\s*|Staff\s+Nurse\s+|Nurse\s+|Sister\s+|Miss\.?\s*|Mr\.?\s*|Mrs\.?\s*)/i', '', $doctor);
+        $clean = trim((string) $clean);
+        $doctorLower = mb_strtolower($doctor, 'UTF-8');
+        $cleanLower = mb_strtolower($clean, 'UTF-8');
+
+        $candidates = ClinicalStaff::cachedActive();
+        if ($requireQualification) {
+            $candidates = $candidates->filter(fn (ClinicalStaff $s) => !empty(trim((string) $s->qualification)));
+        }
+
+        $match = $candidates->first(function (ClinicalStaff $s) use ($doctorLower, $cleanLower) {
+            $nameLower = mb_strtolower((string) $s->name, 'UTF-8');
+            return ($cleanLower !== '' && str_contains($nameLower, $cleanLower))
+                || str_contains($nameLower, $doctorLower);
+        });
+        if ($match) {
+            return $match;
+        }
+
+        if ($clean !== '') {
+            $skipTokens = ['dr', 'ms', 'mch', 'md', 'da', 'dnb', 'dgo', 'mbbs', 'dm', 'frcs', 'mrcog', 'fcps', 'dch', 'uro', 'gastro', 'paed', 'ent', 'obg', 'o&g', 'gen', 'surg', 'prof'];
+            $words = array_values(array_filter(
+                preg_split('/[\s\.,\(\)\-]+/', $clean),
+                fn ($w) => strlen($w) >= 3 && !in_array(strtolower($w), $skipTokens, true)
+            ));
+            foreach ($words as $word) {
+                $wordLower = mb_strtolower($word, 'UTF-8');
+                $match = $candidates->first(fn (ClinicalStaff $s) => str_contains(mb_strtolower((string) $s->name, 'UTF-8'), $wordLower));
+                if ($match) {
+                    return $match;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Resolves official doctor rubber stamp pad impression details for a specific doctor string.
      */
     public function getDoctorStampFor(?string $rawDoctor): ?array
@@ -728,33 +770,7 @@ class Admission extends Model
             return null;
         }
 
-        // Clean honorifics (with or without space after period, e.g. "DR.M.SRINIVASAN")
-        $clean = preg_replace('/^(?:Dr\.?\s*|Prof\.?\s*|Staff\s+Nurse\s+|Nurse\s+|Sister\s+|Miss\.?\s*|Mr\.?\s*|Mrs\.?\s*)/i', '', $doctor);
-        $clean = trim((string) $clean);
-
-        // Attempt lookup from active ClinicalStaff
-        $staff = ClinicalStaff::active()
-            ->where(function ($q) use ($doctor, $clean) {
-                $q->where('name', 'like', "%{$clean}%")
-                    ->orWhere('name', 'like', "%{$doctor}%");
-            })
-            ->first();
-
-        if (!$staff && $clean !== '') {
-            $skipTokens = ['dr', 'ms', 'mch', 'md', 'da', 'dnb', 'dgo', 'mbbs', 'dm', 'frcs', 'mrcog', 'fcps', 'dch', 'uro', 'gastro', 'paed', 'ent', 'obg', 'o&g', 'gen', 'surg', 'prof'];
-            $words = array_values(array_filter(
-                preg_split('/[\s\.,\(\)\-]+/', $clean),
-                fn ($w) => strlen($w) >= 3 && !in_array(strtolower($w), $skipTokens, true)
-            ));
-            foreach ($words as $word) {
-                $staff = ClinicalStaff::active()
-                    ->where('name', 'like', "%{$word}%")
-                    ->first();
-                if ($staff) {
-                    break;
-                }
-            }
-        }
+        $staff = $this->findClinicalStaffForDoctor($doctor);
 
         // Stamp impression for Dr. Ambika matching physical seal
         if (preg_match('/Ambika/i', $doctor)) {
@@ -821,34 +837,7 @@ class Admission extends Model
             return $consultant;
         }
 
-        // Strip honorifics to search ClinicalStaff directory
-        $clean = preg_replace('/^(?:Dr\.?|Prof\.?|Staff\s+Nurse|Nurse|Sister|Miss|Mr\.?|Mrs\.?)\s+/i', '', $consultant);
-        $clean = trim($clean);
-
-        // First attempt: exact or partial name match in active clinical staff
-        $staff = ClinicalStaff::active()
-            ->where(function ($q) use ($consultant, $clean) {
-                $q->where('name', 'like', "%{$clean}%")
-                    ->orWhere('name', 'like', "%{$consultant}%");
-            })
-            ->whereNotNull('qualification')
-            ->where('qualification', '!=', '')
-            ->first();
-
-        // Second attempt: match by first or last word of name (e.g. "Jayaprakash", "Ambika")
-        if (!$staff && $clean !== '') {
-            $words = array_values(array_filter(preg_split('/[\s\.\-]+/', $clean), fn ($w) => strlen($w) >= 3));
-            foreach ($words as $word) {
-                $staff = ClinicalStaff::active()
-                    ->where('name', 'like', "%{$word}%")
-                    ->whereNotNull('qualification')
-                    ->where('qualification', '!=', '')
-                    ->first();
-                if ($staff) {
-                    break;
-                }
-            }
-        }
+        $staff = $this->findClinicalStaffForDoctor($consultant, requireQualification: true);
 
         if ($staff && !empty($staff->qualification)) {
             if (!str_contains(strtolower($consultant), strtolower($staff->qualification))) {

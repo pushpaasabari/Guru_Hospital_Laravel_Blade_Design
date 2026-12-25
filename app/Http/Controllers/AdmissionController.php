@@ -18,6 +18,7 @@ use App\Services\AuditService;
 use App\Support\AdmissionInputNormalizer;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
+use App\Support\CsvSanitizer;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -714,10 +715,10 @@ class AdmissionController extends Controller
             $handle = fopen('php://output', 'w');
             // UTF-8 BOM preserves special clinical symbols in Excel
             fwrite($handle, "\xEF\xBB\xBF");
-            fputcsv($handle, $headers);
+            fputcsv($handle, CsvSanitizer::row($headers));
 
             foreach ($rows as $row) {
-                fputcsv($handle, $mapRow($row));
+                fputcsv($handle, CsvSanitizer::row($mapRow($row)));
             }
 
             fclose($handle);

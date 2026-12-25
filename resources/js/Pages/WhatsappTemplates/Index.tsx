@@ -191,7 +191,7 @@ export default function Index({ whatsappTemplates, categories, placeholders }: P
               WhatsApp Message Templates
             </h1>
             <p className="text-muted small mb-0">
-              Create, edit, activate, or remove reusable patient WhatsApp templates with auto-filled fields for direct messages and bulk greetings.
+              Manage reusable templates for direct messages and bulk greetings.
             </p>
           </div>
 

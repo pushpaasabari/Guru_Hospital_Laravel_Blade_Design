@@ -201,14 +201,14 @@ export default function Index({
         {/* Page Header */}
         <div className="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
           <div>
-            <h1 className="h4 fw-bold text-dark mb-1">Personal Task Management</h1>
+            <h1 className="h4 fw-bold text-dark mb-1">Personal Tasks</h1>
             <p className="text-muted small mb-0">
-              Private personal workspace for daily clinical tasks, follow-ups, and reminders. Only visible to you.
+              Private workspace for your daily tasks, follow-ups, and reminders.
             </p>
           </div>
           <div className="d-flex align-items-center gap-2">
             <button type="button" className="btn btn-dark btn-sm px-3 fw-semibold" onClick={openCreateModal}>
-              <i className="bi bi-plus-lg me-1"></i> New Detailed Task
+              <i className="bi bi-plus-lg me-1"></i> New Task
             </button>
           </div>
         </div>

@@ -394,7 +394,7 @@ export default function Index({
           <div>
             <h1 className="h4 fw-bold text-dark mb-1">Staff Chat & File Sharing</h1>
             <p className="text-muted small mb-0">
-              Internal hospital messaging with encrypted private document and image sharing between staff users.
+              Message staff and share private documents or images.
             </p>
           </div>
           <div className="d-flex flex-wrap gap-2 flex-shrink-0">

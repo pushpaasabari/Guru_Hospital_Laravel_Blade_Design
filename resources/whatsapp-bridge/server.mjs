@@ -45,7 +45,12 @@ const APP_KEY = process.env.APP_KEY || dotEnv.APP_KEY || '';
 const SECRET =
   process.env.WHATSAPP_BRIDGE_SECRET ||
   dotEnv.WHATSAPP_BRIDGE_SECRET ||
-  crypto.createHmac('sha256', APP_KEY).update('guru-wa-bridge').digest('hex');
+  (APP_KEY ? crypto.createHmac('sha256', APP_KEY).update('guru-wa-bridge').digest('hex') : '');
+
+if (!SECRET) {
+  console.error('Missing WHATSAPP_BRIDGE_SECRET or APP_KEY; refusing to start with a predictable secret.');
+  process.exit(1);
+}
 
 const silentLogger = {
   level: 'silent',
@@ -267,7 +272,13 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  const reqUrl = new URL(req.url || '/', `http://127.0.0.1:${PORT}`);
+  let reqUrl;
+  try {
+    reqUrl = new URL(req.url || '/', `http://127.0.0.1:${PORT}`);
+  } catch {
+    sendJson(res, 400, { ok: false, error: 'Invalid request URL' });
+    return;
+  }
   const pathname = reqUrl.pathname;
 
   try {

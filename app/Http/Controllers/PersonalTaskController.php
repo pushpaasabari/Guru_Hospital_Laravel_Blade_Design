@@ -125,7 +125,7 @@ class PersonalTaskController extends Controller
         PersonalTask::create([
             'user_id' => $request->user()->id,
             'title' => SecurityInputSanitizer::cleanText($validated['title'], 200),
-            'description' => SecurityInputSanitizer::cleanNullableText($validated['description'] ?? null, 2000),
+            'description' => SecurityInputSanitizer::cleanNullableMultilineText($validated['description'] ?? null, 2000),
             'category' => SecurityInputSanitizer::cleanText($validated['category'] ?? 'General', 60) ?: 'General',
             'priority' => $validated['priority'],
             'status' => $status,
@@ -146,7 +146,7 @@ class PersonalTaskController extends Controller
 
         $personalTask->update([
             'title' => SecurityInputSanitizer::cleanText($validated['title'], 200),
-            'description' => SecurityInputSanitizer::cleanNullableText($validated['description'] ?? null, 2000),
+            'description' => SecurityInputSanitizer::cleanNullableMultilineText($validated['description'] ?? null, 2000),
             'category' => SecurityInputSanitizer::cleanText($validated['category'] ?? 'General', 60) ?: 'General',
             'priority' => $validated['priority'],
             'status' => $status,

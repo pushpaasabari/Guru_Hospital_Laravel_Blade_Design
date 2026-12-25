@@ -258,7 +258,7 @@ export default function AdmissionsCreate({ clinicalStaff = [] }: Props) {
                 </select>
                 {!isFemale && (
                   <div className="form-text text-muted small">
-                    Delivery option unlocks for Female patients.
+                    Available when Gender is Female.
                   </div>
                 )}
                 {errors.surgery_type && <div className="invalid-feedback">{errors.surgery_type}</div>}
@@ -370,11 +370,11 @@ export default function AdmissionsCreate({ clinicalStaff = [] }: Props) {
             </div>
             <button
               type="button"
-              className="btn btn-sm btn-outline-primary fw-semibold d-inline-flex align-items-center gap-1.5"
+              className="btn btn-sm btn-outline-primary fw-semibold d-inline-flex align-items-center gap-1"
               onClick={() => setCustomConsultant(!customConsultant)}
             >
               <i className={`bi ${customConsultant ? 'bi-list-ul' : 'bi-plus-circle'}`}></i>
-              <span>{customConsultant ? 'Select Doctor from List' : '+ Custom Consultant'}</span>
+              <span>{customConsultant ? 'Select Doctor from List' : 'Custom Consultant'}</span>
             </button>
           </div>
           <div className="card-body">

@@ -487,7 +487,7 @@ export default function AdmissionsDischarge({
             <div>
               <span className="badge bg-primary me-2">5.2</span> Discharge Medication Orders (Dropdown &amp; Timing)
             </div>
-            <div className="d-flex gap-1.5 flex-wrap">
+            <div className="d-flex gap-1 flex-wrap">
               <span className="small text-muted me-1 align-self-center">Prescription Packs:</span>
               <button
                 type="button"
@@ -918,20 +918,20 @@ export default function AdmissionsDischarge({
                   className="btn btn-success px-4 py-2 fw-bold d-inline-flex align-items-center gap-2"
                 >
                   <i className="bi bi-file-earmark-arrow-down-fill fs-5"></i>
-                  <span>Complete &amp; Download Discharge Summary PDF</span>
+                  <span>Save &amp; Download PDF</span>
                 </button>
               }
               items={[
                 {
                   type: 'button',
-                  label: '1. Download Discharge Summary PDF',
+                  label: 'Discharge Summary PDF',
                   iconClass: 'bi bi-file-earmark-medical text-success',
                   className: 'fw-semibold',
                   onClick: () => submitWithStep('download_ds'),
                 },
                 {
                   type: 'button',
-                  label: 'Complete 3-in-1 Dossier Pack PDF',
+                  label: 'Full 3-in-1 Pack PDF',
                   iconClass: 'bi bi-collection text-primary',
                   className: 'fw-semibold',
                   onClick: () => submitWithStep('download_pack'),

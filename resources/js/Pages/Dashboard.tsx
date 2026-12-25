@@ -209,43 +209,43 @@ export default function Dashboard({ counts, monthlySummary, admissions, consulta
       key: 'reviewPending',
       title: 'Review Pending',
       value: summary.reviewPending,
-      subtitle: `Awaiting Doctor Approval · ${periodTag}`,
+      subtitle: 'Awaiting doctor approval',
       iconClass: 'bi-clock-history',
       iconBg: '#fffbeb',
-      iconColor: '#d97706',
+      iconColor: '#b45309',
     },
     {
       key: 'approvedReady',
-      title: 'Approved & Ready',
+      title: 'Approved',
       value: summary.approvedReady,
-      subtitle: `Clinically Signed Packs · ${periodTag}`,
+      subtitle: 'Signed summaries',
       iconClass: 'bi-check2-circle',
       iconBg: '#f0fdf4',
-      iconColor: '#16a34a',
+      iconColor: '#15803d',
     },
     {
       key: 'draftsInactive',
-      title: 'Drafts Inactive',
+      title: 'Drafts',
       value: summary.draftsInactive,
-      subtitle: `Incomplete Clinical Intake · ${periodTag}`,
+      subtitle: 'Not yet submitted for review',
       iconClass: 'bi-pencil-square',
       iconBg: '#f8fafc',
-      iconColor: '#64748b',
+      iconColor: '#475569',
     },
   ];
 
   return (
     <AppLayout>
-      <Head title="Clinical Document Workflow Dashboard — Guru Hospital" />
+      <Head title="Dashboard" />
 
-      {/* Top Greeting Header */}
+      {/* Top Header */}
       <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
         <div>
           <h1 className="h3 fw-bold mb-0 text-dark" style={{ letterSpacing: '-0.02em' }}>
             {greeting}
           </h1>
           <p className="text-muted mb-0" style={{ fontSize: '13px' }}>
-            Here&apos;s what&apos;s happening in your organization today.
+            Monthly admissions, reviews, and discharge summaries.
           </p>
         </div>
         {auth.user?.can_edit && (

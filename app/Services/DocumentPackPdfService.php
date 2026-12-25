@@ -101,7 +101,7 @@ class DocumentPackPdfService
         $meta = $this->resolveDocumentMetadata($type, $admission);
 
         $fileName = $meta['fileName'];
-        $storagePath = 'documents/' . date('Y/m') . "/{$fileName}";
+        $storagePath = 'documents/' . date('Y/m') . "/{$admission->id}_" . date('His') . '_' . bin2hex(random_bytes(3)) . "_{$fileName}";
 
         $output = $this->generateWithPlaywright($admission, $type);
 
@@ -290,36 +290,59 @@ class DocumentPackPdfService
 
     private function buildPlaywrightEnv(): array
     {
-        $env = array_merge($_SERVER, $_ENV);
+        $allow = [
+            'PATH',
+            'HOME',
+            'USERPROFILE',
+            'LOCALAPPDATA',
+            'APPDATA',
+            'SystemRoot',
+            'SYSTEMDRIVE',
+            'WINDIR',
+            'TEMP',
+            'TMP',
+            'TMPDIR',
+            'PLAYWRIGHT_BROWSERS_PATH',
+            'PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD',
+            'NODE_PATH',
+            'CHROME_PATH',
+            'LANG',
+            'LC_ALL',
+            'TZ',
+        ];
 
-        if (PHP_OS_FAMILY === 'Windows') {
-            $userProfile = getenv('USERPROFILE') ?: ($env['USERPROFILE'] ?? 'C:\\Users\\Admin');
-            $localAppData = getenv('LOCALAPPDATA') ?: ($env['LOCALAPPDATA'] ?? ($userProfile . '\\AppData\\Local'));
-            $appData = getenv('APPDATA') ?: ($env['APPDATA'] ?? ($userProfile . '\\AppData\\Roaming'));
-
-            return array_merge($env, [
-                'SystemRoot' => getenv('SystemRoot') ?: ($env['SystemRoot'] ?? 'C:\\Windows'),
-                'USERPROFILE' => $userProfile,
-                'LOCALAPPDATA' => $localAppData,
-                'APPDATA' => $appData,
-                'PATH' => getenv('PATH') ?: ($env['PATH'] ?? 'C:\\Windows\\system32;C:\\Program Files\\nodejs'),
-                'TEMP' => sys_get_temp_dir(),
-                'TMP' => sys_get_temp_dir(),
-            ]);
+        $env = [];
+        foreach ($allow as $key) {
+            $val = getenv($key);
+            if ($val !== false && $val !== '') {
+                $env[$key] = $val;
+            } elseif (isset($_SERVER[$key]) && is_string($_SERVER[$key]) && $_SERVER[$key] !== '') {
+                $env[$key] = $_SERVER[$key];
+            }
         }
 
-        $currentPath = getenv('PATH') ?: ($env['PATH'] ?? '');
-        $pathParts = array_filter(explode(':', $currentPath));
+        if (PHP_OS_FAMILY === 'Windows') {
+            $userProfile = $env['USERPROFILE'] ?? 'C:\\Users\\Admin';
+            $env['SystemRoot'] = $env['SystemRoot'] ?? 'C:\\Windows';
+            $env['USERPROFILE'] = $userProfile;
+            $env['LOCALAPPDATA'] = $env['LOCALAPPDATA'] ?? ($userProfile . '\\AppData\\Local');
+            $env['APPDATA'] = $env['APPDATA'] ?? ($userProfile . '\\AppData\\Roaming');
+            $env['PATH'] = $env['PATH'] ?? 'C:\\Windows\\system32;C:\\Program Files\\nodejs';
+            $env['TEMP'] = sys_get_temp_dir();
+            $env['TMP'] = sys_get_temp_dir();
+            return $env;
+        }
+
+        $pathParts = array_filter(explode(':', $env['PATH'] ?? ''));
         foreach (['/usr/local/bin', '/usr/bin', '/bin'] as $stdDir) {
             if (!in_array($stdDir, $pathParts, true)) {
                 $pathParts[] = $stdDir;
             }
         }
+        $env['PATH'] = implode(':', $pathParts);
+        $env['HOME'] = $env['HOME'] ?? '/tmp';
+        $env['TMPDIR'] = sys_get_temp_dir();
 
-        return array_merge($env, [
-            'PATH' => implode(':', $pathParts),
-            'HOME' => getenv('HOME') ?: ($env['HOME'] ?? '/tmp'),
-            'TMPDIR' => sys_get_temp_dir(),
-        ]);
+        return $env;
     }
 }

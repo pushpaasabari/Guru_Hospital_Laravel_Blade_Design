@@ -10,6 +10,7 @@ use App\Services\AuditService;
 use App\Support\SecurityInputSanitizer;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
+use App\Support\CsvSanitizer;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -427,7 +428,7 @@ class StaffAttendanceController extends Controller
                     $header[] = str_pad((string) $d, 2, '0', STR_PAD_LEFT);
                 }
                 array_push($header, 'Present', 'Night Duty', 'Half Day', 'Leave', 'Absent');
-                fputcsv($out, $header);
+                fputcsv($out, CsvSanitizer::row($header));
 
                 $grouped = StaffAttendance::query()
                     ->whereBetween('attendance_date', [$monthStart->toDateString(), $monthEnd->toDateString()])
@@ -470,10 +471,10 @@ class StaffAttendanceController extends Controller
                     }
 
                     array_push($row, $p, $nd, $hd, $l, $a);
-                    fputcsv($out, $row);
+                    fputcsv($out, CsvSanitizer::row($row));
                 }
             } else {
-                fputcsv($out, ['Date', 'Staff Name', 'Role / Designation', 'Department', 'Status', 'Shift', 'Check In', 'Check Out', 'Notes']);
+                fputcsv($out, CsvSanitizer::row(['Date', 'Staff Name', 'Role / Designation', 'Department', 'Status', 'Shift', 'Check In', 'Check Out', 'Notes']));
 
                 $daily = StaffAttendance::query()
                     ->whereDate('attendance_date', $selectedDate)
@@ -484,7 +485,7 @@ class StaffAttendanceController extends Controller
                 foreach ($members as $member) {
                     /** @var StaffAttendance|null $rec */
                     $rec = $daily->get($member->id);
-                    fputcsv($out, [
+                    fputcsv($out, CsvSanitizer::row([
                         $selectedDate,
                         $member->name,
                         $member->role_label ?: 'Hospital Staff',
@@ -494,7 +495,7 @@ class StaffAttendanceController extends Controller
                         $rec?->check_in_time ?: '',
                         $rec?->check_out_time ?: '',
                         $rec?->notes ?: '',
-                    ]);
+                    ]));
                 }
             }
 

@@ -1173,7 +1173,7 @@ class DischargeSummaryFormatter
      */
     public static function getStentRemovalNoticeEn(Admission|string|null $dateOrAdmission = null): string
     {
-        $d = self::resolveStentRemovalDate($dateOrAdmission);
+        $d = e(self::resolveStentRemovalDate($dateOrAdmission));
         return "The DJ Stent placed inside needs to be removed on <strong>{$d}</strong>. Please contact the hospital one day prior to confirm the time.";
     }
 
@@ -1182,7 +1182,7 @@ class DischargeSummaryFormatter
      */
     public static function getStentRemovalNoticeTa(Admission|string|null $dateOrAdmission = null): string
     {
-        $d = self::resolveStentRemovalDate($dateOrAdmission);
+        $d = e(self::resolveStentRemovalDate($dateOrAdmission));
         return "வயிற்றுக்குள் வைக்கப்பட்டிருக்கும் ஸ்டெண்ட் என்ற டியூபை எடுப்பதற்கு <strong>{$d}</strong> அன்று வர வேண்டும். ஒரு நாள் முன்னர் மருத்துவமனையை தொடர்பு கொண்டு நேரம் அறிந்து கொள்ள வேண்டும்.";
     }
 

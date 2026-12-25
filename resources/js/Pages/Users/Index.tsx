@@ -136,7 +136,7 @@ export default function Index({ users, canManageSuperAdmin = false, emailSecurit
                 <th style={{ width: '13%' }}>Department</th>
                 <th style={{ width: '12%' }}>Doctor Reg No</th>
                 <th style={{ width: '10%' }}>Status</th>
-                <th style={{ width: '14%' }}>Password OTP Perm</th>
+                <th style={{ width: '14%' }}>OTP Reset</th>
                 <th style={{ width: '12%' }} className="text-end">Actions</th>
               </tr>
             </thead>
@@ -180,7 +180,7 @@ export default function Index({ users, canManageSuperAdmin = false, emailSecurit
                       <span className="badge badge-returned_for_correction">Deactivated</span>
                     )}
                   </td>
-                  <td data-label="Password OTP Perm">
+                  <td data-label="OTP Reset">
                     <div className="d-flex flex-wrap align-items-center gap-1">
                       <span
                         className={`badge ${
@@ -257,7 +257,7 @@ export default function Index({ users, canManageSuperAdmin = false, emailSecurit
                 </h5>
                 <button
                   type="button"
-                  className="btn-close"
+                  aria-label="Close" className="btn-close"
                   onClick={handleCloseEditModal}
                 ></button>
               </div>

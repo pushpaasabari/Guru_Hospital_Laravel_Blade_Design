@@ -152,7 +152,7 @@ export default function AdmissionStageNav({ currentStage, admission }: Admission
               <button
                 type="button"
                 onClick={() => openDocumentPreview(admission.id)}
-                className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center justify-content-center gap-1.5 flex-grow-1 flex-sm-grow-0"
+                className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center justify-content-center gap-1 flex-grow-1 flex-sm-grow-0"
               >
                 <i className="bi bi-file-earmark-text"></i>
                 <span>Preview Document Pack</span>

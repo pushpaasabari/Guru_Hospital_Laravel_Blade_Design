@@ -11,6 +11,7 @@ use App\Services\AuditService;
 use App\Services\DocumentPackPdfService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
+use App\Support\CsvSanitizer;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\DB;
@@ -934,17 +935,17 @@ class RecruitmentController extends Controller
         return response()->streamDownload(function () use ($rows) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, [
+            fputcsv($out, CsvSanitizer::row([
                 'Application No', 'Application Date', 'Full Name', 'Gender', 'Age', 'Phone', 'Email',
                 'Position Applied', 'Department', 'Employment Type', 'Qualification', 'Experience (Yrs)',
                 'Registration No', 'Source', 'Stage / Status', 'Interview Date', 'Score (/40)',
                 'Selection Decision', 'Medical Fitness', 'Fitness Cert No', 'Fitness Exam Date',
                 'Appointment No', 'Appointment Date', 'Offered Salary', 'Expected Joining',
                 'Actual Joining', 'Employee Code', 'Induction Completed',
-            ]);
+            ]));
 
             foreach ($rows as $app) {
-                fputcsv($out, [
+                fputcsv($out, CsvSanitizer::row([
                     $app->application_no,
                     $app->application_date?->format('d.m.Y') ?? '',
                     $app->full_name,
@@ -973,7 +974,7 @@ class RecruitmentController extends Controller
                     $app->actual_joining_date?->format('d.m.Y') ?? '',
                     $app->employee_code ?? '',
                     $app->induction_completed ? 'Yes' : 'No',
-                ]);
+                ]));
             }
 
             fclose($out);
