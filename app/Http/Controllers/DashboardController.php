@@ -21,6 +21,20 @@ class DashboardController extends Controller
     }
 
     /**
+     * JSON endpoint for real-time directory search, filtering, sorting, and pagination without page reloads.
+     */
+    public function directory(Request $request): JsonResponse
+    {
+        $this->authorize('viewAny', Admission::class);
+
+        if ($request->boolean('all')) {
+            return response()->json(Admission::buildDirectoryRowsPayload($request, true));
+        }
+
+        return response()->json(Admission::buildDirectoryListing($request, 10, true));
+    }
+
+    /**
      * JSON API endpoint returning calendar-month summary card counts for Dashboard.
      */
     public function summary(Request $request): JsonResponse

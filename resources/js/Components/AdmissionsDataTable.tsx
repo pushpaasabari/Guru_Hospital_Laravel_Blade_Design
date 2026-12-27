@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo, useRef, useCallback } from 'react';
-import { Link, router } from '@inertiajs/react';
+import { Link } from '@inertiajs/react';
 import ActionDropdown, {
   buildAdmissionRowActionMenuItems,
   buildClinicalExamExportMenuItems,
@@ -102,38 +102,58 @@ function extractIsoCalendarDate(raw?: string | null): string {
 }
 
 export default function AdmissionsDataTable({
-  admissions,
-  consultantOptions: serverConsultantOptions,
-  counts,
-  filters = {},
+  admissions: initialAdmissions,
+  consultantOptions: initialConsultantOptions,
+  counts: initialCounts,
+  filters: initialFilters = {},
   auth,
   mode = 'directory',
   title = 'Inpatient Admissions Directory',
   subtitle = 'Current inpatient records',
 }: AdmissionsDataTableProps) {
   const isArchive = mode === 'archive';
-  const basePath = isArchive ? '/admissions' : '/dashboard';
+  const directoryEndpoint = isArchive ? '/admissions/directory' : '/dashboard/directory';
   const defaultPerPage = isArchive ? 25 : 10;
 
-  // Server-backed filter & pagination state
-  const [searchQuery, setSearchQuery] = useState(filters.search || '');
-  const [statusFilter, setStatusFilter] = useState(filters.status || 'all');
-  const [formatFilter, setFormatFilter] = useState(filters.format || 'all');
-  const [workflowFilter, setWorkflowFilter] = useState(filters.surgery_type || 'all');
-  const [consultantFilter, setConsultantFilter] = useState(filters.consultant || 'all');
-  const [dateFrom, setDateFrom] = useState(filters.date_from || '');
-  const [dateTo, setDateTo] = useState(filters.date_to || '');
+  // Local datatable state hydrated by Inertia props and preloaded once for 0ms real-time search/filter/sort/paging
+  const [tableAdmissions, setTableAdmissions] = useState(initialAdmissions);
+  const [tableCounts, setTableCounts] = useState(initialCounts);
+  const [tableConsultantOptions, setTableConsultantOptions] = useState<string[]>(initialConsultantOptions || []);
+  const [activeFilters, setActiveFilters] = useState(initialFilters);
+
+  const [cachedRows, setCachedRows] = useState<AdmissionItem[] | null>(() => {
+    const initialHasCompleteDataset =
+      initialCounts.total === initialAdmissions.data.length &&
+      initialAdmissions.total === initialAdmissions.data.length;
+    return initialHasCompleteDataset ? initialAdmissions.data : null;
+  });
+  const [preloadTruncated, setPreloadTruncated] = useState(false);
+
+  const [searchQuery, setSearchQuery] = useState(initialFilters.search || '');
+  const [statusFilter, setStatusFilter] = useState(initialFilters.status || 'all');
+  const [formatFilter, setFormatFilter] = useState(initialFilters.format || 'all');
+  const [workflowFilter, setWorkflowFilter] = useState(initialFilters.surgery_type || 'all');
+  const [consultantFilter, setConsultantFilter] = useState(initialFilters.consultant || 'all');
+  const [dateFrom, setDateFrom] = useState(initialFilters.date_from || '');
+  const [dateTo, setDateTo] = useState(initialFilters.date_to || '');
   const [showDateFilters, setShowDateFilters] = useState<boolean>(
-    isArchive ? Boolean(filters.date_from || filters.date_to) : false
+    isArchive ? Boolean(initialFilters.date_from || initialFilters.date_to) : false
   );
-  const [sortField, setSortField] = useState<SortField>((filters.sort as SortField) || 'id');
-  const [sortDirection, setSortDirection] = useState<SortDirection>(filters.dir === 'asc' ? 'asc' : 'desc');
-  const [pageSize, setPageSize] = useState<number>(Number(filters.per_page) || admissions.per_page || defaultPerPage);
+  const [sortField, setSortField] = useState<SortField>((initialFilters.sort as SortField) || 'id');
+  const [sortDirection, setSortDirection] = useState<SortDirection>(initialFilters.dir === 'asc' ? 'asc' : 'desc');
+  const [pageSize, setPageSize] = useState<number>(Number(initialFilters.per_page) || initialAdmissions.per_page || defaultPerPage);
+  const [clientPage, setClientPage] = useState<number>(initialAdmissions.current_page || 1);
   const [intimationAdmission, setIntimationAdmission] = useState<any>(null);
   const [isTableLoading, setIsTableLoading] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+
   const searchTimerRef = useRef<number | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const preloadAbortRef = useRef<AbortController | null>(null);
   const pendingSearchRef = useRef<string | null>(null);
   const requestSeqRef = useRef(0);
+  const lastPropAdmissionsRef = useRef(initialAdmissions);
+  const lastPropCountsRef = useRef(initialCounts);
   const navigateWithParamsRef = useRef<
     (overrides?: Record<string, string | number | boolean | undefined>, replace?: boolean) => void
   >(() => {});
@@ -145,51 +165,160 @@ export default function AdmissionsDataTable({
     }
   }, []);
 
-  useEffect(() => clearPendingSearchTimer, [clearPendingSearchTimer]);
-
-  const currentPage = admissions.current_page || 1;
-  const totalPages = Math.max(1, admissions.last_page || 1);
-  const totalEntries = admissions.total ?? admissions.data.length;
-  const showingFrom = totalEntries === 0 ? 0 : (admissions.from ?? (currentPage - 1) * pageSize + 1);
-  const showingTo = totalEntries === 0 ? 0 : (admissions.to ?? Math.min(showingFrom + admissions.data.length - 1, totalEntries));
-
   useEffect(() => {
-    const serverSearch = filters.search || '';
-    if (
-      pendingSearchRef.current === null ||
-      pendingSearchRef.current.trim() === serverSearch.trim()
-    ) {
-      setSearchQuery(serverSearch);
-      pendingSearchRef.current = null;
+    return () => {
+      clearPendingSearchTimer();
+      abortRef.current?.abort();
+      preloadAbortRef.current?.abort();
+    };
+  }, [clearPendingSearchTimer]);
+
+  const preloadRowsForScope = useCallback(
+    async (scope: { all_dates?: boolean; month?: string; date_from?: string; date_to?: string }, showSpinner = false) => {
+      preloadAbortRef.current?.abort();
+      const controller = new AbortController();
+      preloadAbortRef.current = controller;
+
+      const params = new URLSearchParams({ all: '1' });
+      if (!isArchive) {
+        if (scope.all_dates) {
+          params.set('all_dates', '1');
+        } else if (scope.date_from || scope.date_to) {
+          if (scope.date_from) params.set('date_from', scope.date_from);
+          if (scope.date_to) params.set('date_to', scope.date_to);
+        } else if (scope.month) {
+          params.set('month', scope.month);
+        }
+      }
+
+      if (showSpinner) {
+        setIsTableLoading(true);
+      }
+      setSearchError(null);
+
+      try {
+        const response = await fetch(`${directoryEndpoint}?${params.toString()}`, {
+          headers: {
+            Accept: 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+          },
+          credentials: 'same-origin',
+          signal: controller.signal,
+        });
+        const contentType = response.headers.get('content-type') || '';
+        if (response.status === 401 || !contentType.includes('application/json')) {
+          throw new Error('SESSION_EXPIRED');
+        }
+        if (!response.ok) {
+          throw new Error(`HTTP_${response.status}`);
+        }
+        const payload = await response.json();
+        if (preloadAbortRef.current !== controller) return;
+
+        if (payload.truncated) {
+          setCachedRows(null);
+          setPreloadTruncated(true);
+          return false;
+        }
+
+        setPreloadTruncated(false);
+        setCachedRows(Array.isArray(payload.rows) ? payload.rows : []);
+        setActiveFilters((prev) => ({
+          ...prev,
+          all_dates: Boolean(payload.all_dates),
+          date_from: payload.date_from || '',
+          date_to: payload.date_to || '',
+          month: scope.month || '',
+        }));
+        if (!isArchive) {
+          setDateFrom(payload.date_from || '');
+          setDateTo(payload.date_to || '');
+        }
+        return true;
+      } catch (err: any) {
+        if (err?.name === 'AbortError' || preloadAbortRef.current !== controller) return false;
+        if (showSpinner) {
+          setSearchError(
+            err?.message === 'SESSION_EXPIRED'
+              ? 'Session expired. Please reload and sign in again.'
+              : 'Unable to load admissions for this date range.'
+          );
+        }
+        return false;
+      } finally {
+        if (showSpinner && preloadAbortRef.current === controller) {
+          setIsTableLoading(false);
+        }
+      }
+    },
+    [directoryEndpoint, isArchive]
+  );
+
+  // One silent background preload per date scope so search/filter/sort/paging are 0ms with zero network requests
+  useEffect(() => {
+    if (cachedRows !== null || preloadTruncated) {
+      return;
     }
-    setStatusFilter(filters.status || 'all');
-    setFormatFilter(filters.format || 'all');
-    setWorkflowFilter(filters.surgery_type || 'all');
-    setConsultantFilter(filters.consultant || 'all');
-    setDateFrom(filters.date_from || '');
-    setDateTo(filters.date_to || '');
-    setSortField((filters.sort as SortField) || 'id');
-    setSortDirection(filters.dir === 'asc' ? 'asc' : 'desc');
-    setPageSize(Number(filters.per_page) || admissions.per_page || defaultPerPage);
+    preloadRowsForScope(
+      {
+        all_dates: Boolean(initialFilters.all_dates),
+        month: initialFilters.month,
+        date_from: isArchive ? undefined : initialFilters.date_from,
+        date_to: isArchive ? undefined : initialFilters.date_to,
+      },
+      false
+    );
   }, [
-    filters.search,
-    filters.status,
-    filters.format,
-    filters.surgery_type,
-    filters.consultant,
-    filters.date_from,
-    filters.date_to,
-    filters.all_dates,
-    filters.sort,
-    filters.dir,
-    filters.per_page,
-    admissions.per_page,
-    defaultPerPage,
+    cachedRows,
+    preloadTruncated,
+    preloadRowsForScope,
+    isArchive,
+    initialFilters.all_dates,
+    initialFilters.month,
+    initialFilters.date_from,
+    initialFilters.date_to,
   ]);
 
-  const navigateWithParams = useCallback(
-    (overrides: Record<string, string | number | boolean | undefined> = {}, replace = true) => {
-      const next: Record<string, string | number> = {};
+  // Sync only when the parent Inertia page sends genuinely new server props (e.g. Dashboard Month dropdown)
+  useEffect(() => {
+    if (initialAdmissions === lastPropAdmissionsRef.current && initialCounts === lastPropCountsRef.current) {
+      return;
+    }
+    lastPropAdmissionsRef.current = initialAdmissions;
+    lastPropCountsRef.current = initialCounts;
+
+    abortRef.current?.abort();
+    preloadAbortRef.current?.abort();
+    clearPendingSearchTimer();
+    pendingSearchRef.current = null;
+    setSearchError(null);
+    setPreloadTruncated(false);
+    setTableAdmissions(initialAdmissions);
+    setTableCounts(initialCounts);
+    setTableConsultantOptions(initialConsultantOptions || []);
+    setActiveFilters(initialFilters);
+
+    const hasCompleteDataset =
+      initialCounts.total === initialAdmissions.data.length &&
+      initialAdmissions.total === initialAdmissions.data.length;
+    setCachedRows(hasCompleteDataset ? initialAdmissions.data : null);
+
+    setSearchQuery(initialFilters.search || '');
+    setStatusFilter(initialFilters.status || 'all');
+    setFormatFilter(initialFilters.format || 'all');
+    setWorkflowFilter(initialFilters.surgery_type || 'all');
+    setConsultantFilter(initialFilters.consultant || 'all');
+    setDateFrom(initialFilters.date_from || '');
+    setDateTo(initialFilters.date_to || '');
+    setSortField((initialFilters.sort as SortField) || 'id');
+    setSortDirection(initialFilters.dir === 'asc' ? 'asc' : 'desc');
+    setPageSize(Number(initialFilters.per_page) || initialAdmissions.per_page || defaultPerPage);
+    setClientPage(initialAdmissions.current_page || 1);
+  }, [initialAdmissions, initialCounts, initialConsultantOptions, initialFilters, defaultPerPage, clearPendingSearchTimer]);
+
+  const fetchServerDirectory = useCallback(
+    (overrides: Record<string, string | number | boolean | undefined> = {}) => {
+      const next: Record<string, string> = {};
       const resolvedSearch = overrides.search !== undefined ? String(overrides.search) : searchQuery;
       const resolvedStatus = overrides.status !== undefined ? String(overrides.status) : statusFilter;
       const resolvedFormat = overrides.format !== undefined ? String(overrides.format) : formatFilter;
@@ -198,8 +327,9 @@ export default function AdmissionsDataTable({
       const resolvedDateFrom = overrides.date_from !== undefined ? String(overrides.date_from) : dateFrom;
       const resolvedDateTo = overrides.date_to !== undefined ? String(overrides.date_to) : dateTo;
       const resolvedAllDates =
-        overrides.all_dates !== undefined ? Boolean(overrides.all_dates) : Boolean(filters.all_dates);
-      const resolvedMonth = overrides.month !== undefined ? String(overrides.month) : String(filters.month || '');
+        overrides.all_dates !== undefined ? Boolean(overrides.all_dates) : Boolean(activeFilters.all_dates);
+      const resolvedMonth =
+        overrides.month !== undefined ? String(overrides.month) : String(activeFilters.month || '');
       const resolvedSort = overrides.sort !== undefined ? String(overrides.sort) : sortField;
       const resolvedDir = overrides.dir !== undefined ? String(overrides.dir) : sortDirection;
       const resolvedPerPage = overrides.per_page !== undefined ? Number(overrides.per_page) : pageSize;
@@ -213,7 +343,7 @@ export default function AdmissionsDataTable({
 
       if (!isArchive) {
         if (resolvedAllDates) {
-          next.all_dates = 1;
+          next.all_dates = '1';
         } else if (overrides.date_from !== undefined || overrides.date_to !== undefined) {
           if (resolvedDateFrom) next.date_from = resolvedDateFrom;
           if (resolvedDateTo) next.date_to = resolvedDateTo;
@@ -230,33 +360,67 @@ export default function AdmissionsDataTable({
 
       if (resolvedSort && resolvedSort !== 'id') next.sort = resolvedSort;
       if (resolvedDir && (resolvedSort !== 'id' || resolvedDir !== 'desc')) next.dir = resolvedDir;
-      if (resolvedPerPage && resolvedPerPage !== defaultPerPage) next.per_page = resolvedPerPage;
-      if (resolvedPage > 1) next.page = resolvedPage;
+      if (resolvedPerPage && resolvedPerPage !== defaultPerPage) next.per_page = String(resolvedPerPage);
+      if (resolvedPage > 1) next.page = String(resolvedPage);
 
       clearPendingSearchTimer();
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
       const requestSeq = ++requestSeqRef.current;
 
-      router.get(basePath, next, {
-        only: ['admissions', 'counts', 'filters', 'consultantOptions'],
-        preserveState: true,
-        preserveScroll: true,
-        replace,
-        showProgress: false,
-        onStart: () => {
-          if (requestSeqRef.current === requestSeq) {
-            setIsTableLoading(true);
-          }
+      const qs = new URLSearchParams(next).toString();
+      const requestUrl = qs ? `${directoryEndpoint}?${qs}` : directoryEndpoint;
+
+      setSearchError(null);
+
+      fetch(requestUrl, {
+        headers: {
+          Accept: 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
         },
-        onFinish: () => {
-          if (requestSeqRef.current === requestSeq) {
-            setIsTableLoading(false);
+        credentials: 'same-origin',
+        signal: controller.signal,
+      })
+        .then(async (response) => {
+          const contentType = response.headers.get('content-type') || '';
+          if (response.status === 401 || !contentType.includes('application/json')) {
+            throw new Error('SESSION_EXPIRED');
           }
-        },
-      });
+          if (!response.ok) {
+            throw new Error(`HTTP_${response.status}`);
+          }
+          return response.json();
+        })
+        .then((payload) => {
+          if (requestSeqRef.current !== requestSeq) return;
+          setTableAdmissions(payload.admissions);
+          setTableCounts(payload.counts);
+          setTableConsultantOptions(payload.consultantOptions || []);
+          setActiveFilters(payload.filters || {});
+          setDateFrom(payload.filters?.date_from || '');
+          setDateTo(payload.filters?.date_to || '');
+          setSortField((payload.filters?.sort as SortField) || 'id');
+          setSortDirection(payload.filters?.dir === 'asc' ? 'asc' : 'desc');
+          setPageSize(Number(payload.filters?.per_page) || payload.admissions?.per_page || defaultPerPage);
+
+          const serverSearch = String(payload.filters?.search || '');
+          if (pendingSearchRef.current !== null && pendingSearchRef.current.trim() === serverSearch.trim()) {
+            pendingSearchRef.current = null;
+          }
+        })
+        .catch((err: any) => {
+          if (err?.name === 'AbortError' || requestSeqRef.current !== requestSeq) return;
+          setSearchError(
+            err?.message === 'SESSION_EXPIRED'
+              ? 'Session expired. Please reload and sign in again.'
+              : 'Unable to load matching records. Please try again.'
+          );
+        });
     },
     [
       clearPendingSearchTimer,
-      basePath,
+      directoryEndpoint,
       isArchive,
       defaultPerPage,
       searchQuery,
@@ -266,22 +430,75 @@ export default function AdmissionsDataTable({
       consultantFilter,
       dateFrom,
       dateTo,
-      filters.all_dates,
-      filters.month,
+      activeFilters.all_dates,
+      activeFilters.month,
       sortField,
       sortDirection,
       pageSize,
     ]
   );
 
+  const navigateWithParams = useCallback(
+    (overrides: Record<string, string | number | boolean | undefined> = {}, _replace = true) => {
+      const hasDashboardScopeChange =
+        !isArchive &&
+        (overrides.all_dates !== undefined ||
+          overrides.month !== undefined ||
+          overrides.date_from !== undefined ||
+          overrides.date_to !== undefined);
+
+      if (hasDashboardScopeChange) {
+        const nextScope = {
+          all_dates: overrides.all_dates !== undefined ? Boolean(overrides.all_dates) : Boolean(activeFilters.all_dates),
+          month: overrides.month !== undefined ? String(overrides.month) : String(activeFilters.month || ''),
+          date_from: overrides.date_from !== undefined ? String(overrides.date_from) : dateFrom,
+          date_to: overrides.date_to !== undefined ? String(overrides.date_to) : dateTo,
+        };
+        setClientPage(1);
+        if (!preloadTruncated) {
+          preloadRowsForScope(nextScope, true).then((loaded) => {
+            if (!loaded) {
+              fetchServerDirectory({ ...overrides, page: 1 });
+            }
+          });
+          return;
+        }
+      }
+
+      if (!preloadTruncated) {
+        if (overrides.search !== undefined) setSearchQuery(String(overrides.search));
+        if (overrides.status !== undefined) setStatusFilter(String(overrides.status));
+        if (overrides.format !== undefined) setFormatFilter(String(overrides.format));
+        if (overrides.surgery_type !== undefined) setWorkflowFilter(String(overrides.surgery_type));
+        if (overrides.consultant !== undefined) setConsultantFilter(String(overrides.consultant));
+        if (overrides.date_from !== undefined) setDateFrom(String(overrides.date_from));
+        if (overrides.date_to !== undefined) setDateTo(String(overrides.date_to));
+        if (overrides.sort !== undefined) setSortField(overrides.sort as SortField);
+        if (overrides.dir !== undefined) setSortDirection(overrides.dir === 'asc' ? 'asc' : 'desc');
+        if (overrides.per_page !== undefined) setPageSize(Number(overrides.per_page));
+        setClientPage(overrides.page !== undefined ? Number(overrides.page) : 1);
+        return;
+      }
+
+      fetchServerDirectory(overrides);
+    },
+    [isArchive, activeFilters.all_dates, activeFilters.month, dateFrom, dateTo, preloadTruncated, preloadRowsForScope, fetchServerDirectory]
+  );
+
   navigateWithParamsRef.current = navigateWithParams;
 
   const handleSearchChange = (nextValue: string) => {
     setSearchQuery(nextValue);
+    setClientPage(1);
+    if (!preloadTruncated) {
+      return;
+    }
+
     pendingSearchRef.current = nextValue;
     clearPendingSearchTimer();
 
-    if (nextValue.trim() === (filters.search || '').trim()) {
+    if (nextValue.trim() === (activeFilters.search || '').trim()) {
+      abortRef.current?.abort();
       pendingSearchRef.current = null;
       return;
     }
@@ -289,45 +506,175 @@ export default function AdmissionsDataTable({
     searchTimerRef.current = window.setTimeout(() => {
       searchTimerRef.current = null;
       navigateWithParamsRef.current({ search: nextValue, page: 1 });
-    }, 450);
+    }, 200);
   };
 
   const handleSearchSubmitNow = () => {
+    if (!preloadTruncated) {
+      setClientPage(1);
+      return;
+    }
     clearPendingSearchTimer();
-    if (searchQuery.trim() === (filters.search || '').trim()) {
+    if (searchQuery.trim() === (activeFilters.search || '').trim()) {
       pendingSearchRef.current = null;
       return;
     }
     pendingSearchRef.current = searchQuery;
-    navigateWithParams({ search: searchQuery, page: 1 });
+    fetchServerDirectory({ search: searchQuery, page: 1 });
   };
 
+  // Client-side instant dataset derivation (0ms filtering, counting, sorting, pagination across the whole scope)
+  const useClientDataset = !preloadTruncated;
+  const sourceRows = useMemo(
+    () => (cachedRows !== null ? cachedRows : tableAdmissions.data),
+    [cachedRows, tableAdmissions.data]
+  );
+
+  const displayCounts = useMemo(() => {
+    if (!useClientDataset || cachedRows === null) {
+      return tableCounts;
+    }
+    let draft = 0;
+    let ready_for_review = 0;
+    let returned_for_correction = 0;
+    let approved = 0;
+    let generated = 0;
+    let superseded = 0;
+    let in_admission = 0;
+
+    for (const item of cachedRows) {
+      switch (item.status) {
+        case 'draft': draft += 1; break;
+        case 'ready_for_review': ready_for_review += 1; break;
+        case 'returned_for_correction': returned_for_correction += 1; break;
+        case 'approved': approved += 1; break;
+        case 'generated': generated += 1; break;
+        case 'superseded': superseded += 1; break;
+      }
+      if (!item.discharge_at || String(item.discharge_at).trim() === '') {
+        in_admission += 1;
+      }
+    }
+
+    return {
+      total: cachedRows.length,
+      draft,
+      ready_for_review,
+      returned_for_correction,
+      approved,
+      generated,
+      superseded,
+      in_admission,
+    };
+  }, [useClientDataset, cachedRows, tableCounts]);
+
+  const filteredClientItems = useMemo(() => {
+    if (!useClientDataset) {
+      return tableAdmissions.data;
+    }
+    const q = searchQuery.trim().toLowerCase();
+
+    return sourceRows.filter((item) => {
+      if (statusFilter === 'in_admission') {
+        if (item.discharge_at && String(item.discharge_at).trim() !== '') return false;
+      } else if (statusFilter !== 'all' && item.status !== statusFilter) {
+        return false;
+      }
+
+      if (formatFilter !== 'all' && item.format !== formatFilter) return false;
+      if (workflowFilter !== 'all' && item.surgery_type !== workflowFilter) return false;
+      if (consultantFilter !== 'all' && (item.consultant || '') !== consultantFilter) return false;
+
+      if (isArchive && (dateFrom || dateTo)) {
+        const admDate = extractIsoCalendarDate(item.admission_at);
+        if (!admDate) return false;
+        if (dateFrom && admDate < dateFrom) return false;
+        if (dateTo && admDate > dateTo) return false;
+      }
+
+      if (q) {
+        const haystack = [
+          item.patient_name,
+          item.uhid,
+          item.ip_no,
+          resolveMrdNo(item.mrd_no, item.ip_no),
+          item.consultant,
+          item.department,
+          item.ward_room_no,
+          item.diagnosis,
+          item.procedure_name,
+          item.procedure_done,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+
+      return true;
+    });
+  }, [useClientDataset, tableAdmissions.data, sourceRows, searchQuery, statusFilter, formatFilter, workflowFilter, consultantFilter, isArchive, dateFrom, dateTo]);
+
+  const sortedItems = useMemo(() => {
+    if (!useClientDataset) {
+      return tableAdmissions.data;
+    }
+    const factor = sortDirection === 'asc' ? 1 : -1;
+    return [...filteredClientItems].sort((a, b) => {
+      let cmp = 0;
+      if (sortField === 'id') {
+        cmp = a.id - b.id;
+      } else {
+        const av = String((a as any)[sortField] ?? '').toLowerCase();
+        const bv = String((b as any)[sortField] ?? '').toLowerCase();
+        cmp = av.localeCompare(bv);
+      }
+      if (cmp !== 0) return cmp * factor;
+      return b.id - a.id;
+    });
+  }, [useClientDataset, tableAdmissions.data, filteredClientItems, sortField, sortDirection]);
+
+  const totalEntries = useClientDataset ? sortedItems.length : (tableAdmissions.total ?? tableAdmissions.data.length);
+  const totalPages = useClientDataset
+    ? Math.max(1, Math.ceil(totalEntries / pageSize))
+    : Math.max(1, tableAdmissions.last_page || 1);
+  const currentPage = useClientDataset
+    ? Math.min(Math.max(1, clientPage), totalPages)
+    : (tableAdmissions.current_page || 1);
+  const showingFrom = totalEntries === 0 ? 0 : (useClientDataset ? (currentPage - 1) * pageSize + 1 : (tableAdmissions.from ?? (currentPage - 1) * pageSize + 1));
+  const showingTo = totalEntries === 0 ? 0 : (useClientDataset ? Math.min(currentPage * pageSize, totalEntries) : (tableAdmissions.to ?? Math.min(showingFrom + tableAdmissions.data.length - 1, totalEntries)));
+  const paginatedItems = useClientDataset
+    ? sortedItems.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+    : tableAdmissions.data;
+
   const inAdmissionCount =
-    counts.in_admission ?? admissions.data.filter((item) => !item.discharge_at || String(item.discharge_at).trim() === '').length;
+    displayCounts.in_admission ?? sourceRows.filter((item) => !item.discharge_at || String(item.discharge_at).trim() === '').length;
 
   const consultantOptions = useMemo(() => {
-    if (serverConsultantOptions && serverConsultantOptions.length > 0) {
-      return serverConsultantOptions;
+    if (!useClientDataset || cachedRows === null) {
+      if (tableConsultantOptions && tableConsultantOptions.length > 0) {
+        return tableConsultantOptions;
+      }
     }
     const names = new Set<string>();
-    for (const item of admissions.data) {
+    for (const item of sourceRows) {
       const c = item.consultant?.trim();
       if (c) names.add(c);
     }
     return Array.from(names).sort((a, b) => a.localeCompare(b));
-  }, [serverConsultantOptions, admissions.data]);
+  }, [useClientDataset, cachedRows, tableConsultantOptions, sourceRows]);
 
   // Status configuration
   const statusTabs = [
-    { key: 'all', label: 'All Records', count: counts.total, icon: 'bi-grid' },
-    { key: 'ready_for_review', label: 'Review Pending', count: counts.ready_for_review, icon: 'bi-clock-history', badgeBg: '#fffbeb', badgeColor: '#d97706' },
-    { key: 'approved', label: 'Approved', count: counts.approved, icon: 'bi-check2-circle', badgeBg: '#f0fdf4', badgeColor: '#16a34a' },
-    { key: 'generated', label: 'Generated', count: counts.generated, icon: 'bi-file-earmark-check', badgeBg: '#eff6ff', badgeColor: '#2563eb' },
-    { key: 'draft', label: 'Drafts', count: counts.draft, icon: 'bi-pencil-square', badgeBg: '#f8fafc', badgeColor: '#64748b' },
-    { key: 'returned_for_correction', label: 'Returned', count: counts.returned_for_correction, icon: 'bi-arrow-return-left', badgeBg: '#fef2f2', badgeColor: '#dc2626' },
+    { key: 'all', label: 'All Records', count: displayCounts.total, icon: 'bi-grid' },
+    { key: 'ready_for_review', label: 'Review Pending', count: displayCounts.ready_for_review, icon: 'bi-clock-history', badgeBg: '#fffbeb', badgeColor: '#d97706' },
+    { key: 'approved', label: 'Approved', count: displayCounts.approved, icon: 'bi-check2-circle', badgeBg: '#f0fdf4', badgeColor: '#16a34a' },
+    { key: 'generated', label: 'Generated', count: displayCounts.generated, icon: 'bi-file-earmark-check', badgeBg: '#eff6ff', badgeColor: '#2563eb' },
+    { key: 'draft', label: 'Drafts', count: displayCounts.draft, icon: 'bi-pencil-square', badgeBg: '#f8fafc', badgeColor: '#64748b' },
+    { key: 'returned_for_correction', label: 'Returned', count: displayCounts.returned_for_correction, icon: 'bi-arrow-return-left', badgeBg: '#fef2f2', badgeColor: '#dc2626' },
     { key: 'in_admission', label: 'In Admission', count: inAdmissionCount, icon: 'bi-person-check', badgeBg: '#ecfdf5', badgeColor: '#059669' },
-    ...((counts.superseded ?? 0) > 0 || statusFilter === 'superseded'
-      ? [{ key: 'superseded', label: 'Superseded', count: counts.superseded ?? 0, icon: 'bi-archive', badgeBg: '#f1f5f9', badgeColor: '#475569' }]
+    ...((displayCounts.superseded ?? 0) > 0 || statusFilter === 'superseded'
+      ? [{ key: 'superseded', label: 'Superseded', count: displayCounts.superseded ?? 0, icon: 'bi-archive', badgeBg: '#f1f5f9', badgeColor: '#475569' }]
       : []),
   ];
 
@@ -365,28 +712,58 @@ export default function AdmissionsDataTable({
     setFormatFilter('all');
     setWorkflowFilter('all');
     setConsultantFilter('all');
-    setDateFrom('');
-    setDateTo('');
+    if (isArchive) {
+      setDateFrom('');
+      setDateTo('');
+    }
     setSortField('id');
     setSortDirection('desc');
-    const requestSeq = ++requestSeqRef.current;
-    router.get(basePath, pageSize !== defaultPerPage ? { per_page: pageSize } : {}, {
-      only: ['admissions', 'counts', 'filters', 'consultantOptions'],
-      preserveState: true,
-      preserveScroll: true,
-      showProgress: false,
-      onStart: () => {
-        if (requestSeqRef.current === requestSeq) setIsTableLoading(true);
-      },
-      onFinish: () => {
-        if (requestSeqRef.current === requestSeq) setIsTableLoading(false);
-      },
-    });
+    setClientPage(1);
+
+    if (
+      !isArchive &&
+      (activeFilters.all_dates ||
+        activeFilters.date_from !== (initialFilters.date_from || '') ||
+        activeFilters.date_to !== (initialFilters.date_to || ''))
+    ) {
+      navigateWithParams({
+        search: '',
+        status: 'all',
+        format: 'all',
+        surgery_type: 'all',
+        consultant: 'all',
+        date_from: '',
+        date_to: '',
+        all_dates: false,
+        month: '',
+        sort: 'id',
+        dir: 'desc',
+        per_page: pageSize,
+        page: 1,
+      });
+      return;
+    }
+
+    if (preloadTruncated) {
+      fetchServerDirectory({
+        search: '',
+        status: 'all',
+        format: 'all',
+        surgery_type: 'all',
+        consultant: 'all',
+        date_from: isArchive ? '' : dateFrom,
+        date_to: isArchive ? '' : dateTo,
+        sort: 'id',
+        dir: 'desc',
+        per_page: pageSize,
+        page: 1,
+      });
+    }
   };
 
   const hasDateFilterOverride = isArchive
     ? dateFrom !== '' || dateTo !== ''
-    : Boolean(filters.all_dates);
+    : Boolean(activeFilters.all_dates);
 
   const isFiltered =
     searchQuery.trim() !== '' ||
@@ -395,10 +772,6 @@ export default function AdmissionsDataTable({
     workflowFilter !== 'all' ||
     consultantFilter !== 'all' ||
     hasDateFilterOverride;
-
-  // Server already applies search, filters, sorting, and pagination
-  const paginatedItems = admissions.data;
-  const sortedItems = admissions.data;
 
   // Calculate length of stay duration without browser timezone drift
   const getStayDuration = (admAt?: string, disAt?: string) => {
@@ -559,13 +932,13 @@ export default function AdmissionsDataTable({
                 {!isArchive && (
                   <span
                     className={`badge border ${
-                      filters.all_dates
+                      activeFilters.all_dates
                         ? 'bg-secondary-subtle text-dark border-secondary-subtle'
                         : 'bg-primary-subtle text-primary border-primary-subtle'
                     }`}
                     style={{ fontSize: '11px', fontWeight: 600 }}
                   >
-                    {filters.all_dates
+                    {activeFilters.all_dates
                       ? 'All Dates'
                       : dateFrom && dateTo
                       ? `${formatDate(dateFrom)} – ${formatDate(dateTo)}`
@@ -586,29 +959,26 @@ export default function AdmissionsDataTable({
                 onClick={() => {
                   clearPendingSearchTimer();
                   pendingSearchRef.current = null;
-                  router.get(
-                    '/dashboard',
-                    filters.all_dates ? {} : { all_dates: 1 },
-                    {
-                      only: ['admissions', 'counts', 'filters', 'consultantOptions'],
-                      preserveState: true,
-                      preserveScroll: true,
-                      showProgress: false,
-                    }
-                  );
+                  navigateWithParams({
+                    all_dates: !activeFilters.all_dates,
+                    date_from: '',
+                    date_to: '',
+                    month: '',
+                    page: 1,
+                  });
                 }}
                 className={`btn btn-sm d-flex align-items-center gap-1 shadow-none ${
-                  filters.all_dates ? 'btn-primary' : 'btn-outline-secondary'
+                  activeFilters.all_dates ? 'btn-primary' : 'btn-outline-secondary'
                 }`}
                 style={{ borderRadius: '8px', fontSize: '12.5px' }}
                 title={
-                  filters.all_dates
+                  activeFilters.all_dates
                     ? 'Switch back to Current Month Admissions Directory'
                     : 'Show all historical admissions across all months'
                 }
               >
                 <i className="bi bi-calendar3"></i>
-                <span>{filters.all_dates ? 'Current Month' : 'All Dates'}</span>
+                <span>{activeFilters.all_dates ? 'Current Month' : 'All Dates'}</span>
               </button>
             )}
             <button
@@ -973,17 +1343,10 @@ export default function AdmissionsDataTable({
                     onClick={() => {
                       clearPendingSearchTimer();
                       pendingSearchRef.current = null;
-                      router.get(
-                        '/dashboard',
+                      navigateWithParams(
                         dateFrom || dateTo
-                          ? { date_from: dateFrom, date_to: dateTo }
-                          : { all_dates: 1 },
-                        {
-                          only: ['admissions', 'counts', 'filters', 'consultantOptions'],
-                          preserveState: true,
-                          preserveScroll: true,
-                          showProgress: false,
-                        }
+                          ? { all_dates: false, date_from: dateFrom, date_to: dateTo, month: '', page: 1 }
+                          : { all_dates: true, date_from: '', date_to: '', month: '', page: 1 }
                       );
                     }}
                     title="Fetch selected Admission Date range from database"
@@ -997,16 +1360,7 @@ export default function AdmissionsDataTable({
                     onClick={() => {
                       clearPendingSearchTimer();
                       pendingSearchRef.current = null;
-                      router.get(
-                        '/dashboard',
-                        {},
-                        {
-                          only: ['admissions', 'counts', 'filters', 'consultantOptions'],
-                          preserveState: true,
-                          preserveScroll: true,
-                          showProgress: false,
-                        }
-                      );
+                      navigateWithParams({ all_dates: false, date_from: '', date_to: '', month: '', page: 1 });
                     }}
                   >
                     This Month
@@ -1017,6 +1371,18 @@ export default function AdmissionsDataTable({
           </div>
         )}
       </div>
+
+      {searchError && (
+        <div className="alert alert-warning rounded-0 mb-0 py-2 px-3 small d-flex align-items-center justify-content-between" role="alert">
+          <span>{searchError}</span>
+          <button
+            type="button"
+            className="btn-close btn-sm"
+            aria-label="Close"
+            onClick={() => setSearchError(null)}
+          ></button>
+        </div>
+      )}
 
       {/* 3A. Mobile & Tablet Card View (< 1200px) */}
       <div

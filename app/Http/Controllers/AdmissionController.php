@@ -34,6 +34,20 @@ class AdmissionController extends Controller
         return Inertia::render('Admissions/Index', Admission::buildDirectoryListing($request, 25));
     }
 
+    /**
+     * JSON endpoint for real-time archive search, filtering, sorting, and pagination without page reloads.
+     */
+    public function directory(Request $request): \Illuminate\Http\JsonResponse
+    {
+        $this->authorize('viewAny', Admission::class);
+
+        if ($request->boolean('all')) {
+            return response()->json(Admission::buildDirectoryRowsPayload($request, false));
+        }
+
+        return response()->json(Admission::buildDirectoryListing($request, 25));
+    }
+
     public function create(): Response
     {
         $this->authorize('create', Admission::class);

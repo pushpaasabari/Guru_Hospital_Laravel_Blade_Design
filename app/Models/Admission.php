@@ -227,15 +227,12 @@ class Admission extends Model
     }
 
     /**
-     * Shared status counts + filtered directory pagination for Dashboard and Archive datatables.
+     * Resolve admission_at date bounds for Dashboard (default current month) or Archive.
      *
-     * @return array{counts: array<string, int>, admissions: \Illuminate\Contracts\Pagination\LengthAwarePaginator, filters: array<string, mixed>}
+     * @return array{date_from: ?string, date_to: ?string, all_dates: bool}
      */
-    public static function buildDirectoryListing(
-        Request $request,
-        int $defaultPerPage = 50,
-        bool $defaultCurrentMonth = false
-    ): array {
+    private static function resolveDirectoryDateBounds(Request $request, bool $defaultCurrentMonth): array
+    {
         $timezone = (string) (config('app.timezone') ?: 'Asia/Kolkata');
         $resolvedFrom = $request->input('date_from');
         $resolvedTo = $request->input('date_to');
@@ -267,6 +264,80 @@ class Admission extends Model
                 $resolvedTo = $anchor->copy()->endOfMonth()->toDateString();
             }
         }
+
+        return [
+            'date_from' => $resolvedFrom ? trim((string) $resolvedFrom) : null,
+            'date_to' => $resolvedTo ? trim((string) $resolvedTo) : null,
+            'all_dates' => $allDates,
+        ];
+    }
+
+    /**
+     * Lightweight rows payload for instant client-side real-time search/filter/sort/paging
+     * without HTTP requests on every keystroke.
+     *
+     * @return array<string, mixed>
+     */
+    public static function buildDirectoryRowsPayload(
+        Request $request,
+        bool $defaultCurrentMonth = false,
+        int $maxRows = 2000
+    ): array {
+        $bounds = static::resolveDirectoryDateBounds($request, $defaultCurrentMonth);
+        $resolvedFrom = $bounds['date_from'];
+        $resolvedTo = $bounds['date_to'];
+        $allDates = $bounds['all_dates'];
+
+        $query = static::query()
+            ->summaryColumns()
+            ->with('newborns:id,admission_id');
+
+        if ($resolvedFrom) {
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $resolvedFrom)) {
+                $query->where('admission_at', '>=', "{$resolvedFrom} 00:00:00");
+            } else {
+                $query->whereDate('admission_at', '>=', $resolvedFrom);
+            }
+        }
+        if ($resolvedTo) {
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $resolvedTo)) {
+                $query->where('admission_at', '<=', "{$resolvedTo} 23:59:59");
+            } else {
+                $query->whereDate('admission_at', '<=', $resolvedTo);
+            }
+        }
+
+        $total = (clone $query)->count();
+        $truncated = $total > $maxRows;
+
+        $rows = $truncated
+            ? []
+            : $query->orderByDesc('id')->get();
+
+        return [
+            'rows' => $rows,
+            'total' => $total,
+            'truncated' => $truncated,
+            'date_from' => $resolvedFrom ?: '',
+            'date_to' => $resolvedTo ?: '',
+            'all_dates' => $allDates,
+        ];
+    }
+
+    /**
+     * Shared status counts + filtered directory pagination for Dashboard and Archive datatables.
+     *
+     * @return array{counts: array<string, int>, admissions: \Illuminate\Contracts\Pagination\LengthAwarePaginator, filters: array<string, mixed>}
+     */
+    public static function buildDirectoryListing(
+        Request $request,
+        int $defaultPerPage = 50,
+        bool $defaultCurrentMonth = false
+    ): array {
+        $bounds = static::resolveDirectoryDateBounds($request, $defaultCurrentMonth);
+        $resolvedFrom = $bounds['date_from'];
+        $resolvedTo = $bounds['date_to'];
+        $allDates = $bounds['all_dates'];
 
         $applyDateBounds = static function (Builder $builder) use ($resolvedFrom, $resolvedTo): Builder {
             if ($resolvedFrom) {

@@ -52,9 +52,11 @@ Route::middleware('auth')->group(function () {
     Route::get('/', [DashboardController::class, 'index']);
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/dashboard/summary', [DashboardController::class, 'summary'])->name('dashboard.summary');
+    Route::get('/dashboard/directory', [DashboardController::class, 'directory'])->name('dashboard.directory');
 
     // Admissions & Clinical Entry (5-Stage Workflow)
     Route::get('/admissions', [AdmissionController::class, 'index'])->name('admissions.index');
+    Route::get('/admissions/directory', [AdmissionController::class, 'directory'])->name('admissions.directory');
     Route::get('/admissions/create', [AdmissionController::class, 'create'])->name('admissions.create');
     Route::get('/admissions/export/clinical-exam', [AdmissionController::class, 'exportClinicalExam'])->name('admissions.export.clinical-exam');
     Route::get('/admissions/export/operative-notes', [AdmissionController::class, 'exportOperativeNotes'])->name('admissions.export.operative-notes');

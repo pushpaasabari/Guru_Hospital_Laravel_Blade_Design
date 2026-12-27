@@ -18,6 +18,8 @@ class LogHttpActivityMiddleware
         'up',
         'chat/unread-count',
         'whatsapp/bridge/status',
+        'dashboard/directory',
+        'admissions/directory',
     ];
 
     private const SENSITIVE_KEYS = [

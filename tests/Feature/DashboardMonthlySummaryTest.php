@@ -337,6 +337,80 @@ class DashboardMonthlySummaryTest extends TestCase
             );
     }
 
+    public function test_directory_json_endpoints_support_realtime_search_without_audit_log_spam(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-15 10:00:00', 'Asia/Kolkata'));
+
+        $this->getJson(route('dashboard.directory'))->assertUnauthorized();
+        $this->getJson(route('admissions.directory'))->assertUnauthorized();
+
+        $doctor = User::create([
+            'name' => 'Dr. Live Search',
+            'email' => 'livesearch@guruhospital.local',
+            'password' => bcrypt('Secret123!'),
+            'role' => 'doctor',
+            'is_active' => true,
+        ]);
+
+        Admission::create($this->admissionAttributes($doctor->id, [
+            'patient_name' => 'MRS. KAVITHA DEVI',
+            'uhid' => 'GH-LS-01',
+            'ip_no' => '2026/LS01',
+            'admission_at' => '2026-12-10 09:00:00',
+        ]));
+
+        Admission::create($this->admissionAttributes($doctor->id, [
+            'patient_name' => 'MR. SURESH KUMAR',
+            'uhid' => 'GH-LS-02',
+            'ip_no' => '2026/LS02',
+            'admission_at' => '2026-11-10 09:00:00',
+        ]));
+
+        $this->actingAs($doctor)
+            ->getJson(route('dashboard.directory', ['search' => 'KAVITHA']))
+            ->assertOk()
+            ->assertJsonPath('admissions.total', 1)
+            ->assertJsonPath('admissions.data.0.patient_name', 'MRS. KAVITHA DEVI')
+            ->assertJsonPath('filters.search', 'KAVITHA')
+            ->assertJsonMissingPath('monthlySummary');
+
+        // Dashboard defaults to current month; all_dates=1 includes November
+        $this->actingAs($doctor)
+            ->getJson(route('dashboard.directory', ['search' => 'SURESH']))
+            ->assertOk()
+            ->assertJsonPath('admissions.total', 0);
+
+        $this->actingAs($doctor)
+            ->getJson(route('dashboard.directory', ['search' => 'SURESH', 'all_dates' => 1]))
+            ->assertOk()
+            ->assertJsonPath('admissions.total', 1)
+            ->assertJsonPath('admissions.data.0.patient_name', 'MR. SURESH KUMAR');
+
+        // Archive JSON endpoint searches across all months by default
+        $this->actingAs($doctor)
+            ->getJson(route('admissions.directory', ['search' => 'SURESH']))
+            ->assertOk()
+            ->assertJsonPath('admissions.total', 1)
+            ->assertJsonPath('admissions.data.0.patient_name', 'MR. SURESH KUMAR');
+
+        // Lightweight all=1 preload endpoints return unpaginated rows for instant client-side search
+        $this->actingAs($doctor)
+            ->getJson(route('dashboard.directory', ['all' => 1]))
+            ->assertOk()
+            ->assertJsonPath('total', 1)
+            ->assertJsonPath('truncated', false)
+            ->assertJsonPath('rows.0.patient_name', 'MRS. KAVITHA DEVI');
+
+        $this->actingAs($doctor)
+            ->getJson(route('admissions.directory', ['all' => 1]))
+            ->assertOk()
+            ->assertJsonPath('total', 2)
+            ->assertJsonPath('truncated', false);
+
+        $this->assertDatabaseMissing('audit_logs', ['description' => 'GET /dashboard/directory (dashboard.directory) [200]']);
+        $this->assertDatabaseMissing('audit_logs', ['description' => 'GET /admissions/directory (admissions.directory) [200]']);
+    }
+
     /**
      * @param  array<string, mixed>  $overrides
      * @return array<string, mixed>
