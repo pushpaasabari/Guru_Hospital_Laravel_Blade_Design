@@ -785,4 +785,136 @@ class WhatsappIntegrationTest extends TestCase
             ->assertHeader('Content-Type', 'image/png')
             ->assertHeader('X-Content-Type-Options', 'nosniff');
     }
+
+    public function test_admin_can_preview_and_send_grouped_clinical_and_other_staff_whatsapp_messages(): void
+    {
+        Admission::create([
+            'patient_name' => 'Patient Untouched',
+            'uhid' => 'UHID-STF-01',
+            'ip_no' => '2026/9901',
+            'contact' => '9000099999',
+            'format' => 'general',
+            'surgery_type' => 'medical',
+            'diagnosis' => 'FEVER',
+            'admission_at' => now(),
+            'status' => 'approved',
+            'created_by' => $this->admin->id,
+        ]);
+
+        // Active clinical staff with duplicate phone across two role entries
+        $doc = \App\Models\ClinicalStaff::create([
+            'name' => 'DR. TEST UROLOGIST',
+            'category' => 'consultant_doctor',
+            'roles' => ['consultant_doctor'],
+            'department' => 'UROLOGY',
+            'phone' => '9445185540',
+            'is_active' => true,
+        ]);
+        \App\Models\ClinicalStaff::create([
+            'name' => 'DR. TEST UROLOGIST',
+            'category' => 'surgeon',
+            'roles' => ['surgeon'],
+            'department' => 'UROLOGY',
+            'phone' => '09445185540',
+            'is_active' => true,
+        ]);
+        // Clinical staff without phone (skipped)
+        \App\Models\ClinicalStaff::create([
+            'name' => 'NO PHONE NURSE',
+            'category' => 'staff_nurse',
+            'roles' => ['staff_nurse'],
+            'phone' => null,
+            'is_active' => true,
+        ]);
+        // Inactive clinical staff (excluded)
+        \App\Models\ClinicalStaff::create([
+            'name' => 'INACTIVE DOCTOR',
+            'category' => 'consultant_doctor',
+            'roles' => ['consultant_doctor'],
+            'phone' => '9111111111',
+            'is_active' => false,
+        ]);
+
+        // Linked attendance row (belongs to clinical staff, not other staff)
+        \App\Models\StaffAttendanceMember::create([
+            'clinical_staff_id' => $doc->id,
+            'name' => 'DR. TEST UROLOGIST',
+            'role_label' => 'Consultant Doctor',
+            'department' => 'UROLOGY',
+            'phone' => '9445185540',
+            'is_active' => true,
+        ]);
+        // Unlinked attendance row whose phone already belongs to clinical staff (excluded from other_staff)
+        \App\Models\StaffAttendanceMember::create([
+            'clinical_staff_id' => null,
+            'name' => 'DR. TEST DUP',
+            'role_label' => 'Admin',
+            'department' => 'Administration',
+            'phone' => '9445185540',
+            'is_active' => true,
+        ]);
+        // Genuine Other Staff member
+        \App\Models\StaffAttendanceMember::create([
+            'clinical_staff_id' => null,
+            'name' => 'RECEPTION RAMYA',
+            'role_label' => 'Receptionist',
+            'department' => 'Administration',
+            'phone' => '9888877777',
+            'is_active' => true,
+        ]);
+
+        // Clinical Staff group preview
+        $this->actingAs($this->admin)
+            ->getJson('/whatsapp/broadcast/preview?scope=clinical_staff')
+            ->assertOk()
+            ->assertJsonPath('unique_count', 1)
+            ->assertJsonPath('duplicates_merged', 1)
+            ->assertJsonPath('invalid_skipped', 1)
+            ->assertJsonPath('sample.0.patient_name', 'DR. TEST UROLOGIST')
+            ->assertJsonPath('sample.0.uhid', 'CLINICAL STAFF');
+
+        // Other Staff group preview
+        $this->actingAs($this->admin)
+            ->getJson('/whatsapp/broadcast/preview?scope=other_staff')
+            ->assertOk()
+            ->assertJsonPath('unique_count', 1)
+            ->assertJsonPath('sample.0.patient_name', 'RECEPTION RAMYA')
+            ->assertJsonPath('sample.0.uhid', 'OTHER STAFF');
+
+        // Combined All Staff group preview
+        $this->actingAs($this->admin)
+            ->getJson('/whatsapp/broadcast/preview?scope=all_staff')
+            ->assertOk()
+            ->assertJsonPath('unique_count', 2)
+            ->assertJsonPath('duplicates_merged', 2);
+
+        // Start & dispatch to Other Staff only
+        $startResp = $this->actingAs($this->admin)
+            ->postJson(route('whatsapp.broadcast.start'), [
+                'title' => 'Staff Shift Notice',
+                'scope' => 'other_staff',
+                'delay_ms' => 2500,
+                'message_text' => 'Dear {patient_name}, please report at 8:30 AM.',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('broadcast.scope', 'other_staff')
+            ->assertJsonPath('broadcast.total_recipients', 1);
+
+        $broadcastId = (int) $startResp->json('broadcast.id');
+
+        Http::fake([
+            'http://127.0.0.1:3100/send' => Http::response(['ok' => true, 'message_id' => 'WA_STF1', 'jid' => '919888877777@s.whatsapp.net'], 200),
+        ]);
+
+        $this->actingAs($this->admin)
+            ->postJson(route('whatsapp.broadcast.next', ['broadcast' => $broadcastId]))
+            ->assertOk()
+            ->assertJsonPath('done', true)
+            ->assertJsonPath('log.patient_name', 'RECEPTION RAMYA')
+            ->assertJsonPath('log.admission_id', null);
+
+        $this->assertDatabaseMissing('whatsapp_message_logs', [
+            'phone_normalized' => '919000099999',
+        ]);
+    }
 }

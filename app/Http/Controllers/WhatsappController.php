@@ -592,9 +592,13 @@ class WhatsappController extends Controller
 
         $audience = $broadcastService->resolveAudience($validated);
         if ($audience['unique_count'] === 0) {
-            $errMsg = $validated['scope'] === 'custom_numbers'
-                ? 'Enter at least one valid 10-digit or international WhatsApp number for the test group.'
-                : 'No patients with valid WhatsApp mobile numbers match the selected filters.';
+            $errMsg = match ($validated['scope']) {
+                'custom_numbers' => 'Enter at least one valid 10-digit or international WhatsApp number for the test group.',
+                'clinical_staff' => 'No active clinical staff members with valid WhatsApp mobile numbers were found.',
+                'other_staff' => 'No active non-clinical (other) staff members with valid WhatsApp mobile numbers were found.',
+                'all_staff' => 'No active staff members with valid WhatsApp mobile numbers were found.',
+                default => 'No patients with valid WhatsApp mobile numbers match the selected filters.',
+            };
             throw ValidationException::withMessages([
                 'scope' => $errMsg,
             ]);
@@ -608,14 +612,23 @@ class WhatsappController extends Controller
             $uploadedFile
         );
 
+        $audienceLabel = match ($broadcast->scope) {
+            'custom_numbers' => 'test numbers',
+            'clinical_staff' => 'clinical staff',
+            'other_staff' => 'other staff',
+            'all_staff' => 'hospital staff',
+            default => 'unique patients',
+        };
+
         AuditService::log(
             'whatsapp.broadcast_started',
             WhatsappBroadcast::class,
             $broadcast->id,
             sprintf(
-                'Started WhatsApp bulk greeting "%s" for %d unique patients (scope: %s)',
+                'Started WhatsApp bulk greeting "%s" for %d %s (scope: %s)',
                 $broadcast->title,
                 $broadcast->total_recipients,
+                $audienceLabel,
                 $broadcast->scope
             )
         );

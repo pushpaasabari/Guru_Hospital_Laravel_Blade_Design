@@ -112,7 +112,18 @@ const SCOPE_LABELS: Record<string, string> = {
   discharged: 'Discharged Patients',
   inpatients: 'Current Inpatients Only',
   custom_dates: 'Custom Admission Date Range',
+  clinical_staff: 'Clinical Staff (Doctors / OT / Nurses)',
+  other_staff: 'Other Staff (Admin / Non-Clinical)',
+  all_staff: 'All Hospital Staff (Clinical + Other)',
   custom_numbers: 'Custom Number Group (Testing)',
+};
+
+const STAFF_SCOPES = new Set(['clinical_staff', 'other_staff', 'all_staff']);
+
+const STAFF_SCOPE_DESCRIPTIONS: Record<string, string> = {
+  clinical_staff: 'Active Clinical Staff directory (doctors, surgeons, anaesthetists, pediatricians, OT technicians, nurses) deduplicated by phone.',
+  other_staff: 'Active non-clinical staff from Daily Attendance (excluding anyone listed in Clinical Staff directory).',
+  all_staff: 'Combined active Clinical Staff + Other Staff deduplicated across both directories.',
 };
 
 const CUSTOM_NUMBERS_STORAGE_KEY = 'gh_wa_test_numbers_v1';
@@ -302,11 +313,14 @@ export default function WhatsappBulkGreetingsTab({
             }),
           });
         } else {
-          const params = new URLSearchParams({ scope, workflow });
-          if (consultant) params.set('consultant', consultant);
-          if (scope === 'custom_dates') {
-            if (fromDate) params.set('from_date', fromDate);
-            if (toDate) params.set('to_date', toDate);
+          const params = new URLSearchParams({ scope });
+          if (!STAFF_SCOPES.has(scope)) {
+            params.set('workflow', workflow);
+            if (consultant) params.set('consultant', consultant);
+            if (scope === 'custom_dates') {
+              if (fromDate) params.set('from_date', fromDate);
+              if (toDate) params.set('to_date', toDate);
+            }
           }
           res = await fetch(`/whatsapp/broadcast/preview?${params.toString()}`, {
             headers: { Accept: 'application/json' },
@@ -714,17 +728,27 @@ export default function WhatsappBulkGreetingsTab({
         <div className="p-3 bg-light rounded-3 border mb-3">
           <div className="row g-2 align-items-end">
             <div className="col-12 col-md-4 col-lg-3">
-              <label className="form-label small fw-semibold mb-1">Patient Audience Scope</label>
+              <label className="form-label small fw-semibold mb-1">Recipient Group / Scope</label>
               <select className="form-select form-select-sm" value={scope} onChange={(e) => setScope(e.target.value)}>
-                {Object.entries(SCOPE_LABELS).map(([val, label]) => (
-                  <option key={val} value={val}>
-                    {label}
-                  </option>
-                ))}
+                <optgroup label="Patient Groups">
+                  <option value="all">{SCOPE_LABELS.all}</option>
+                  <option value="current_month">{SCOPE_LABELS.current_month}</option>
+                  <option value="discharged">{SCOPE_LABELS.discharged}</option>
+                  <option value="inpatients">{SCOPE_LABELS.inpatients}</option>
+                  <option value="custom_dates">{SCOPE_LABELS.custom_dates}</option>
+                </optgroup>
+                <optgroup label="Staff Groups">
+                  <option value="clinical_staff">{SCOPE_LABELS.clinical_staff}</option>
+                  <option value="other_staff">{SCOPE_LABELS.other_staff}</option>
+                  <option value="all_staff">{SCOPE_LABELS.all_staff}</option>
+                </optgroup>
+                <optgroup label="Testing">
+                  <option value="custom_numbers">{SCOPE_LABELS.custom_numbers}</option>
+                </optgroup>
               </select>
             </div>
 
-            {scope !== 'custom_numbers' && (
+            {scope !== 'custom_numbers' && !STAFF_SCOPES.has(scope) && (
               <>
                 <div className="col-6 col-md-4 col-lg-3">
                   <label className="form-label small fw-semibold mb-1">Clinical Workflow</label>
@@ -759,7 +783,7 @@ export default function WhatsappBulkGreetingsTab({
               </>
             )}
 
-            <div className={`col-12 col-md-6 ${scope === 'custom_numbers' ? 'col-lg-4' : 'col-lg-3'}`}>
+            <div className={`col-12 col-md-6 ${scope === 'custom_numbers' || STAFF_SCOPES.has(scope) ? 'col-lg-4' : 'col-lg-3'}`}>
               <label className="form-label small fw-semibold mb-1">Anti-Ban Pacing Speed</label>
               <select
                 className="form-select form-select-sm"
@@ -771,6 +795,18 @@ export default function WhatsappBulkGreetingsTab({
                 <option value="6000">Extra Safe — 6.0s delay</option>
               </select>
             </div>
+
+            {STAFF_SCOPES.has(scope) && (
+              <div className="col-12 col-lg-5 d-flex align-items-end">
+                <div
+                  className="rounded-2 bg-primary-subtle text-primary-emphasis border border-primary-subtle py-1 px-2 small w-100"
+                  style={{ lineHeight: 1.35 }}
+                >
+                  <i className="bi bi-people-fill me-1"></i>
+                  {STAFF_SCOPE_DESCRIPTIONS[scope]}
+                </div>
+              </div>
+            )}
 
             {scope === 'custom_numbers' && (
               <div className="col-12 col-lg-5 d-flex align-items-end">
@@ -865,7 +901,9 @@ export default function WhatsappBulkGreetingsTab({
                 className="btn btn-link btn-sm p-0 text-decoration-none fw-semibold"
                 onClick={() => setShowSampleList((v) => !v)}
               >
-                {showSampleList ? 'Hide Recipient Preview' : `Preview First ${preview.sample.length} Patients`}
+                {showSampleList
+                  ? 'Hide Recipient Preview'
+                  : `Preview First ${preview.sample.length} ${STAFF_SCOPES.has(scope) ? 'Staff Members' : scope === 'custom_numbers' ? 'Recipients' : 'Patients'}`}
               </button>
             )}
           </div>
@@ -875,15 +913,15 @@ export default function WhatsappBulkGreetingsTab({
               <table className="table table-sm mb-0" style={{ fontSize: '0.78rem' }}>
                 <thead className="table-light">
                   <tr>
-                    <th>Patient Name</th>
-                    <th>UHID / IP</th>
-                    <th>Consultant</th>
+                    <th>{STAFF_SCOPES.has(scope) ? 'Staff Name' : 'Patient Name'}</th>
+                    <th>{STAFF_SCOPES.has(scope) ? 'Group / Role' : 'UHID / IP'}</th>
+                    <th>{STAFF_SCOPES.has(scope) ? 'Department' : 'Consultant'}</th>
                     <th>WhatsApp Mobile</th>
                   </tr>
                 </thead>
                 <tbody>
                   {preview.sample.map((row) => (
-                    <tr key={`${row.admission_id}-${row.phone_normalized}`}>
+                    <tr key={`${row.admission_id ?? row.uhid}-${row.phone_normalized}`}>
                       <td className="fw-semibold">{row.patient_name}</td>
                       <td>
                         {row.uhid} {row.ip_no ? `• ${row.ip_no}` : ''}
@@ -1185,6 +1223,8 @@ export default function WhatsappBulkGreetingsTab({
                   ? 'Broadcast In Progress Above...'
                   : scope === 'custom_numbers'
                   ? `Send Test Greeting to ${preview.unique_count} Number${preview.unique_count === 1 ? '' : 's'}`
+                  : STAFF_SCOPES.has(scope)
+                  ? `Send Message to ${preview.unique_count} Staff Member${preview.unique_count === 1 ? '' : 's'}`
                   : `Send Greeting to ${preview.unique_count} Patient${preview.unique_count === 1 ? '' : 's'}`}
               </span>
             </button>
@@ -1259,7 +1299,10 @@ export default function WhatsappBulkGreetingsTab({
                     </td>
                     <td>
                       <div>{SCOPE_LABELS[b.scope] || b.scope}</div>
-                      <div className="small text-muted">{b.total_recipients} unique patients</div>
+                      <div className="small text-muted">
+                        {b.total_recipients}{' '}
+                        {STAFF_SCOPES.has(b.scope) ? 'unique staff' : b.scope === 'custom_numbers' ? 'test numbers' : 'unique patients'}
+                      </div>
                     </td>
                     <td>
                       <span className="text-success fw-semibold">{b.sent_count} sent</span>
@@ -1306,7 +1349,12 @@ export default function WhatsappBulkGreetingsTab({
                 <p className="small text-muted mb-3">
                   You are about to send an in-app WhatsApp greeting to{' '}
                   <strong className="text-dark">
-                    {preview.unique_count} unique {scope === 'custom_numbers' ? 'test number(s)' : 'patients'}
+                    {preview.unique_count} unique{' '}
+                    {scope === 'custom_numbers'
+                      ? 'test number(s)'
+                      : STAFF_SCOPES.has(scope)
+                      ? 'staff member(s)'
+                      : 'patients'}
                   </strong>{' '}
                   under scope <strong className="text-dark">{SCOPE_LABELS[scope] || scope}</strong>.
                 </p>

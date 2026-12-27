@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\Admission;
+use App\Models\ClinicalStaff;
+use App\Models\StaffAttendanceMember;
 use App\Models\User;
 use App\Models\WhatsappBroadcast;
 use App\Models\WhatsappBroadcastRecipient;
@@ -21,7 +23,16 @@ class WhatsappBroadcastService
         'discharged',
         'inpatients',
         'custom_dates',
+        'clinical_staff',
+        'other_staff',
+        'all_staff',
         'custom_numbers',
+    ];
+
+    public const STAFF_SCOPES = [
+        'clinical_staff',
+        'other_staff',
+        'all_staff',
     ];
 
     public const MAX_CUSTOM_NUMBERS = 100;
@@ -43,6 +54,10 @@ class WhatsappBroadcastService
 
         if ($scope === 'custom_numbers') {
             return $this->resolveCustomNumbersAudience((string) ($filters['custom_numbers'] ?? ''));
+        }
+
+        if (in_array($scope, self::STAFF_SCOPES, true)) {
+            return $this->resolveStaffAudience($scope);
         }
 
         $workflow = trim((string) ($filters['workflow'] ?? 'all'));
@@ -226,6 +241,121 @@ class WhatsappBroadcastService
     }
 
     /**
+     * Resolve active staff recipients grouped into Clinical Staff, Other Staff, or All Staff.
+     * Deduplicates repeat phone numbers across multiple role rows or directories.
+     *
+     * @return array<string, mixed>
+     */
+    public function resolveStaffAudience(string $scope): array
+    {
+        $clinicalRows = ClinicalStaff::query()
+            ->where('is_active', true)
+            ->orderBy('priority')
+            ->orderBy('name')
+            ->get(['id', 'name', 'department', 'roles', 'phone']);
+
+        $otherRows = StaffAttendanceMember::query()
+            ->where('is_active', true)
+            ->whereNull('clinical_staff_id')
+            ->orderBy('name')
+            ->get(['id', 'name', 'department', 'role_label', 'phone']);
+
+        $clinicalPhones = [];
+        foreach ($clinicalRows as $staff) {
+            $norm = WhatsappMessageLog::normalizeIndianPhone((string) ($staff->phone ?? ''));
+            if ($norm !== '') {
+                $clinicalPhones[$norm] = true;
+            }
+        }
+
+        $candidates = [];
+
+        if ($scope === 'clinical_staff' || $scope === 'all_staff') {
+            foreach ($clinicalRows as $staff) {
+                $roleList = is_array($staff->roles) ? $staff->roles : [];
+                $roleText = implode(', ', array_map(
+                    fn ($r) => ucwords(str_replace('_', ' ', (string) $r)),
+                    array_filter($roleList, fn ($r) => is_string($r) && trim($r) !== '')
+                ));
+                $candidates[] = [
+                    'name' => trim((string) $staff->name) ?: 'Clinical Staff',
+                    'group' => 'CLINICAL STAFF',
+                    'role' => $roleText,
+                    'department' => trim((string) ($staff->department ?? '')),
+                    'phone_raw' => trim((string) ($staff->phone ?? '')),
+                    'is_other' => false,
+                ];
+            }
+        }
+
+        if ($scope === 'other_staff' || $scope === 'all_staff') {
+            foreach ($otherRows as $member) {
+                $candidates[] = [
+                    'name' => trim((string) $member->name) ?: 'Staff Member',
+                    'group' => 'OTHER STAFF',
+                    'role' => trim((string) ($member->role_label ?? '')),
+                    'department' => trim((string) ($member->department ?? '')),
+                    'phone_raw' => trim((string) ($member->phone ?? '')),
+                    'is_other' => true,
+                ];
+            }
+        }
+
+        $uniqueRecipients = [];
+        $seenPhones = [];
+        $totalMatched = 0;
+        $invalidSkipped = 0;
+        $duplicatesMerged = 0;
+
+        foreach ($candidates as $row) {
+            $phoneNormalized = WhatsappMessageLog::normalizeIndianPhone($row['phone_raw']);
+
+            // Keep anyone listed in the active Clinical Staff directory strictly inside Clinical Staff
+            if ($scope === 'other_staff' && $row['is_other'] && $phoneNormalized !== '' && isset($clinicalPhones[$phoneNormalized])) {
+                continue;
+            }
+
+            $totalMatched++;
+
+            if ($phoneNormalized === '') {
+                $invalidSkipped++;
+                continue;
+            }
+
+            if (isset($seenPhones[$phoneNormalized])) {
+                $duplicatesMerged++;
+                continue;
+            }
+
+            $seenPhones[$phoneNormalized] = true;
+            $uniqueRecipients[] = [
+                'admission_id' => null,
+                'patient_name' => $row['name'],
+                'uhid' => $row['group'],
+                'ip_no' => $row['role'],
+                'consultant' => $row['department'],
+                'diagnosis' => '',
+                'procedure' => $row['role'],
+                'follow_up' => '',
+                'phone_raw' => $row['phone_raw'],
+                'phone_normalized' => $phoneNormalized,
+            ];
+        }
+
+        return [
+            'scope' => $scope,
+            'workflow' => 'all',
+            'consultant' => '',
+            'total_matched' => $totalMatched,
+            'unique_count' => count($uniqueRecipients),
+            'invalid_skipped' => $invalidSkipped,
+            'duplicates_merged' => $duplicatesMerged,
+            'recipients' => $uniqueRecipients,
+            'sample' => array_slice($uniqueRecipients, 0, 15),
+        ];
+    }
+
+    /**
      * Render a personalized greeting message for a single patient.
      *
      * @param  array<string, mixed>  $recipient
@@ -298,14 +428,16 @@ class WhatsappBroadcastService
 
         return DB::transaction(function () use ($actor, $data, $recipients, $attachmentPath, $attachmentName, $attachmentMime) {
             $now = now();
+            $scope = (string) ($data['scope'] ?? 'all');
+            $isNonPatientScope = $scope === 'custom_numbers' || in_array($scope, self::STAFF_SCOPES, true);
             $broadcast = WhatsappBroadcast::create([
                 'user_id' => $actor->id,
                 'title' => SecurityInputSanitizer::cleanText((string) ($data['title'] ?? 'Patient Greeting'), 120),
-                'scope' => (string) ($data['scope'] ?? 'all'),
-                'filter_workflow' => ($data['workflow'] ?? 'all') !== 'all' ? (string) $data['workflow'] : null,
-                'filter_consultant' => trim((string) ($data['consultant'] ?? '')) ?: null,
-                'filter_from_date' => !empty($data['from_date']) ? $data['from_date'] : null,
-                'filter_to_date' => !empty($data['to_date']) ? $data['to_date'] : null,
+                'scope' => $scope,
+                'filter_workflow' => !$isNonPatientScope && ($data['workflow'] ?? 'all') !== 'all' ? (string) $data['workflow'] : null,
+                'filter_consultant' => !$isNonPatientScope ? (trim((string) ($data['consultant'] ?? '')) ?: null) : null,
+                'filter_from_date' => $scope === 'custom_dates' && !empty($data['from_date']) ? $data['from_date'] : null,
+                'filter_to_date' => $scope === 'custom_dates' && !empty($data['to_date']) ? $data['to_date'] : null,
                 'message_template' => (string) $data['message_text'],
                 'attachment_path' => $attachmentPath,
                 'attachment_name' => $attachmentName,
