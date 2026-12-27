@@ -130,7 +130,22 @@ export default function AdmissionsDataTable({
   const [sortDirection, setSortDirection] = useState<SortDirection>(filters.dir === 'asc' ? 'asc' : 'desc');
   const [pageSize, setPageSize] = useState<number>(Number(filters.per_page) || admissions.per_page || defaultPerPage);
   const [intimationAdmission, setIntimationAdmission] = useState<any>(null);
-  const searchMountedRef = useRef(false);
+  const [isTableLoading, setIsTableLoading] = useState(false);
+  const searchTimerRef = useRef<number | null>(null);
+  const pendingSearchRef = useRef<string | null>(null);
+  const requestSeqRef = useRef(0);
+  const navigateWithParamsRef = useRef<
+    (overrides?: Record<string, string | number | boolean | undefined>, replace?: boolean) => void
+  >(() => {});
+
+  const clearPendingSearchTimer = useCallback(() => {
+    if (searchTimerRef.current !== null) {
+      window.clearTimeout(searchTimerRef.current);
+      searchTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => clearPendingSearchTimer, [clearPendingSearchTimer]);
 
   const currentPage = admissions.current_page || 1;
   const totalPages = Math.max(1, admissions.last_page || 1);
@@ -139,7 +154,14 @@ export default function AdmissionsDataTable({
   const showingTo = totalEntries === 0 ? 0 : (admissions.to ?? Math.min(showingFrom + admissions.data.length - 1, totalEntries));
 
   useEffect(() => {
-    setSearchQuery(filters.search || '');
+    const serverSearch = filters.search || '';
+    if (
+      pendingSearchRef.current === null ||
+      pendingSearchRef.current.trim() === serverSearch.trim()
+    ) {
+      setSearchQuery(serverSearch);
+      pendingSearchRef.current = null;
+    }
     setStatusFilter(filters.status || 'all');
     setFormatFilter(filters.format || 'all');
     setWorkflowFilter(filters.surgery_type || 'all');
@@ -211,13 +233,29 @@ export default function AdmissionsDataTable({
       if (resolvedPerPage && resolvedPerPage !== defaultPerPage) next.per_page = resolvedPerPage;
       if (resolvedPage > 1) next.page = resolvedPage;
 
+      clearPendingSearchTimer();
+      const requestSeq = ++requestSeqRef.current;
+
       router.get(basePath, next, {
+        only: ['admissions', 'counts', 'filters', 'consultantOptions'],
         preserveState: true,
         preserveScroll: true,
         replace,
+        showProgress: false,
+        onStart: () => {
+          if (requestSeqRef.current === requestSeq) {
+            setIsTableLoading(true);
+          }
+        },
+        onFinish: () => {
+          if (requestSeqRef.current === requestSeq) {
+            setIsTableLoading(false);
+          }
+        },
       });
     },
     [
+      clearPendingSearchTimer,
       basePath,
       isArchive,
       defaultPerPage,
@@ -236,20 +274,33 @@ export default function AdmissionsDataTable({
     ]
   );
 
-  // Debounced server-side live search
-  useEffect(() => {
-    if (!searchMountedRef.current) {
-      searchMountedRef.current = true;
+  navigateWithParamsRef.current = navigateWithParams;
+
+  const handleSearchChange = (nextValue: string) => {
+    setSearchQuery(nextValue);
+    pendingSearchRef.current = nextValue;
+    clearPendingSearchTimer();
+
+    if (nextValue.trim() === (filters.search || '').trim()) {
+      pendingSearchRef.current = null;
       return;
     }
+
+    searchTimerRef.current = window.setTimeout(() => {
+      searchTimerRef.current = null;
+      navigateWithParamsRef.current({ search: nextValue, page: 1 });
+    }, 450);
+  };
+
+  const handleSearchSubmitNow = () => {
+    clearPendingSearchTimer();
     if (searchQuery.trim() === (filters.search || '').trim()) {
+      pendingSearchRef.current = null;
       return;
     }
-    const timer = window.setTimeout(() => {
-      navigateWithParams({ search: searchQuery, page: 1 });
-    }, 300);
-    return () => window.clearTimeout(timer);
-  }, [searchQuery]);
+    pendingSearchRef.current = searchQuery;
+    navigateWithParams({ search: searchQuery, page: 1 });
+  };
 
   const inAdmissionCount =
     counts.in_admission ?? admissions.data.filter((item) => !item.discharge_at || String(item.discharge_at).trim() === '').length;
@@ -307,6 +358,8 @@ export default function AdmissionsDataTable({
 
   // Reset all filters
   const handleResetFilters = () => {
+    clearPendingSearchTimer();
+    pendingSearchRef.current = null;
     setSearchQuery('');
     setStatusFilter('all');
     setFormatFilter('all');
@@ -316,9 +369,18 @@ export default function AdmissionsDataTable({
     setDateTo('');
     setSortField('id');
     setSortDirection('desc');
+    const requestSeq = ++requestSeqRef.current;
     router.get(basePath, pageSize !== defaultPerPage ? { per_page: pageSize } : {}, {
+      only: ['admissions', 'counts', 'filters', 'consultantOptions'],
       preserveState: true,
       preserveScroll: true,
+      showProgress: false,
+      onStart: () => {
+        if (requestSeqRef.current === requestSeq) setIsTableLoading(true);
+      },
+      onFinish: () => {
+        if (requestSeqRef.current === requestSeq) setIsTableLoading(false);
+      },
     });
   };
 
@@ -521,13 +583,20 @@ export default function AdmissionsDataTable({
             {!isArchive && (
               <button
                 type="button"
-                onClick={() =>
+                onClick={() => {
+                  clearPendingSearchTimer();
+                  pendingSearchRef.current = null;
                   router.get(
                     '/dashboard',
                     filters.all_dates ? {} : { all_dates: 1 },
-                    { preserveScroll: true }
-                  )
-                }
+                    {
+                      only: ['admissions', 'counts', 'filters', 'consultantOptions'],
+                      preserveState: true,
+                      preserveScroll: true,
+                      showProgress: false,
+                    }
+                  );
+                }}
                 className={`btn btn-sm d-flex align-items-center gap-1 shadow-none ${
                   filters.all_dates ? 'btn-primary' : 'btn-outline-secondary'
                 }`}
@@ -759,15 +828,32 @@ export default function AdmissionsDataTable({
           {/* Dynamic Live Search Input */}
           <div className="col-12 col-xl-4">
             <div className="fg-search-input-wrap">
-              <i className="bi bi-search fg-search-icon"></i>
+              {isTableLoading ? (
+                <span
+                  className="fg-search-icon d-inline-flex align-items-center justify-content-center"
+                  role="status"
+                  aria-label="Searching"
+                >
+                  <span
+                    className="spinner-border spinner-border-sm text-primary"
+                    style={{ width: '13px', height: '13px', borderWidth: '2px' }}
+                  ></span>
+                </span>
+              ) : (
+                <i className="bi bi-search fg-search-icon"></i>
+              )}
               <input
                 type="text"
                 aria-label="Search patients"
                 className="form-control form-control-sm shadow-none"
                 placeholder="Search patient, UHID, IP, doctor, diagnosis..."
                 value={searchQuery}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
+                onChange={(e) => handleSearchChange(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleSearchSubmitNow();
+                  }
                 }}
                 style={{ borderRadius: '8px', fontSize: '12.5px' }}
               />
@@ -775,6 +861,8 @@ export default function AdmissionsDataTable({
                 <button
                   type="button"
                   onClick={() => {
+                    clearPendingSearchTimer();
+                    pendingSearchRef.current = null;
                     setSearchQuery('');
                     navigateWithParams({ search: '', page: 1 });
                   }}
@@ -882,15 +970,22 @@ export default function AdmissionsDataTable({
                     type="button"
                     className="btn btn-sm btn-outline-primary"
                     style={{ borderRadius: '8px', fontSize: '12px' }}
-                    onClick={() =>
+                    onClick={() => {
+                      clearPendingSearchTimer();
+                      pendingSearchRef.current = null;
                       router.get(
                         '/dashboard',
                         dateFrom || dateTo
                           ? { date_from: dateFrom, date_to: dateTo }
                           : { all_dates: 1 },
-                        { preserveScroll: true }
-                      )
-                    }
+                        {
+                          only: ['admissions', 'counts', 'filters', 'consultantOptions'],
+                          preserveState: true,
+                          preserveScroll: true,
+                          showProgress: false,
+                        }
+                      );
+                    }}
                     title="Fetch selected Admission Date range from database"
                   >
                     <i className="bi bi-cloud-arrow-down me-1"></i> Query Range
@@ -899,7 +994,20 @@ export default function AdmissionsDataTable({
                     type="button"
                     className="btn btn-sm btn-light border text-secondary"
                     style={{ borderRadius: '8px', fontSize: '12px' }}
-                    onClick={() => router.get('/dashboard', {}, { preserveScroll: true })}
+                    onClick={() => {
+                      clearPendingSearchTimer();
+                      pendingSearchRef.current = null;
+                      router.get(
+                        '/dashboard',
+                        {},
+                        {
+                          only: ['admissions', 'counts', 'filters', 'consultantOptions'],
+                          preserveState: true,
+                          preserveScroll: true,
+                          showProgress: false,
+                        }
+                      );
+                    }}
                   >
                     This Month
                   </button>
@@ -911,7 +1019,10 @@ export default function AdmissionsDataTable({
       </div>
 
       {/* 3A. Mobile & Tablet Card View (< 1200px) */}
-      <div className="d-xl-none p-2 p-md-3 bg-light-subtle">
+      <div
+        className="d-xl-none p-2 p-md-3 bg-light-subtle"
+        style={{ opacity: isTableLoading ? 0.65 : 1, transition: 'opacity 0.15s ease' }}
+      >
         {paginatedItems.length === 0 ? (
           <div className="text-center py-4 text-muted">
             <i className="bi bi-search-heart text-secondary fs-1 d-block mb-2 opacity-50"></i>
@@ -1036,13 +1147,16 @@ export default function AdmissionsDataTable({
       </div>
 
       {/* 3B. The Dynamic Interactive DataTable (>= 1200px) */}
-      <div className="table-responsive d-none d-xl-block">
+      <div
+        className="table-responsive d-none d-xl-block"
+        style={{ opacity: isTableLoading ? 0.65 : 1, transition: 'opacity 0.15s ease' }}
+      >
         <table className="table table-hover align-middle mb-0 fg-fit-table" style={{ fontSize: '13px' }}>
           <thead className="table-light text-muted small text-uppercase" style={{ letterSpacing: '0.04em', fontSize: '11px' }}>
             <tr>
               <th
                 style={{ width: '23%' }}
-                aria-sort={sortField === 'patient_name' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                aria-sort={sortField === 'patient_name' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}
                 className={sortField === 'patient_name' ? 'bg-primary-subtle text-primary' : ''}
               >
                 <button
@@ -1058,7 +1172,7 @@ export default function AdmissionsDataTable({
 
               <th
                 style={{ width: '17%' }}
-                aria-sort={sortField === 'admission_at' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                aria-sort={sortField === 'admission_at' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}
                 className={sortField === 'admission_at' ? 'bg-primary-subtle text-primary' : ''}
               >
                 <button
@@ -1074,7 +1188,7 @@ export default function AdmissionsDataTable({
 
               <th
                 style={{ width: '19%' }}
-                aria-sort={sortField === 'consultant' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                aria-sort={sortField === 'consultant' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}
                 className={sortField === 'consultant' ? 'bg-primary-subtle text-primary' : ''}
               >
                 <button
@@ -1090,7 +1204,7 @@ export default function AdmissionsDataTable({
 
               <th
                 style={{ width: '15%' }}
-                aria-sort={sortField === 'format' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                aria-sort={sortField === 'format' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}
                 className={sortField === 'format' ? 'bg-primary-subtle text-primary' : ''}
               >
                 <button
@@ -1106,7 +1220,7 @@ export default function AdmissionsDataTable({
 
               <th
                 style={{ width: '10%' }}
-                aria-sort={sortField === 'status' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                aria-sort={sortField === 'status' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}
                 className={sortField === 'status' ? 'bg-primary-subtle text-primary' : ''}
               >
                 <button
