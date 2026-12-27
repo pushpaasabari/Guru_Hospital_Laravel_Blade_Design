@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import StaffSelect, { ClinicalStaffMember } from '../../Components/StaffSelect';
-import { toUpperCaseValue } from '../../utils/inputNormalizers';
+import { parseBoundedInt, sanitizePayloadDeep, toUpperCaseValue } from '../../utils/inputNormalizers';
 import { joinMultiValues, parseMultiValues } from '../../utils/multiSelect';
 import { getClinicalTeamLabels, isNaturalDeliveryCase } from '../../utils/deliveryMode';
 import { isNonSurgicalWorkflow } from '../../utils/dischargeFormatter';
@@ -742,18 +742,27 @@ export default function AdmissionsSurgery({
 
   const submitStage = (step: 'stay' | 'discharge', e: React.FormEvent) => {
     e.preventDefault();
-    transform((current) => ({
-      ...current,
-      ...(isMedical
-        ? {
-            surgeon: '',
-            assisted_surgeon: '',
-            stent_removal_date: '',
-          }
-        : {}),
-      postoperative_orders: serializeOrders(orderRows),
-      next_step: step,
-    }));
+    const formEl = document.getElementById('surgeryForm') as HTMLFormElement | null;
+    if (formEl && !formEl.reportValidity()) {
+      return;
+    }
+    transform((current) =>
+      sanitizePayloadDeep(
+        {
+          ...current,
+          ...(isMedical
+            ? {
+                surgeon: '',
+                assisted_surgeon: '',
+                stent_removal_date: '',
+              }
+            : {}),
+          postoperative_orders: serializeOrders(orderRows),
+          next_step: step,
+        },
+        new Set(['procedure_note', 'incision', 'findings', 'complications', 'specimen', 'drain', 'postoperative_orders', 'post_operative_diagnosis'])
+      )
+    );
     put(`/admissions/${admission.id}/surgery`);
   };
 
@@ -1430,12 +1439,15 @@ export default function AdmissionsSurgery({
                 <label className="form-label">Blood Loss (ml)</label>
                 <input
                   type="number"
+                  min={0}
+                  max={20000}
                   step="0.1"
-                  className="form-control"
+                  className={`form-control ${errors.blood_loss_ml ? 'is-invalid' : ''}`}
                   value={data.blood_loss_ml}
                   onChange={(e) => setData('blood_loss_ml', e.target.value)}
                   placeholder="e.g. 350"
                 />
+                {errors.blood_loss_ml && <div className="invalid-feedback">{errors.blood_loss_ml}</div>}
                 <div className="d-flex flex-wrap gap-1 mt-1">
                   {['10', '25', '150', '350'].map((ml) => (
                     <button
@@ -1638,11 +1650,15 @@ export default function AdmissionsSurgery({
                               </label>
                               <input
                                 type="date"
-                                className="form-control fw-bold border-warning"
+                                min={data.procedure_at ? data.procedure_at.slice(0, 10) : undefined}
+                                className={`form-control fw-bold border-warning ${errors.stent_removal_date ? 'is-invalid' : ''}`}
                                 value={data.stent_removal_date || ''}
                                 onChange={(e) => setData('stent_removal_date', e.target.value)}
                                 required={hasStent}
                               />
+                              {errors.stent_removal_date && (
+                                <div className="invalid-feedback">{errors.stent_removal_date}</div>
+                              )}
                               <div className="form-text text-muted small">
                                 Target date when DJ Stent must be removed at hospital.
                               </div>
@@ -1931,7 +1947,10 @@ export default function AdmissionsSurgery({
                           max="10"
                           className="form-control"
                           value={baby.apgar_1_min ?? ''}
-                          onChange={(e) => updateBaby(idx, 'apgar_1_min', e.target.value ? parseInt(e.target.value) : undefined)}
+                          onChange={(e) => {
+                            const next = parseBoundedInt(e.target.value, 0, 10);
+                            updateBaby(idx, 'apgar_1_min', next ?? undefined);
+                          }}
                           placeholder="0-10"
                         />
                       </div>
@@ -1944,7 +1963,10 @@ export default function AdmissionsSurgery({
                           max="10"
                           className="form-control"
                           value={baby.apgar_5_min ?? ''}
-                          onChange={(e) => updateBaby(idx, 'apgar_5_min', e.target.value ? parseInt(e.target.value) : undefined)}
+                          onChange={(e) => {
+                            const next = parseBoundedInt(e.target.value, 0, 10);
+                            updateBaby(idx, 'apgar_5_min', next ?? undefined);
+                          }}
                           placeholder="0-10"
                         />
                       </div>

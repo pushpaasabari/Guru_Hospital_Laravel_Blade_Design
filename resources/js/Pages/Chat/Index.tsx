@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import { formatDateTime } from '../../utils/dateFormatter';
+import { isSafeUrl } from '../../utils/inputNormalizers';
 
 interface ChatAttachmentItem {
   id: number;
@@ -593,7 +594,7 @@ export default function Index({
                                         className="btn p-0 border-0 d-block mb-2 w-100 text-start"
                                       >
                                         <img
-                                          src={att.inline_url}
+                                          src={isSafeUrl(att.inline_url) ? att.inline_url : undefined}
                                           alt={att.original_name}
                                           className="img-fluid rounded-2 border"
                                           style={{ maxHeight: 210, objectFit: 'cover' }}
@@ -623,13 +624,15 @@ export default function Index({
                                             <i className="bi bi-eye"></i>
                                           </button>
                                         )}
-                                        <a
-                                          href={att.download_url}
-                                          className={`btn btn-sm py-0 px-2 ${isMine ? 'btn-light text-dark' : 'btn-dark text-white'}`}
-                                          title="Download file"
-                                        >
-                                          <i className="bi bi-download"></i>
-                                        </a>
+                                        {isSafeUrl(att.download_url) && (
+                                          <a
+                                            href={att.download_url}
+                                            className={`btn btn-sm py-0 px-2 ${isMine ? 'btn-light text-dark' : 'btn-dark text-white'}`}
+                                            title="Download file"
+                                          >
+                                            <i className="bi bi-download"></i>
+                                          </a>
+                                        )}
                                       </div>
                                     </div>
                                   </div>
@@ -880,9 +883,11 @@ export default function Index({
               <div className="modal-header">
                 <h6 className="modal-title fw-bold text-truncate">{previewAttachment.original_name}</h6>
                 <div className="d-flex align-items-center gap-2">
-                  <a href={previewAttachment.download_url} className="btn btn-dark btn-sm">
-                    <i className="bi bi-download me-1"></i> Download ({previewAttachment.size_formatted})
-                  </a>
+                  {isSafeUrl(previewAttachment.download_url) && (
+                    <a href={previewAttachment.download_url} className="btn btn-dark btn-sm">
+                      <i className="bi bi-download me-1"></i> Download ({previewAttachment.size_formatted})
+                    </a>
+                  )}
                   <button
                     type="button"
                     className="btn-close"
@@ -892,7 +897,9 @@ export default function Index({
                 </div>
               </div>
               <div className="modal-body text-center bg-light p-3">
-                {previewAttachment.is_image ? (
+                {!isSafeUrl(previewAttachment.inline_url) ? (
+                  <div className="text-muted py-4">Attachment preview unavailable.</div>
+                ) : previewAttachment.is_image ? (
                   <img
                     src={previewAttachment.inline_url}
                     alt={previewAttachment.original_name}

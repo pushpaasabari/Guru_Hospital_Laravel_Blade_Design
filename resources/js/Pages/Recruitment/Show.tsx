@@ -830,11 +830,11 @@ export default function RecruitmentShow({
                 <div className="col-12 fw-semibold small text-uppercase text-muted">Anthropometry, Vitals &amp; Sensory Exam</div>
                 <div className="col-6 col-sm-4 col-md-3 col-xl-2">
                   <label className="form-label small">Height (cm)</label>
-                  <input type="number" step="0.1" className="form-control form-control-sm" disabled={!permissions.can_assess_fitness} value={fitnessForm.data.fitness_height_cm} onChange={(e) => fitnessForm.setData('fitness_height_cm', e.target.value)} />
+                  <input type="number" step="0.1" min={50} max={250} className="form-control form-control-sm" disabled={!permissions.can_assess_fitness} value={fitnessForm.data.fitness_height_cm} onChange={(e) => fitnessForm.setData('fitness_height_cm', e.target.value)} />
                 </div>
                 <div className="col-6 col-sm-4 col-md-3 col-xl-2">
                   <label className="form-label small">Weight (kg)</label>
-                  <input type="number" step="0.1" className="form-control form-control-sm" disabled={!permissions.can_assess_fitness} value={fitnessForm.data.fitness_weight_kg} onChange={(e) => fitnessForm.setData('fitness_weight_kg', e.target.value)} />
+                  <input type="number" step="0.1" min={20} max={300} className="form-control form-control-sm" disabled={!permissions.can_assess_fitness} value={fitnessForm.data.fitness_weight_kg} onChange={(e) => fitnessForm.setData('fitness_weight_kg', e.target.value)} />
                 </div>
                 <div className="col-6 col-sm-4 col-md-3 col-xl-2">
                   <label className="form-label small">BMI (Auto)</label>
@@ -1065,7 +1065,7 @@ export default function RecruitmentShow({
               </div>
               <div className="col-md-4">
                 <label className="form-label">Monthly Gross Salary (Rs.)</label>
-                <input type="number" step="100" className="form-control" disabled={!permissions.can_manage} value={appointmentForm.data.offered_salary} onChange={(e) => appointmentForm.setData('offered_salary', e.target.value)} />
+                <input type="number" step="100" min={0} max={9999999} className="form-control" disabled={!permissions.can_manage} value={appointmentForm.data.offered_salary} onChange={(e) => appointmentForm.setData('offered_salary', e.target.value)} />
               </div>
               <div className="col-md-3">
                 <label className="form-label required">Appointment Date</label>
@@ -1073,7 +1073,7 @@ export default function RecruitmentShow({
               </div>
               <div className="col-md-3">
                 <label className="form-label">Expected Joining Date</label>
-                <input type="date" className="form-control" disabled={!permissions.can_manage} value={appointmentForm.data.expected_joining_date} onChange={(e) => appointmentForm.setData('expected_joining_date', e.target.value)} />
+                <input type="date" min={appointmentForm.data.appointment_date || undefined} className="form-control" disabled={!permissions.can_manage} value={appointmentForm.data.expected_joining_date} onChange={(e) => appointmentForm.setData('expected_joining_date', e.target.value)} />
               </div>
               <div className="col-md-3">
                 <label className="form-label">Assigned Shift</label>

@@ -15,9 +15,9 @@ trait HasInsuranceValidationRules
             'policy_number' => ['nullable', 'required_if:payment_mode,Insurance', 'string', 'max:100'],
             'pre_auth_no' => ['nullable', 'string', 'max:100'],
             'pre_auth_status' => ['nullable', Rule::in(['Pending', 'Approved', 'Enhancement Requested', 'Rejected'])],
-            'approved_amount' => ['nullable', 'numeric', 'min:0'],
+            'approved_amount' => ['nullable', 'numeric', 'min:0', 'max:100000000'],
             'policy_holder_name' => ['nullable', 'string', 'max:160'],
-            'policy_holder_relation' => ['nullable', 'string', 'max:60'],
+            'policy_holder_relation' => ['nullable', Rule::in(['Self', 'Spouse', 'Child', 'Parent', 'Other'])],
             'policy_validity' => ['nullable', 'date'],
         ];
     }

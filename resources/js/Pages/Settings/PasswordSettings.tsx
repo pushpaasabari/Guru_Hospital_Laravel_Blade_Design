@@ -448,7 +448,12 @@ export default function PasswordSettings({ account, securityStatus }: Props) {
                     <label className="form-label required fw-semibold">Confirm New Password</label>
                     <input
                       type={showNewPwd ? 'text' : 'password'}
-                      className="form-control"
+                      className={`form-control ${
+                        (data.new_password_confirmation && data.new_password_confirmation !== data.new_password) ||
+                        errors.new_password_confirmation
+                          ? 'is-invalid'
+                          : ''
+                      }`}
                       minLength={8}
                       value={data.new_password_confirmation}
                       onChange={(e) => setData('new_password_confirmation', e.target.value)}
@@ -457,6 +462,12 @@ export default function PasswordSettings({ account, securityStatus }: Props) {
                       required
                       autoComplete="new-password"
                     />
+                    {data.new_password_confirmation && data.new_password_confirmation !== data.new_password && (
+                      <div className="text-danger small mt-1">Passwords do not match.</div>
+                    )}
+                    {errors.new_password_confirmation && (
+                      <div className="text-danger small mt-1">{errors.new_password_confirmation}</div>
+                    )}
                   </div>
                 </div>
 

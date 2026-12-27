@@ -10,7 +10,7 @@ import QuickAddDropdownModal, {
   QuickAddDropdownConfig,
   SavedDropdownOption,
 } from '../../Components/QuickAddDropdownModal';
-import { defaultMrdFromIp, resolveMrdNo, toUpperCaseValue } from '../../utils/inputNormalizers';
+import { defaultMrdFromIp, resolveMrdNo, sanitizePayloadDeep, toUpperCaseValue } from '../../utils/inputNormalizers';
 import { isNonSurgicalWorkflow } from '../../utils/dischargeFormatter';
 import { openDocumentPreview } from '../../utils/documentPreviewModal';
 import { formatDate } from '../../utils/dateFormatter';
@@ -395,11 +395,20 @@ export default function AdmissionsDischarge({
 
   const submitWithStep = (step: 'download_ds' | 'download_pack' | 'preview' | 'stay', e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    transform((current) => ({
-      ...current,
-      medication_orders: serializeMedications(medRows),
-      next_step: step,
-    }));
+    const formEl = document.getElementById('dischargeForm') as HTMLFormElement | null;
+    if (formEl && !formEl.reportValidity()) {
+      return;
+    }
+    transform((current) =>
+      sanitizePayloadDeep(
+        {
+          ...current,
+          medication_orders: serializeMedications(medRows),
+          next_step: step,
+        },
+        new Set(['clinical_history', 'examination', 'treatment_course', 'discharge_condition', 'medication_orders', 'discharge_advice', 'follow_up'])
+      )
+    );
     put(`/admissions/${admission.id}/discharge`);
   };
 
@@ -464,6 +473,7 @@ export default function AdmissionsDischarge({
                 <label className="form-label required">Discharge Date &amp; Time</label>
                 <input
                   type="datetime-local"
+                  min={admission.admission_at ? admission.admission_at.slice(0, 16) : undefined}
                   className={`form-control ${errors.discharge_at ? 'is-invalid' : ''}`}
                   value={data.discharge_at}
                   onChange={(e) => setData('discharge_at', e.target.value)}
@@ -890,10 +900,12 @@ export default function AdmissionsDischarge({
                 </label>
                 <input
                   type="date"
-                  className="form-control fw-bold"
+                  min={admission.procedure_at ? admission.procedure_at.slice(0, 10) : undefined}
+                  className={`form-control fw-bold ${errors.suture_removal_date ? 'is-invalid' : ''}`}
                   value={data.suture_removal_date}
                   onChange={(e) => setData('suture_removal_date', e.target.value)}
                 />
+                {errors.suture_removal_date && <div className="invalid-feedback">{errors.suture_removal_date}</div>}
                 <div className="form-text text-muted small">Rendered in bold in the official discharge summary.</div>
               </div>
 
@@ -904,10 +916,12 @@ export default function AdmissionsDischarge({
                   </label>
                   <input
                     type="date"
-                    className="form-control fw-bold border-warning"
+                    min={admission.procedure_at ? admission.procedure_at.slice(0, 10) : undefined}
+                    className={`form-control fw-bold border-warning ${errors.stent_removal_date ? 'is-invalid' : ''}`}
                     value={data.stent_removal_date}
                     onChange={(e) => setData('stent_removal_date', e.target.value)}
                   />
+                  {errors.stent_removal_date && <div className="invalid-feedback">{errors.stent_removal_date}</div>}
                   <div className="form-text text-muted small">
                     Loaded from Stage 4 (or auto-calculated from Procedure Date when template includes stent removal days).
                   </div>

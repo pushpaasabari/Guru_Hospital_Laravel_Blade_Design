@@ -790,7 +790,7 @@ export default function AdmissionsDataTable({
     if (sortedItems.length === 0) return;
     const csvCell = (val?: string | number | null) => {
       const raw = String(val ?? '');
-      const safe = /^[=+\-@\t\r]/.test(raw) && !/^-[0-9]+(?:\.[0-9]+)?$/.test(raw) ? `'${raw}` : raw;
+      const safe = /^[\s]*[=+\-@\t\r]/.test(raw) && !/^-[0-9]+(?:\.[0-9]+)?$/.test(raw) ? `'${raw}` : raw;
       return `"${safe.replace(/"/g, '""')}"`;
     };
     const headers = [

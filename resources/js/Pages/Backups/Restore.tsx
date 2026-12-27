@@ -265,10 +265,12 @@ export default function Restore({ backups, settings, stats }: Props) {
                 </label>
                 <input
                   type="text"
+                  pattern="RESTORE"
+                  title="Type RESTORE in uppercase to confirm"
                   className={`form-control font-monospace ${uploadForm.errors.confirm_text ? 'is-invalid' : ''}`}
                   placeholder="RESTORE"
                   value={uploadForm.data.confirm_text}
-                  onChange={(e) => uploadForm.setData('confirm_text', e.target.value)}
+                  onChange={(e) => uploadForm.setData('confirm_text', e.target.value.trim().toUpperCase())}
                   required
                 />
                 {uploadForm.errors.confirm_text && (
@@ -455,10 +457,12 @@ export default function Restore({ backups, settings, stats }: Props) {
                   </label>
                   <input
                     type="text"
+                    pattern="RESTORE"
+                    title="Type RESTORE in uppercase to confirm"
                     className={`form-control font-monospace ${storedForm.errors.confirm_text ? 'is-invalid' : ''}`}
                     placeholder="RESTORE"
                     value={storedForm.data.confirm_text}
-                    onChange={(e) => storedForm.setData('confirm_text', e.target.value)}
+                    onChange={(e) => storedForm.setData('confirm_text', e.target.value.trim().toUpperCase())}
                     required
                   />
                   {storedForm.errors.confirm_text && (

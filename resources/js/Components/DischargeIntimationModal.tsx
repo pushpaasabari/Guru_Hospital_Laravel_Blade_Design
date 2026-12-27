@@ -98,10 +98,12 @@ export default function DischargeIntimationModal({
       textArea.value = messageText;
       document.body.appendChild(textArea);
       textArea.select();
-      document.execCommand('copy');
+      const ok = document.execCommand('copy');
       document.body.removeChild(textArea);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 3000);
+      if (ok) {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 3000);
+      }
     }
   };
 
@@ -111,8 +113,7 @@ export default function DischargeIntimationModal({
       setLinkCopied(true);
       setTimeout(() => setLinkCopied(false), 3000);
     } catch {
-      setLinkCopied(true);
-      setTimeout(() => setLinkCopied(false), 3000);
+      setLinkCopied(false);
     }
   };
 

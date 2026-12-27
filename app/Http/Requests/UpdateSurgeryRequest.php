@@ -34,7 +34,7 @@ class UpdateSurgeryRequest extends FormRequest
             'incision' => ['nullable', 'string', 'max:5000'],
             'findings' => ['nullable', 'string', 'max:10000'],
             'complications' => ['nullable', 'string', 'max:5000'],
-            'blood_loss_ml' => ['nullable', 'numeric', 'min:0'],
+            'blood_loss_ml' => ['nullable', 'numeric', 'min:0', 'max:20000'],
             'specimen' => ['nullable', 'string', 'max:2000'],
             'drain' => ['nullable', 'string', 'max:2000'],
             'postoperative_orders' => ['nullable', 'string', 'max:10000'],

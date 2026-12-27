@@ -100,5 +100,28 @@ class AdmissionInputNormalizer
 
         return ($digits === null || $digits === '') ? null : $digits;
     }
+
+    /**
+     * Strip invisible ASCII control and zero-width characters while keeping clinical math characters (<, >, =).
+     * Preserves newlines when $multiline is true.
+     */
+    public static function stripControlChars(?string $value, bool $multiline = false): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $cleaned = preg_replace('/[\x{200B}-\x{200D}\x{FEFF}]+/u', '', $value) ?? $value;
+        if ($multiline) {
+            $cleaned = str_replace(["\r\n", "\r"], "\n", $cleaned);
+            $cleaned = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]+/', '', $cleaned) ?? $cleaned;
+        } else {
+            $cleaned = preg_replace('/[\x00-\x1F\x7F]+/', ' ', $cleaned) ?? $cleaned;
+        }
+
+        $trimmed = trim($cleaned);
+
+        return $trimmed === '' ? null : $trimmed;
+    }
 }
 

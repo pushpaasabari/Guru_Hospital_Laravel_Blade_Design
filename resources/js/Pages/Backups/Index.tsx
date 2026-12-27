@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import Pagination from '../../Components/Pagination';
+import { parseBoundedInt, validateEmailList } from '../../utils/inputNormalizers';
 
 interface BackupSettings {
   enabled: boolean;
@@ -512,11 +513,17 @@ export default function Index({ settings, backups, stats }: Props) {
                 </label>
                 <input
                   type="text"
+                  maxLength={1000}
                   className={`form-control ${errors.email_recipients ? 'is-invalid' : ''}`}
                   placeholder="admin@guruhospital.org, medicaldirector@guruhospital.org"
                   value={data.email_recipients}
                   onChange={(e) => setData('email_recipients', e.target.value)}
                 />
+                {data.email_recipients.trim() && !validateEmailList(data.email_recipients).valid && (
+                  <div className="text-danger small mt-1">
+                    Invalid email address(es): {validateEmailList(data.email_recipients).invalid.join(', ')}
+                  </div>
+                )}
                 {errors.email_recipients && (
                   <div className="invalid-feedback">{errors.email_recipients}</div>
                 )}
@@ -666,11 +673,17 @@ export default function Index({ settings, backups, stats }: Props) {
                       type="number"
                       min={1}
                       max={365}
-                      className="form-control"
+                      className={`form-control ${errors.local_retention_days ? 'is-invalid' : ''}`}
                       value={data.local_retention_days}
-                      onChange={(e) => setData('local_retention_days', Number(e.target.value) || 14)}
+                      onChange={(e) => {
+                        const parsed = parseBoundedInt(e.target.value, 1, 365);
+                        setData('local_retention_days', parsed ?? 1);
+                      }}
                       required
                     />
+                    {errors.local_retention_days && (
+                      <div className="invalid-feedback">{errors.local_retention_days}</div>
+                    )}
                     <div className="form-text">
                       Older local archives are automatically pruned while always preserving your most recent successful backup.
                     </div>

@@ -279,7 +279,7 @@ class DatabaseBackupController extends Controller
 
         $validated = $request->validate([
             'archive_password' => ['nullable', 'string', 'max:200'],
-            'admin_password' => ['required', 'string'],
+            'admin_password' => ['required', 'string', 'max:128'],
             'confirm_text' => ['required', 'in:RESTORE'],
         ], [
             'confirm_text.in' => 'Type RESTORE in uppercase to confirm replacing the live database.',
@@ -326,7 +326,7 @@ class DatabaseBackupController extends Controller
         $validated = $request->validate([
             'backup_file' => ['required', 'file', "max:{$maxKb}"],
             'archive_password' => ['nullable', 'string', 'max:200'],
-            'admin_password' => ['required', 'string'],
+            'admin_password' => ['required', 'string', 'max:128'],
             'confirm_text' => ['required', 'in:RESTORE'],
         ], [
             'confirm_text.in' => 'Type RESTORE in uppercase to confirm replacing the live database.',

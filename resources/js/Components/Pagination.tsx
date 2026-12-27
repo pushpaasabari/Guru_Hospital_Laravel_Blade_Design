@@ -1,4 +1,5 @@
 import { Link } from '@inertiajs/react';
+import { isSafeUrl } from '../utils/inputNormalizers';
 
 export interface PaginationLink {
   url: string | null;
@@ -28,13 +29,14 @@ export default function Pagination({ links }: PaginationProps) {
         <ul className="pagination pagination-sm mb-0">
           {links.map((link, idx) => {
             const label = formatPaginationLabel(link.label);
+            const safeUrl = link.url && isSafeUrl(link.url) ? link.url : null;
             return (
               <li
                 key={idx}
-                className={`page-item ${link.active ? 'active' : ''} ${!link.url ? 'disabled' : ''}`}
+                className={`page-item ${link.active ? 'active' : ''} ${!safeUrl ? 'disabled' : ''}`}
               >
-                {link.url ? (
-                  <Link href={link.url} prefetch className="page-link" preserveScroll>
+                {safeUrl ? (
+                  <Link href={safeUrl} prefetch className="page-link" preserveScroll>
                     {label}
                   </Link>
                 ) : (

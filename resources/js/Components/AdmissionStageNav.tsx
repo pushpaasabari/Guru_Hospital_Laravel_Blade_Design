@@ -88,15 +88,15 @@ export default function AdmissionStageNav({ currentStage, admission }: Admission
       {/* Patient Clinical Banner (When editing existing admission) */}
       {admission && (
         <div className="card border-0 shadow-sm mb-2">
-          <div className="card-body p-2 p-md-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
-            <div className="d-flex align-items-center gap-3">
+          <div className="card-body p-2 p-md-3 d-flex flex-column flex-md-row align-items-stretch align-items-md-center justify-content-between gap-2">
+            <div className="d-flex align-items-center gap-3 flex-grow-1 min-w-0">
               <div
                 className="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center fw-bold flex-shrink-0"
                 style={{ width: '42px', height: '42px', fontSize: '1.1rem' }}
               >
                 {getPatientNameInitial(admission.patient_name)}
               </div>
-              <div>
+              <div className="min-w-0">
                 <div className="d-flex align-items-center gap-2 flex-wrap">
                   <h5 className="fw-bold mb-0 text-dark">{admission.patient_name || 'Patient Record'}</h5>
                   {admission.sex && (
@@ -148,11 +148,11 @@ export default function AdmissionStageNav({ currentStage, admission }: Admission
               </div>
             </div>
 
-            <div className="d-flex gap-2 w-100 w-sm-auto justify-content-sm-end">
+            <div className="d-flex gap-2 flex-shrink-0 align-self-md-center">
               <button
                 type="button"
                 onClick={() => openDocumentPreview(admission.id)}
-                className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center justify-content-center gap-1 flex-grow-1 flex-sm-grow-0"
+                className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center justify-content-center gap-1 flex-grow-1 flex-md-grow-0 text-nowrap"
               >
                 <i className="bi bi-file-earmark-text"></i>
                 <span>Preview Document Pack</span>

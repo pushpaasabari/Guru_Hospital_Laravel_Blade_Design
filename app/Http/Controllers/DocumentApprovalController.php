@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Admission;
 use App\Models\DocumentApproval;
 use App\Services\AuditService;
+use App\Support\SecurityInputSanitizer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -15,7 +16,12 @@ class DocumentApprovalController extends Controller
     {
         $this->authorize('submitForReview', $admission);
 
-        DB::transaction(function () use ($admission, $request) {
+        $validated = $request->validate([
+            'notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+        $notes = SecurityInputSanitizer::cleanNullableMultilineText($validated['notes'] ?? null, 2000);
+
+        DB::transaction(function () use ($admission, $request, $notes) {
             $admission->update([
                 'status' => 'ready_for_review',
                 'submitted_for_review_at' => now(),
@@ -26,7 +32,7 @@ class DocumentApprovalController extends Controller
                 'action' => 'submitted_for_review',
                 'performed_by' => $request->user()->id,
                 'user_role' => $request->user()->role,
-                'notes_or_correction_reason' => $request->input('notes'),
+                'notes_or_correction_reason' => $notes,
                 'ip_address' => $request->ip(),
                 'created_at' => now(),
             ]);
@@ -46,7 +52,13 @@ class DocumentApprovalController extends Controller
     {
         $this->authorize('approve', $admission);
 
-        DB::transaction(function () use ($admission, $request) {
+        $validated = $request->validate([
+            'approval_notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+        $approvalNotes = SecurityInputSanitizer::cleanNullableMultilineText($validated['approval_notes'] ?? null, 2000)
+            ?? 'Clinically reviewed and approved.';
+
+        DB::transaction(function () use ($admission, $request, $approvalNotes) {
             $admission->update([
                 'status' => 'approved',
                 'approved_by' => $request->user()->id,
@@ -59,7 +71,7 @@ class DocumentApprovalController extends Controller
                 'action' => 'approved',
                 'performed_by' => $request->user()->id,
                 'user_role' => $request->user()->role,
-                'notes_or_correction_reason' => $request->input('approval_notes', 'Clinically reviewed and approved.'),
+                'notes_or_correction_reason' => $approvalNotes,
                 'ip_address' => $request->ip(),
                 'created_at' => now(),
             ]);
@@ -87,7 +99,7 @@ class DocumentApprovalController extends Controller
             'correction_reason' => ['required', 'string', 'max:2000'],
         ]);
 
-        $reason = $request->input('correction_reason');
+        $reason = SecurityInputSanitizer::cleanMultilineText((string) $request->input('correction_reason'), 2000);
 
         DB::transaction(function () use ($admission, $reason, $request) {
             $admission->update([

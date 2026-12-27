@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { formatDateTime } from '../utils/dateFormatter';
+import { isSafeUrl } from '../utils/inputNormalizers';
 import WhatsappFormattedText from './WhatsappFormattedText';
 import {
   formatWhatsAppPhoneDisplay,
@@ -585,10 +586,10 @@ export default function WhatsappBulkGreetingsTab({
                 {activeBroadcast.attachment_name && (
                   <span className="badge bg-light text-dark border d-inline-flex align-items-center gap-1">
                     {activeBroadcast.attachment_is_image &&
-                      activeBroadcast.attachment_url &&
-                      !failedPreviewUrls[activeBroadcast.attachment_url] && (
+                      isSafeUrl(activeBroadcast.attachment_url) &&
+                      !failedPreviewUrls[activeBroadcast.attachment_url!] && (
                         <img
-                          src={activeBroadcast.attachment_url}
+                          src={activeBroadcast.attachment_url!}
                           alt={activeBroadcast.attachment_name}
                           onError={() =>
                             setFailedPreviewUrls((p) => ({ ...p, [activeBroadcast.attachment_url!]: true }))
@@ -1230,7 +1231,7 @@ export default function WhatsappBulkGreetingsTab({
                               title="Click to preview greeting card"
                             >
                               <img
-                                src={b.attachment_url}
+                                src={isSafeUrl(b.attachment_url) ? b.attachment_url! : undefined}
                                 alt={b.attachment_name}
                                 onError={() =>
                                   setFailedPreviewUrls((p) => ({ ...p, [b.attachment_url!]: true }))
@@ -1241,8 +1242,8 @@ export default function WhatsappBulkGreetingsTab({
                             </button>
                           )}
                           <div className="small text-primary text-break">
-                            {b.attachment_url ? (
-                              <a href={b.attachment_url} target="_blank" rel="noreferrer" className="text-primary text-decoration-none">
+                            {isSafeUrl(b.attachment_url) ? (
+                              <a href={b.attachment_url!} target="_blank" rel="noreferrer" className="text-primary text-decoration-none">
                                 <i className={`bi ${b.attachment_is_image ? 'bi-image' : 'bi-paperclip'} me-1`}></i>
                                 {b.attachment_name}
                               </a>

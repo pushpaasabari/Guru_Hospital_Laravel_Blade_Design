@@ -513,7 +513,13 @@ export default function Login({
                           id="forgot_confirm_password"
                           type={showConfirmPwd ? 'text' : 'password'}
                           minLength={8}
-                          className="form-control"
+                          className={`form-control ${
+                            (forgotForm.data.new_password_confirmation &&
+                              forgotForm.data.new_password_confirmation !== forgotForm.data.new_password) ||
+                            forgotForm.errors.new_password_confirmation
+                              ? 'is-invalid'
+                              : ''
+                          }`}
                           placeholder="Re-enter new password"
                           value={forgotForm.data.new_password_confirmation}
                           onChange={(e) =>
@@ -531,6 +537,13 @@ export default function Login({
                           <i className={`bi ${showConfirmPwd ? 'bi-eye-slash' : 'bi-eye'}`}></i>
                         </button>
                       </div>
+                      {forgotForm.data.new_password_confirmation &&
+                        forgotForm.data.new_password_confirmation !== forgotForm.data.new_password && (
+                          <div className="text-danger small mt-1">Passwords do not match.</div>
+                        )}
+                      {forgotForm.errors.new_password_confirmation && (
+                        <div className="text-danger small mt-1">{forgotForm.errors.new_password_confirmation}</div>
+                      )}
                     </div>
 
                     <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2">

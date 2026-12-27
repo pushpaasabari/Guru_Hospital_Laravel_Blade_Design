@@ -11,14 +11,48 @@ trait HasClinicalInputNormalization
      */
     protected function normalizeUppercaseClinicalInputs(): void
     {
+        $multilineFields = [
+            'address',
+            'diagnosis',
+            'clinical_history',
+            'examination',
+            'investigations',
+            'treatment_course',
+            'discharge_condition',
+            'medication_orders',
+            'discharge_advice',
+            'follow_up',
+            'procedure_note',
+            'incision',
+            'findings',
+            'complications',
+            'specimen',
+            'drain',
+            'postoperative_orders',
+            'post_operative_diagnosis',
+        ];
+
         $updates = [];
+
+        foreach ($this->all() as $field => $raw) {
+            if (!is_string($raw) || str_contains((string) $field, 'password')) {
+                continue;
+            }
+            if (in_array($field, ['next_step', 'admission_at', 'procedure_at', 'discharge_at', 'suture_removal_date', 'stent_removal_date', 'policy_validity'], true)) {
+                continue;
+            }
+            $cleaned = AdmissionInputNormalizer::stripControlChars($raw, in_array($field, $multilineFields, true));
+            if ($cleaned !== $raw) {
+                $updates[$field] = $cleaned;
+            }
+        }
 
         foreach (AdmissionInputNormalizer::UPPERCASE_FIELDS as $field) {
             if (!$this->has($field)) {
                 continue;
             }
 
-            $raw = $this->input($field);
+            $raw = array_key_exists($field, $updates) ? $updates[$field] : $this->input($field);
             if (is_array($raw)) {
                 $updates[$field] = AdmissionInputNormalizer::joinMulti($raw, true);
             } elseif (is_string($raw)) {
@@ -27,8 +61,8 @@ trait HasClinicalInputNormalization
         }
 
         if ($this->has('anaesthesia_type')) {
-            $rawAnes = $this->input('anaesthesia_type');
-            if (is_array($rawAnes)) {
+            $rawAnes = array_key_exists('anaesthesia_type', $updates) ? $updates['anaesthesia_type'] : $this->input('anaesthesia_type');
+            if (is_array($rawAnes) || is_string($rawAnes)) {
                 $updates['anaesthesia_type'] = AdmissionInputNormalizer::joinMulti($rawAnes, false);
             }
         }

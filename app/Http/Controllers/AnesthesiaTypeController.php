@@ -52,7 +52,7 @@ class AnesthesiaTypeController extends Controller
             'name' => ['required', 'string', 'max:120', 'unique:anesthesia_types,name'],
             'code' => ['nullable', 'string', 'max:40'],
             'description' => ['nullable', 'string', 'max:255'],
-            'sort_order' => ['nullable', 'integer'],
+            'sort_order' => ['nullable', 'integer', 'min:0', 'max:9999'],
             'is_active' => ['boolean'],
         ]);
 
@@ -88,7 +88,7 @@ class AnesthesiaTypeController extends Controller
             ],
             'code' => ['nullable', 'string', 'max:40'],
             'description' => ['nullable', 'string', 'max:255'],
-            'sort_order' => ['nullable', 'integer'],
+            'sort_order' => ['nullable', 'integer', 'min:0', 'max:9999'],
             'is_active' => ['boolean'],
         ]);
 

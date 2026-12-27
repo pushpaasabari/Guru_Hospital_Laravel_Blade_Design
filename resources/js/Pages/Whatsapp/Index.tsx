@@ -6,7 +6,7 @@ import WhatsappBulkGreetingsTab, { BroadcastSummary } from '../../Components/Wha
 import WhatsappFormattedText from '../../Components/WhatsappFormattedText';
 import { formatDate, formatDateTime } from '../../utils/dateFormatter';
 import { buildDischargeIntimationMessage } from '../../utils/dischargeIntimation';
-import { getPatientNameInitial } from '../../utils/inputNormalizers';
+import { getPatientNameInitial, isSafeUrl } from '../../utils/inputNormalizers';
 import {
   buildFollowUpReminderMessage,
   formatWhatsAppPhoneDisplay,
@@ -637,10 +637,10 @@ export default function Index({
           <div className="bg-white rounded-3 border shadow-sm p-3 p-md-4">
             <div className="row g-3 align-items-center">
               <div className="col-md-auto text-center">
-                {bridgeStatus.status === 'qr' && bridgeStatus.qr_data_url ? (
+                {bridgeStatus.status === 'qr' && isSafeUrl(bridgeStatus.qr_data_url, { allowDataImage: true }) ? (
                   <div className="p-2 bg-white border rounded-3 d-inline-block shadow-sm">
                     <img
-                      src={bridgeStatus.qr_data_url}
+                      src={bridgeStatus.qr_data_url!}
                       alt="Scan WhatsApp QR Code"
                       style={{ width: 220, height: 220 }}
                     />
@@ -913,7 +913,7 @@ export default function Index({
                                 title="Click to view full image"
                               >
                                 <img
-                                  src={msg.attachment_url}
+                                  src={isSafeUrl(msg.attachment_url) ? msg.attachment_url! : undefined}
                                   alt={msg.attachment_name || 'WhatsApp attachment'}
                                   onError={() => markPreviewFailed(msg.attachment_url!)}
                                   className="rounded-2 border d-block"
@@ -936,9 +936,9 @@ export default function Index({
                           )}
                           {!canShowImage && msg.attachment_name && (
                             <div className="fw-semibold text-success mb-1 text-break">
-                              {msg.attachment_url ? (
+                              {isSafeUrl(msg.attachment_url) ? (
                                 <a
-                                  href={msg.attachment_url}
+                                  href={msg.attachment_url!}
                                   target="_blank"
                                   rel="noreferrer"
                                   className="text-success text-decoration-none"
@@ -1011,7 +1011,9 @@ export default function Index({
                       {normalizedDisplay && <span className="text-success fw-normal">({normalizedDisplay})</span>}
                     </label>
                     <input
-                      type="text"
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={40}
                       className="form-control form-control-sm"
                       placeholder="10-digit mobile"
                       value={phone}
@@ -1245,7 +1247,7 @@ export default function Index({
                                     title="Click to preview image"
                                   >
                                     <img
-                                      src={row.attachment_url}
+                                      src={isSafeUrl(row.attachment_url) ? row.attachment_url! : undefined}
                                       alt={row.attachment_name}
                                       onError={() => markPreviewFailed(row.attachment_url!)}
                                       className="rounded-2 border d-block"
@@ -1254,9 +1256,9 @@ export default function Index({
                                   </button>
                                 ) : null}
                                 <div className="small text-primary" style={{ maxWidth: 210, overflowWrap: 'anywhere' }}>
-                                  {row.attachment_url ? (
+                                  {isSafeUrl(row.attachment_url) ? (
                                     <a
-                                      href={row.attachment_url}
+                                      href={row.attachment_url!}
                                       target="_blank"
                                       rel="noreferrer"
                                       className="text-primary text-decoration-none"
@@ -1326,14 +1328,16 @@ export default function Index({
                   {lightboxImage.name}
                 </h6>
                 <div className="d-flex align-items-center gap-2 flex-shrink-0">
-                  <a
-                    href={lightboxImage.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="btn btn-outline-secondary btn-sm py-0 px-2"
-                  >
-                    <i className="bi bi-box-arrow-up-right me-1"></i>Open
-                  </a>
+                  {isSafeUrl(lightboxImage.url) && (
+                    <a
+                      href={lightboxImage.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="btn btn-outline-secondary btn-sm py-0 px-2"
+                    >
+                      <i className="bi bi-box-arrow-up-right me-1"></i>Open
+                    </a>
+                  )}
                   <button
                     type="button"
                     className="btn-close btn-sm m-0"
@@ -1343,12 +1347,14 @@ export default function Index({
                 </div>
               </div>
               <div className="modal-body p-3 bg-dark bg-opacity-10 text-center">
-                <img
-                  src={lightboxImage.url}
-                  alt={lightboxImage.name}
-                  className="img-fluid rounded-2 shadow-sm"
-                  style={{ maxHeight: '72vh', objectFit: 'contain' }}
-                />
+                {isSafeUrl(lightboxImage.url) && (
+                  <img
+                    src={lightboxImage.url}
+                    alt={lightboxImage.name}
+                    className="img-fluid rounded-2 shadow-sm"
+                    style={{ maxHeight: '72vh', objectFit: 'contain' }}
+                  />
+                )}
               </div>
             </div>
           </div>

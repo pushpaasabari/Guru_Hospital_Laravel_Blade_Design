@@ -3,6 +3,7 @@ import { Head, Link, router } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import { downloadReportFile } from '../../utils/reportDownload';
 import { useClinicalWorkflowOptions } from '../../hooks/useClinicalWorkflowOptions';
+import { sanitizeTelHref } from '../../utils/inputNormalizers';
 import { openDocumentPreview } from '../../utils/documentPreviewModal';
 import {
   buildFollowUpReminderMessage,
@@ -288,15 +289,17 @@ function ScheduleEventCard({
 
       <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-1">
         <div>
-          {ev.contact ? (
+          {ev.contact && sanitizeTelHref(ev.contact) ? (
             <a
-              href={`tel:${ev.contact}`}
+              href={sanitizeTelHref(ev.contact)}
               className="btn btn-sm btn-outline-success py-1 px-2"
               style={{ fontSize: '12px' }}
             >
               <i className="bi bi-telephone me-1"></i>
               {ev.contact}
             </a>
+          ) : ev.contact ? (
+            <span className="small text-muted">{ev.contact}</span>
           ) : (
             <span className="small text-muted">No contact no.</span>
           )}

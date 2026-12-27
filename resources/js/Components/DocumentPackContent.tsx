@@ -236,10 +236,21 @@ export default function DocumentPackContent({
 
   useEffect(() => {
     if (isModal) return;
+    const allowedAutoDownloads = new Set([
+      'pack',
+      'discharge-summary',
+      'discharge_summary',
+      'discharge-summary-a4',
+      'discharge_summary_a4',
+      'operation-notes',
+      'operation_notes',
+      'mrd-form',
+      'mrd_form',
+    ]);
     const params = new URLSearchParams(window.location.search);
-    const autoDownload = params.get('auto_download');
-    if (autoDownload) {
-      const downloadUrl = `/admissions/${admission.id}/documents/pdf/${autoDownload}`;
+    const autoDownload = (params.get('auto_download') || '').trim().toLowerCase();
+    if (autoDownload && allowedAutoDownloads.has(autoDownload)) {
+      const downloadUrl = `/admissions/${admission.id}/documents/pdf/${encodeURIComponent(autoDownload)}`;
       const link = document.createElement('a');
       link.href = downloadUrl;
       link.setAttribute('download', '');

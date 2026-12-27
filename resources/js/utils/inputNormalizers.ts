@@ -283,4 +283,127 @@ export function combinePatientNameWithPrefix(prefix: string, name: string): stri
   return cleanPrefix ? `${cleanPrefix} ${cleanName}` : cleanName;
 }
 
+/**
+ * Strip invisible ASCII control and zero-width characters while keeping clinical symbols (<, >, =).
+ * Preserves newlines when `multiline` is true.
+ */
+export function sanitizeTextInput(
+  value: string,
+  options?: { multiline?: boolean; trim?: boolean }
+): string {
+  const multiline = Boolean(options?.multiline);
+  const shouldTrim = options?.trim !== false;
+
+  let cleaned = value.replace(/[\u200B-\u200D\uFEFF]+/g, '');
+  if (multiline) {
+    cleaned = cleaned.replace(/\r\n?/g, '\n').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]+/g, '');
+  } else {
+    cleaned = cleaned.replace(/[\x00-\x1F\x7F]+/g, ' ');
+  }
+
+  return shouldTrim ? cleaned.trim() : cleaned;
+}
+
+/**
+ * Recursively sanitize and trim string values inside a form payload before Inertia submission.
+ * Leaves passwords, Dates, Files, numbers, booleans, and nulls untouched.
+ */
+export function sanitizePayloadDeep<T>(
+  value: T,
+  multilineKeys: ReadonlySet<string> = new Set(),
+  currentKey = ''
+): T {
+  if (typeof value === 'string') {
+    if (currentKey.toLowerCase().includes('password')) {
+      return value;
+    }
+    return sanitizeTextInput(value, { multiline: multilineKeys.has(currentKey), trim: true }) as T;
+  }
+
+  if (Array.isArray(value)) {
+    return value.map((item) => sanitizePayloadDeep(item, multilineKeys, currentKey)) as T;
+  }
+
+  if (
+    value !== null &&
+    typeof value === 'object' &&
+    !(value instanceof Date) &&
+    !(typeof File !== 'undefined' && value instanceof File) &&
+    !(typeof Blob !== 'undefined' && value instanceof Blob)
+  ) {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      out[k] = sanitizePayloadDeep(v, multilineKeys, k);
+    }
+    return out as T;
+  }
+
+  return value;
+}
+
+/**
+ * Check whether a URL is safe to use inside href/src attributes.
+ * Permits relative single-slash paths, http(s) URLs, and optionally base64 PNG/JPEG/WEBP images.
+ */
+export function isSafeUrl(url?: string | null, options?: { allowDataImage?: boolean }): boolean {
+  if (!url) return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+
+  if (options?.allowDataImage && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=\s]+$/i.test(trimmed)) {
+    return true;
+  }
+
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return true;
+  }
+
+  return /^https?:\/\//i.test(trimmed);
+}
+
+/**
+ * Build a safe `tel:` link containing only digits and a leading/inline `+`.
+ */
+export function sanitizeTelHref(contact?: string | null): string {
+  if (!contact) return '';
+  const cleaned = String(contact).replace(/[^\d+]/g, '');
+  return /\d/.test(cleaned) ? `tel:${cleaned}` : '';
+}
+
+/**
+ * Sanitize a server-provided download filename to a safe basename without path separators or control chars.
+ */
+export function sanitizeDownloadFilename(raw?: string | null, fallback = 'download'): string {
+  const cleaned = sanitizeTextInput(String(raw ?? ''), { multiline: false, trim: true })
+    .split(/[\\/]/)
+    .pop() || '';
+  const safe = cleaned.replace(/[<>:"|?*\x00-\x1F\x7F]/g, '_').replace(/^\.+/, '').trim();
+  return safe || fallback;
+}
+
+/**
+ * Validate a comma/semicolon/newline-separated list of email addresses.
+ */
+export function validateEmailList(raw: string): { valid: boolean; invalid: string[] } {
+  const items = raw
+    .split(/[\s,;]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+  const invalid = items.filter((addr) => !emailRegex.test(addr));
+  return { valid: invalid.length === 0, invalid };
+}
+
+/**
+ * Parse an integer string cleanly with explicit radix 10 and optional min/max clamping.
+ */
+export function parseBoundedInt(raw: string, min: number, max: number): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const parsed = Number.parseInt(trimmed, 10);
+  if (!Number.isFinite(parsed)) return null;
+  return Math.min(max, Math.max(min, parsed));
+}
+
+
 

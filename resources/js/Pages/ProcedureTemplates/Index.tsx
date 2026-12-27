@@ -3,6 +3,7 @@ import { Head, Link, router, useForm } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import { COMMON_ICD10_QUICK_LIST } from '../../constants/commonIcd10Codes';
 import { INCISION_PRESETS } from '../../utils/operativeNotesPresets';
+import { sanitizePayloadDeep } from '../../utils/inputNormalizers';
 
 export interface ProcedureTemplateRecord {
   id: number;
@@ -50,7 +51,7 @@ export default function Index({ procedureTemplates, categories, anesthesiaTypes 
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
 
-  const { data, setData, post, put, processing, reset, errors, clearErrors } = useForm({
+  const { data, setData, post, put, transform, processing, reset, errors, clearErrors } = useForm({
     category: categories[0] || 'Obstetrics & Gynaecology',
     name: '',
     procedure_name: '',
@@ -142,6 +143,12 @@ export default function Index({ procedureTemplates, categories, anesthesiaTypes 
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    transform((current) =>
+      sanitizePayloadDeep(
+        current,
+        new Set(['findings', 'procedure_note'])
+      )
+    );
     if (editingTemplate) {
       put(`/procedure-templates/${editingTemplate.id}`, {
         onSuccess: () => {
@@ -652,9 +659,13 @@ export default function Index({ procedureTemplates, categories, anesthesiaTypes 
                     <input
                       type="number"
                       min={0}
+                      max={100000}
                       className={`form-control ${errors.sort_order ? 'is-invalid' : ''}`}
                       value={data.sort_order}
-                      onChange={(e) => setData('sort_order', parseInt(e.target.value, 10) || 0)}
+                      onChange={(e) => {
+                        const parsed = Number.parseInt(e.target.value, 10);
+                        setData('sort_order', Number.isFinite(parsed) ? Math.min(100000, Math.max(0, parsed)) : 0);
+                      }}
                     />
                     {errors.sort_order && (
                       <div className="invalid-feedback">{errors.sort_order}</div>
@@ -944,10 +955,12 @@ export default function Index({ procedureTemplates, categories, anesthesiaTypes 
                     </label>
                     <input
                       type="text"
+                      maxLength={255}
                       className={`form-control ${errors.complications ? 'is-invalid' : ''}`}
                       value={data.complications}
                       onChange={(e) => setData('complications', e.target.value)}
                     />
+                    {errors.complications && <div className="invalid-feedback">{errors.complications}</div>}
                   </div>
 
                   <div className="col-md-4">
@@ -956,10 +969,12 @@ export default function Index({ procedureTemplates, categories, anesthesiaTypes 
                     </label>
                     <input
                       type="text"
+                      maxLength={255}
                       className={`form-control ${errors.specimen ? 'is-invalid' : ''}`}
                       value={data.specimen}
                       onChange={(e) => setData('specimen', e.target.value)}
                     />
+                    {errors.specimen && <div className="invalid-feedback">{errors.specimen}</div>}
                   </div>
 
                   <div className="col-md-4">
@@ -968,10 +983,12 @@ export default function Index({ procedureTemplates, categories, anesthesiaTypes 
                     </label>
                     <input
                       type="text"
+                      maxLength={255}
                       className={`form-control ${errors.drain ? 'is-invalid' : ''}`}
                       value={data.drain}
                       onChange={(e) => setData('drain', e.target.value)}
                     />
+                    {errors.drain && <div className="invalid-feedback">{errors.drain}</div>}
                   </div>
 
                   <div className="col-12">

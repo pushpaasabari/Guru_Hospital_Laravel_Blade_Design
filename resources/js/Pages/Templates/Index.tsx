@@ -32,8 +32,10 @@ export default function Index({ templates }: Props) {
   const [isApproved, setIsApproved] = useState(false);
   const [approvedByName, setApprovedByName] = useState('');
   const [saving, setSaving] = useState(false);
+  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
   const openEditModal = (tpl: TemplateVersion) => {
+    setFormErrors({});
     setEditingTemplate(tpl);
     setVersionTag(tpl.version_tag || '');
     setTitle(tpl.title || '');
@@ -52,20 +54,27 @@ export default function Index({ templates }: Props) {
     if (!editingTemplate) return;
 
     setSaving(true);
+    setFormErrors({});
     router.put(
       `/templates/${editingTemplate.id}`,
       {
-        version_tag: versionTag,
-        title,
-        description,
+        version_tag: versionTag.trim(),
+        title: title.trim(),
+        description: description.trim(),
         effective_date: effectiveDate || null,
         is_approved_by_hospital: isApproved,
-        approved_by_name: approvedByName || null,
+        approved_by_name: approvedByName.trim() || null,
       },
       {
+        onSuccess: () => {
+          setEditingTemplate(null);
+          setFormErrors({});
+        },
+        onError: (errs) => {
+          setFormErrors(errs as Record<string, string>);
+        },
         onFinish: () => {
           setSaving(false);
-          setEditingTemplate(null);
         },
       }
     );
@@ -194,34 +203,47 @@ export default function Index({ templates }: Props) {
                 ></button>
               </div>
               <div className="modal-body p-4">
+                {Object.keys(formErrors).length > 0 && (
+                  <div className="alert alert-danger py-2 px-3 small mb-3">
+                    {Object.values(formErrors).map((msg, idx) => (
+                      <div key={idx}>{msg}</div>
+                    ))}
+                  </div>
+                )}
                 <div className="mb-3">
                   <label className="form-label required fw-semibold">Version Tag</label>
                   <input
                     type="text"
-                    className="form-control"
+                    className={`form-control ${formErrors.version_tag ? 'is-invalid' : ''}`}
+                    maxLength={80}
                     value={versionTag}
                     onChange={(e) => setVersionTag(e.target.value)}
                     required
                   />
+                  {formErrors.version_tag && <div className="invalid-feedback">{formErrors.version_tag}</div>}
                 </div>
                 <div className="mb-3">
                   <label className="form-label required fw-semibold">Display Title</label>
                   <input
                     type="text"
-                    className="form-control"
+                    className={`form-control ${formErrors.title ? 'is-invalid' : ''}`}
+                    maxLength={180}
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
                     required
                   />
+                  {formErrors.title && <div className="invalid-feedback">{formErrors.title}</div>}
                 </div>
                 <div className="mb-3">
                   <label className="form-label fw-semibold">Description / Scheme Notes</label>
                   <textarea
-                    className="form-control"
+                    className={`form-control ${formErrors.description ? 'is-invalid' : ''}`}
                     rows={2}
+                    maxLength={2000}
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                   ></textarea>
+                  {formErrors.description && <div className="invalid-feedback">{formErrors.description}</div>}
                 </div>
                 <div className="mb-3">
                   <label className="form-label fw-semibold">Effective Date</label>

@@ -8,6 +8,7 @@ import {
   handleClinicalDelimitedInputChange,
   handleNormalizedInputChange,
   resolveMrdNo,
+  sanitizePayloadDeep,
   toUpperCaseValue,
 } from '../../utils/inputNormalizers';
 import AdmissionStageNav from '../../Components/AdmissionStageNav';
@@ -196,7 +197,14 @@ export default function AdmissionsEdit({ admission, clinicalStaff = [] }: Props)
 
   const submitWithStep = (step: 'stay' | 'clinical' | 'test-reports', e: React.FormEvent) => {
     e.preventDefault();
-    transform((current) => ({ ...current, next_step: step }));
+    const formEl = document.getElementById('admissionForm') as HTMLFormElement | null;
+    if (formEl && !formEl.reportValidity()) {
+      return;
+    }
+    transform((current) => ({
+      ...sanitizePayloadDeep(current, new Set(['address', 'diagnosis'])),
+      next_step: step,
+    }));
     put(`/admissions/${admission.id}`);
   };
 
@@ -357,6 +365,7 @@ export default function AdmissionsEdit({ admission, clinicalStaff = [] }: Props)
                   type="tel"
                   inputMode="numeric"
                   pattern="[0-9]*"
+                  maxLength={50}
                   className={`form-control ${errors.contact ? 'is-invalid' : ''}`}
                   value={data.contact || ''}
                   onChange={(e) =>

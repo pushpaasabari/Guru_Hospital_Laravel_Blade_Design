@@ -11,6 +11,7 @@ import {
   LabCatalogItem,
 } from '../../constants/labCatalog';
 import { formatInvestigations, groupInvestigationsForGrid } from '../../utils/dischargeFormatter';
+import { sanitizePayloadDeep } from '../../utils/inputNormalizers';
 
 interface AdmissionData {
   id: number;
@@ -249,7 +250,7 @@ export default function AdmissionsTestReports({ admission }: Props) {
     };
   }).filter((cat) => cat.tests.length > 0);
 
-  const { data, setData, put, transform, processing } = useForm({
+  const { data, setData, put, transform, processing, errors } = useForm({
     investigations: admission.investigations || serializeInvestigations(initial.core, initial.extra),
     vital_bp: admission.vital_bp || '',
     vital_pulse: admission.vital_pulse || '',
@@ -313,16 +314,21 @@ export default function AdmissionsTestReports({ admission }: Props) {
 
   const submitStage = (step: 'stay' | 'surgery', e: React.FormEvent) => {
     e.preventDefault();
-    transform((current) => ({
-      ...current,
-      investigations: showRawEditor
-        ? current.investigations
-        : serializeInvestigations(coreValues, extraTests),
-      vital_bp: data.vital_bp,
-      vital_pulse: data.vital_pulse,
-      vital_spo2: data.vital_spo2,
-      next_step: step,
-    }));
+    transform((current) =>
+      sanitizePayloadDeep(
+        {
+          ...current,
+          investigations: showRawEditor
+            ? current.investigations
+            : serializeInvestigations(coreValues, extraTests),
+          vital_bp: data.vital_bp,
+          vital_pulse: data.vital_pulse,
+          vital_spo2: data.vital_spo2,
+          next_step: step,
+        },
+        new Set(['investigations'])
+      )
+    );
     put(`/admissions/${admission.id}/test-reports`);
   };
 
@@ -984,12 +990,16 @@ export default function AdmissionsTestReports({ admission }: Props) {
             </div>
             <div className="card-body">
               <textarea
-                className="form-control font-monospace"
+                className={`form-control font-monospace ${errors.investigations ? 'is-invalid' : ''}`}
                 rows={12}
+                maxLength={20000}
                 value={data.investigations}
                 onChange={(e) => handleRawChange(e.target.value)}
                 style={{ fontSize: '0.92rem', lineHeight: '1.6' }}
               />
+              {errors.investigations && (
+                <div className="invalid-feedback d-block">{errors.investigations}</div>
+              )}
             </div>
           </div>
         )}

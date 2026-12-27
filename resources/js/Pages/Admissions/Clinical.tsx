@@ -6,7 +6,7 @@ import ActionDropdown from '@/Components/ActionDropdown';
 import QuickPanelToggle, { useQuickPanelVisibility } from '@/Components/QuickPanelToggle';
 import { isNonSurgicalWorkflow } from '@/utils/dischargeFormatter';
 import { openDocumentPreview } from '@/utils/documentPreviewModal';
-import { handleClinicalDelimitedInputChange, toUpperCaseValue } from '@/utils/inputNormalizers';
+import { handleClinicalDelimitedInputChange, sanitizePayloadDeep, toUpperCaseValue } from '@/utils/inputNormalizers';
 import {
   CLINICAL_EXAM_PRESET_GROUPS,
   ExamBundleType,
@@ -39,6 +39,21 @@ interface AdmissionData {
 interface Props {
   admission: AdmissionData;
 }
+
+const splitClinicalHistory = (raw?: string | null): { complaints: string; hpi: string } => {
+  const normalized = toUpperCaseValue((raw || '').replace(/\r\n?/g, '\n')).trim();
+  if (!normalized) {
+    return { complaints: '', hpi: '' };
+  }
+  const newlineIdx = normalized.indexOf('\n');
+  if (newlineIdx === -1) {
+    return { complaints: normalized, hpi: '' };
+  }
+  return {
+    complaints: normalized.slice(0, newlineIdx).trim(),
+    hpi: normalized.slice(newlineIdx + 1).trim(),
+  };
+};
 
 export default function AdmissionsClinical({ admission }: Props) {
   const isDelivery = admission.surgery_type === 'delivery';
@@ -74,24 +89,46 @@ export default function AdmissionsClinical({ admission }: Props) {
           ? 'Fill Medical Baseline Exam'
           : 'Fill Urology / Surgical Normal';
 
+  const initialHistory = splitClinicalHistory(admission.clinical_history);
   const [showObstetricPresets, setShowObstetricPresets] = useState<boolean>(isObgContext);
+  const [showHpi, toggleHpi] = useQuickPanelVisibility('clinical_hpi', false);
   const [showQuickFindings, toggleQuickFindings, setShowQuickFindings] = useQuickPanelVisibility('clinical_quick_findings', false);
+  const [presentingComplaints, setPresentingComplaints] = useState<string>(initialHistory.complaints);
+  const [hpi, setHpi] = useState<string>(initialHistory.hpi);
   const [fhrInput, setFhrInput] = useState<string>('');
-  const { data, setData, put, processing, errors } = useForm({
+  const [fhrError, setFhrError] = useState<string>('');
+  const { data, setData, put, transform, processing, errors } = useForm({
     clinical_history: toUpperCaseValue(admission.clinical_history || ''),
     examination: toUpperCaseValue(admission.examination || ''),
     next_step: 'test-reports',
   });
 
   const handleApplyFhr = () => {
-    if (!fhrInput.trim()) return;
-    setData('examination', setExamFhrBpm(data.examination, fhrInput));
+    const raw = fhrInput.trim();
+    if (!raw) return;
+    const bpm = Number.parseInt(raw, 10);
+    if (!Number.isFinite(bpm) || bpm < 40 || bpm > 240) {
+      setFhrError('Enter FHR between 40 and 240 bpm');
+      return;
+    }
+    setFhrError('');
+    setData('examination', setExamFhrBpm(data.examination, String(bpm)));
     setFhrInput('');
   };
 
   const submitWithStep = (step: 'test-reports' | 'stay' | 'preview' | 'admission', e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    setData('next_step', step);
+    const combinedHistory = [presentingComplaints.trim(), hpi.trim()].filter(Boolean).join('\n');
+    transform((current) => ({
+      ...sanitizePayloadDeep(
+        {
+          ...current,
+          clinical_history: combinedHistory,
+        },
+        new Set(['clinical_history', 'examination'])
+      ),
+      next_step: step,
+    }));
     put(`/admissions/${admission.id}/clinical`);
   };
 
@@ -145,18 +182,18 @@ export default function AdmissionsClinical({ admission }: Props) {
           <div className="card-body">
             <div className="mb-3">
               <label className="form-label fw-semibold text-secondary">
-                Presenting Complaints / History of Present Illness (HPI)
+                Presenting Complaints
               </label>
               <textarea
                 className={`form-control ${errors.clinical_history ? 'is-invalid' : ''}`}
                 style={{ textTransform: 'uppercase' }}
-                rows={5}
-                value={data.clinical_history}
+                rows={4}
+                value={presentingComplaints}
                 onChange={(e) =>
                   handleClinicalDelimitedInputChange(
                     e,
-                    (val) => setData('clinical_history', val),
-                    data.clinical_history
+                    (val) => setPresentingComplaints(val),
+                    presentingComplaints
                   )
                 }
                 placeholder="e.g. G3P1L1A1 | TWINS | EDD 22-9-2026 | ADMITTED FOR SAFE CONFINEMENT | C/O ABDOMINAL PAIN FOR 2 HOURS."
@@ -165,8 +202,46 @@ export default function AdmissionsClinical({ admission }: Props) {
                 <div className="invalid-feedback">{errors.clinical_history}</div>
               )}
               <div className="form-text text-muted">
-                Document chief complaints, gestational age/parity for obstetric cases, duration, and symptom narrative. Press Space twice to insert &quot; | &quot;.
+                Document chief complaints, gestational age/parity for obstetric cases, and duration. Press Space twice to insert &quot; | &quot;.
               </div>
+            </div>
+
+            <div className="p-3 bg-light rounded-3 border">
+              <div className={`d-flex flex-wrap justify-content-between align-items-center gap-2 ${showHpi ? 'mb-2' : ''}`}>
+                <div className="d-flex align-items-center gap-2">
+                  <label className="form-label fw-semibold text-secondary mb-0" htmlFor="clinical-hpi-textarea">
+                    History of Present Illness (HPI)
+                  </label>
+                  {!showHpi && hpi.trim().length > 0 && (
+                    <span className="badge bg-primary-subtle text-primary border border-primary-subtle" style={{ fontSize: '10.5px' }}>
+                      Saved
+                    </span>
+                  )}
+                </div>
+                <QuickPanelToggle
+                  visible={showHpi}
+                  onToggle={toggleHpi}
+                  label="History of Present Illness (HPI)"
+                />
+              </div>
+              {showHpi && (
+                <>
+                  <textarea
+                    id="clinical-hpi-textarea"
+                    className="form-control bg-white"
+                    style={{ textTransform: 'uppercase' }}
+                    rows={4}
+                    value={hpi}
+                    onChange={(e) =>
+                      handleClinicalDelimitedInputChange(e, (val) => setHpi(val), hpi)
+                    }
+                    placeholder="e.g. PAIN STARTED SUDDENLY 2 HOURS BACK | ASSOCIATED WITH NAUSEA | NO FEVER OR BURNING MICTURITION."
+                  />
+                  <div className="form-text text-muted">
+                    Optional detailed symptom narrative and progression. Press Space twice to insert &quot; | &quot;.
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -308,7 +383,10 @@ export default function AdmissionsClinical({ admission }: Props) {
                               style={{ width: '58px', height: '24px', fontSize: '11.5px' }}
                               placeholder="140"
                               value={fhrInput}
-                              onChange={(e) => setFhrInput(e.target.value.replace(/[^\d]/g, '').slice(0, 3))}
+                              onChange={(e) => {
+                                setFhrInput(e.target.value.replace(/[^\d]/g, '').slice(0, 3));
+                                if (fhrError) setFhrError('');
+                              }}
                               onKeyDown={(e) => {
                                 if (e.key === 'Enter') {
                                   e.preventDefault();
@@ -316,6 +394,8 @@ export default function AdmissionsClinical({ admission }: Props) {
                                 }
                               }}
                               aria-label="Fetal Heart Rate (bpm)"
+                              aria-invalid={Boolean(fhrError)}
+                              title={fhrError || 'Fetal Heart Rate (40-240 bpm)'}
                             />
                             <span className="text-muted" style={{ fontSize: '11px' }}>bpm</span>
                             <button
@@ -327,6 +407,11 @@ export default function AdmissionsClinical({ admission }: Props) {
                             >
                               Set
                             </button>
+                            {fhrError && (
+                              <span className="text-danger ms-1" style={{ fontSize: '10.5px' }}>
+                                {fhrError}
+                              </span>
+                            )}
                           </div>
                         )}
                       </div>

@@ -537,10 +537,10 @@ class WhatsappController extends Controller
 
         $validated = $request->validate([
             'scope' => ['nullable', Rule::in(WhatsappBroadcastService::SCOPES)],
-            'workflow' => ['nullable', 'string', 'max:40'],
+            'workflow' => ['nullable', Rule::in(array_merge(['all'], Admission::WORKFLOWS))],
             'consultant' => ['nullable', 'string', 'max:150'],
             'from_date' => ['nullable', 'date'],
-            'to_date' => ['nullable', 'date'],
+            'to_date' => ['nullable', 'date', 'after_or_equal:from_date'],
             'custom_numbers' => ['nullable', 'string', 'max:4000'],
         ]);
 
@@ -563,17 +563,17 @@ class WhatsappController extends Controller
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:120'],
             'scope' => ['required', Rule::in(WhatsappBroadcastService::SCOPES)],
-            'workflow' => ['nullable', 'string', 'max:40'],
+            'workflow' => ['nullable', Rule::in(array_merge(['all'], Admission::WORKFLOWS))],
             'consultant' => ['nullable', 'string', 'max:150'],
             'from_date' => ['nullable', 'date'],
-            'to_date' => ['nullable', 'date'],
+            'to_date' => ['nullable', 'date', 'after_or_equal:from_date'],
             'custom_numbers' => ['nullable', 'string', 'max:4000'],
             'message_text' => ['required', 'string', 'max:4000'],
             'delay_ms' => ['nullable', 'integer', 'min:2000', 'max:10000'],
             'attachment' => ['nullable', 'file', 'max:10240', 'mimes:pdf,jpg,jpeg,png,webp'],
         ]);
 
-        $cleanMessage = SecurityInputSanitizer::cleanText($validated['message_text'], 4000);
+        $cleanMessage = SecurityInputSanitizer::cleanMultilineText($validated['message_text'], 4000);
         if ($cleanMessage === '') {
             throw ValidationException::withMessages([
                 'message_text' => 'Greeting message text cannot be empty.',

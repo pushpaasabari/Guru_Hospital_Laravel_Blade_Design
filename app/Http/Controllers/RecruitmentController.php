@@ -12,6 +12,7 @@ use App\Services\DocumentPackPdfService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use App\Support\CsvSanitizer;
+use App\Support\SecurityInputSanitizer;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\DB;
@@ -739,13 +740,14 @@ class RecruitmentController extends Controller
         ]);
 
         $file = $request->file('document_file');
-        $originalName = $file->getClientOriginalName();
+        $rawOriginalName = basename((string) $file->getClientOriginalName());
+        $originalName = SecurityInputSanitizer::cleanText($rawOriginalName, 255) ?: 'document';
         $extension = strtolower($file->getClientOriginalExtension() ?: 'bin');
         $safeBase = Str::slug(pathinfo($originalName, PATHINFO_FILENAME)) ?: 'document';
         $storedName = $safeBase.'_'.uniqid().'.'.$extension;
         $diskPath = $file->storeAs("recruitment/{$application->id}", $storedName, 'local');
 
-        $title = trim((string) ($validated['title'] ?? ''));
+        $title = SecurityInputSanitizer::cleanText((string) ($validated['title'] ?? ''), 160);
         if ($title === '') {
             $title = RecruitmentDocument::CATEGORIES[$validated['category']] ?? $originalName;
         }
@@ -755,7 +757,7 @@ class RecruitmentController extends Controller
             'title' => $title,
             'original_name' => $originalName,
             'disk_path' => $diskPath,
-            'mime_type' => $file->getClientMimeType(),
+            'mime_type' => $file->getMimeType() ?: $file->getClientMimeType(),
             'file_size_bytes' => (int) $file->getSize(),
             'uploaded_by' => $user->id,
         ]);
@@ -1229,11 +1231,7 @@ class RecruitmentController extends Controller
 
     private function cleanText(?string $value): ?string
     {
-        if ($value === null) {
-            return null;
-        }
-        $trimmed = trim($value);
-        return $trimmed === '' ? null : $trimmed;
+        return SecurityInputSanitizer::cleanNullableMultilineText($value);
     }
 
     private function authorizeView(Request $request): User

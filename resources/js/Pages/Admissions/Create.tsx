@@ -7,6 +7,7 @@ import {
   digitsOnlyValue,
   handleClinicalDelimitedInputChange,
   handleNormalizedInputChange,
+  sanitizePayloadDeep,
   toUpperCaseValue,
 } from '../../utils/inputNormalizers';
 import AdmissionStageNav from '../../Components/AdmissionStageNav';
@@ -24,7 +25,7 @@ interface Props {
 export default function AdmissionsCreate({ clinicalStaff = [] }: Props) {
   const workflowOptions = useClinicalWorkflowOptions();
   const [customConsultant, setCustomConsultant] = useState(false);
-  const { data, setData, post, processing, errors } = useForm({
+  const { data, setData, post, transform, processing, errors } = useForm({
     patient_name: '',
     attender_name: '',
     attender_relation: 'Husband',
@@ -78,6 +79,7 @@ export default function AdmissionsCreate({ clinicalStaff = [] }: Props) {
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
+    transform((current) => sanitizePayloadDeep(current, new Set(['address', 'diagnosis'])));
     post('/admissions');
   };
 
@@ -227,6 +229,7 @@ export default function AdmissionsCreate({ clinicalStaff = [] }: Props) {
                   type="tel"
                   inputMode="numeric"
                   pattern="[0-9]*"
+                  maxLength={50}
                   className={`form-control ${errors.contact ? 'is-invalid' : ''}`}
                   value={data.contact}
                   onChange={(e) =>

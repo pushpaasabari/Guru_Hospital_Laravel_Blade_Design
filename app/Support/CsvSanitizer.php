@@ -13,8 +13,8 @@ class CsvSanitizer
             return $value;
         }
 
-        if (preg_match('/^[=+\-@\t\r]/', $value)) {
-            if (preg_match('/^-[0-9]+(?:\.[0-9]+)?$/', $value)) {
+        if (preg_match('/^[\x00-\x20]*[=+\-@]|^[\t\r\n]/', $value)) {
+            if (preg_match('/^-[0-9]+(?:\.[0-9]+)?\z/', $value)) {
                 return $value;
             }
 
