@@ -411,6 +411,60 @@ class DashboardMonthlySummaryTest extends TestCase
         $this->assertDatabaseMissing('audit_logs', ['description' => 'GET /admissions/directory (admissions.directory) [200]']);
     }
 
+    public function test_dashboard_summary_returns_realtime_daily_admissions_for_every_day_of_month(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-10 15:30:00', 'Asia/Kolkata'));
+
+        $doctor = User::create([
+            'name' => 'Dr. Daily Stats',
+            'email' => 'daily@guruhospital.local',
+            'password' => bcrypt('Secret123!'),
+            'role' => 'doctor',
+            'is_active' => true,
+        ]);
+
+        // Day 1 (1 admission), Day 5 (2 admissions), Day 10 / Today (3 admissions), Nov 30 (excluded)
+        Admission::create($this->admissionAttributes($doctor->id, [
+            'uhid' => 'GH-D01', 'ip_no' => '2026/D01', 'admission_at' => '2026-11-30 23:30:00',
+        ]));
+        Admission::create($this->admissionAttributes($doctor->id, [
+            'uhid' => 'GH-D02', 'ip_no' => '2026/D02', 'admission_at' => '2026-12-01 08:00:00',
+        ]));
+        Admission::create($this->admissionAttributes($doctor->id, [
+            'uhid' => 'GH-D03', 'ip_no' => '2026/D03', 'admission_at' => '2026-12-05 09:00:00',
+        ]));
+        Admission::create($this->admissionAttributes($doctor->id, [
+            'uhid' => 'GH-D04', 'ip_no' => '2026/D04', 'admission_at' => '2026-12-05 18:00:00',
+        ]));
+        foreach ([1, 2, 3] as $n) {
+            Admission::create($this->admissionAttributes($doctor->id, [
+                'uhid' => "GH-DT{$n}", 'ip_no' => "2026/DT{$n}", 'admission_at' => "2026-12-10 1{$n}:00:00",
+            ]));
+        }
+
+        $res = $this->actingAs($doctor)
+            ->getJson(route('dashboard.summary', ['month' => '2026-12']))
+            ->assertOk()
+            ->assertJsonPath('totalPatients', 6)
+            ->assertJsonPath('todayAdmissions', 3)
+            ->assertJsonPath('peakDay.day', 10)
+            ->assertJsonPath('peakDay.count', 3)
+            ->assertJsonPath('dailyAverage', 0.6);
+
+        $days = $res->json('dailyAdmissions');
+        $this->assertCount(31, $days);
+        $this->assertSame(1, $days[0]['count']);
+        $this->assertSame(0, $days[1]['count']);
+        $this->assertSame(2, $days[4]['count']);
+        $this->assertSame(3, $days[9]['count']);
+        $this->assertTrue($days[9]['isToday']);
+        $this->assertFalse($days[9]['isFuture']);
+        $this->assertTrue($days[10]['isFuture']);
+
+        // Confirm 30s live poll endpoint is excluded from HTTP audit logs
+        $this->assertDatabaseMissing('audit_logs', ['description' => 'GET /dashboard/summary (dashboard.summary) [200]']);
+    }
+
     /**
      * @param  array<string, mixed>  $overrides
      * @return array<string, mixed>

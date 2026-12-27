@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import AppLayout from '../Layouts/AppLayout';
 import AdmissionsDataTable, { AdmissionItem } from '../Components/AdmissionsDataTable';
+import DailyAdmissionsCard, { DailyAdmissionPoint } from '../Components/DailyAdmissionsCard';
 
 interface PaginationProps {
   data: AdmissionItem[];
@@ -30,6 +31,11 @@ export interface MonthlySummaryData {
   monthKey: string;
   currentMonthKey: string;
   isCurrentMonth: boolean;
+  dailyAdmissions?: DailyAdmissionPoint[];
+  todayAdmissions?: number;
+  peakDay?: { date: string; day: number; count: number } | null;
+  dailyAverage?: number;
+  updatedAt?: string;
   startOfMonth: string;
   endOfMonth: string;
   timezone: string;
@@ -106,12 +112,14 @@ export default function Dashboard({ counts, monthlySummary, admissions, consulta
     selectedMonthRef.current = monthlySummary.monthKey;
   }, [monthlySummary]);
 
-  const fetchMonthlySummary = useCallback(async (monthKey: string) => {
+  const fetchMonthlySummary = useCallback(async (monthKey: string, silent = false) => {
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
 
-    setIsLoadingSummary(true);
+    if (!silent) {
+      setIsLoadingSummary(true);
+    }
     setSummaryError(null);
 
     try {
@@ -134,13 +142,36 @@ export default function Dashboard({ counts, monthlySummary, admissions, consulta
       lastKnownCurrentMonthRef.current = data.currentMonthKey;
     } catch (err: any) {
       if (err?.name === 'AbortError') return;
-      setSummaryError('Unable to load summary for the selected month.');
+      if (!silent) {
+        setSummaryError('Unable to load summary for the selected month.');
+      }
     } finally {
       if (abortRef.current === controller) {
         setIsLoadingSummary(false);
       }
     }
   }, []);
+
+  const handleSelectDailyDate = useCallback(
+    (date: string | null) => {
+      const nextParams: Record<string, string | number> = {
+        month: selectedMonthRef.current,
+      };
+      if (filters.per_page) {
+        nextParams.per_page = filters.per_page;
+      }
+      if (date) {
+        nextParams.date_from = date;
+        nextParams.date_to = date;
+      }
+      router.get('/dashboard', nextParams, {
+        only: ['admissions', 'counts', 'filters', 'consultantOptions'],
+        preserveState: true,
+        preserveScroll: true,
+      });
+    },
+    [filters.per_page]
+  );
 
   const handleMonthChange = (nextMonthKey: string) => {
     setSelectedMonth(nextMonthKey);
@@ -157,21 +188,25 @@ export default function Dashboard({ counts, monthlySummary, admissions, consulta
     );
   };
 
-  // Auto-refresh counts when the calendar month rolls over (e.g. midnight on the 1st in hospital timezone)
+  // Auto-refresh counts in real time (every 30s while visible, on tab focus, and on month rollover)
   useEffect(() => {
-    const checkMonthRollover = () => {
+    const refreshLiveSummary = () => {
       const detectedCurrentMonth = getCurrentMonthKeyInTimezone(summary.timezone);
       if (detectedCurrentMonth !== lastKnownCurrentMonthRef.current) {
         const wasViewingCurrent = selectedMonthRef.current === lastKnownCurrentMonthRef.current;
         lastKnownCurrentMonthRef.current = detectedCurrentMonth;
-        fetchMonthlySummary(wasViewingCurrent ? detectedCurrentMonth : selectedMonthRef.current);
+        fetchMonthlySummary(wasViewingCurrent ? detectedCurrentMonth : selectedMonthRef.current, true);
+        return;
+      }
+      if (document.visibilityState === 'visible') {
+        fetchMonthlySummary(selectedMonthRef.current, true);
       }
     };
 
-    const intervalId = window.setInterval(checkMonthRollover, 60 * 1000);
+    const intervalId = window.setInterval(refreshLiveSummary, 30 * 1000);
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') {
-        checkMonthRollover();
+        refreshLiveSummary();
       }
     };
     document.addEventListener('visibilitychange', handleVisibility);
@@ -187,7 +222,6 @@ export default function Dashboard({ counts, monthlySummary, admissions, consulta
   const currentHour = new Date().getHours();
   const greeting = currentHour < 12 ? 'Good Morning!' : currentHour < 18 ? 'Good Afternoon!' : 'Good Evening!';
 
-  const periodTag = summary.isCurrentMonth ? 'This Month' : summary.shortMonth;
   const allZero =
     !isLoadingSummary &&
     summary.totalPatients === 0 &&
@@ -196,24 +230,6 @@ export default function Dashboard({ counts, monthlySummary, admissions, consulta
     summary.draftsInactive === 0;
 
   const summaryCards = [
-    {
-      key: 'totalPatients',
-      title: 'Total Patients',
-      value: summary.totalPatients,
-      subtitle: `Inpatient Records · ${periodTag}`,
-      iconClass: 'bi-people-fill',
-      iconBg: '#eff6ff',
-      iconColor: '#2563eb',
-    },
-    {
-      key: 'reviewPending',
-      title: 'Review Pending',
-      value: summary.reviewPending,
-      subtitle: 'Awaiting doctor approval',
-      iconClass: 'bi-clock-history',
-      iconBg: '#fffbeb',
-      iconColor: '#b45309',
-    },
     {
       key: 'approvedReady',
       title: 'Approved',
@@ -324,8 +340,26 @@ export default function Dashboard({ counts, monthlySummary, admissions, consulta
         </div>
       </div>
 
-      {/* 4 Metric Stats Cards */}
+      {/* Stats Row: Daily Admissions (double width) + Approved + Drafts */}
       <div className="row g-2 g-md-3 mb-3">
+        <div className="col-12 col-lg-6">
+          <DailyAdmissionsCard
+            monthLabel={summary.month}
+            shortMonth={summary.shortMonth}
+            isCurrentMonth={summary.isCurrentMonth}
+            totalPatients={summary.totalPatients}
+            todayAdmissions={summary.todayAdmissions ?? 0}
+            peakDay={summary.peakDay ?? null}
+            dailyAverage={summary.dailyAverage ?? 0}
+            dailyAdmissions={summary.dailyAdmissions ?? []}
+            updatedAt={summary.updatedAt}
+            timezone={summary.timezone}
+            selectedDate={filters.date_from && filters.date_from === filters.date_to ? filters.date_from : null}
+            isLoading={isLoadingSummary}
+            onRefresh={() => fetchMonthlySummary(selectedMonth)}
+            onSelectDate={handleSelectDailyDate}
+          />
+        </div>
         {summaryCards.map((card) => (
           <div key={card.key} className="col-6 col-lg-3">
             <div className="card h-100 border-0 shadow-sm p-2 p-md-3" style={{ borderRadius: '16px' }}>

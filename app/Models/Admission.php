@@ -481,10 +481,66 @@ class Admission extends Model
         $startStr = $startOfMonth->format('Y-m-d H:i:s');
         $endStr = $endOfMonth->format('Y-m-d H:i:s');
 
-        // 1. Total Patients: inpatient records admitted in the selected month
-        $totalPatients = (int) static::query()
+        // 1. Total Patients & daily admission breakdown across every day of the selected month
+        $monthAdmissionTimestamps = static::query()
             ->whereBetween('admission_at', [$startStr, $endStr])
-            ->count();
+            ->pluck('admission_at');
+        $totalPatients = $monthAdmissionTimestamps->count();
+
+        $daysInMonth = $startOfMonth->daysInMonth;
+        $dailyCounts = array_fill(1, $daysInMonth, 0);
+        foreach ($monthAdmissionTimestamps as $timestamp) {
+            if (!$timestamp) {
+                continue;
+            }
+            $dayNum = Carbon::parse($timestamp, $timezone)->day;
+            if (isset($dailyCounts[$dayNum])) {
+                $dailyCounts[$dayNum]++;
+            }
+        }
+
+        $todayStr = $now->toDateString();
+        $isCurrentMonth = $resolvedMonthKey === $currentMonthKey;
+        $isFutureMonth = $startOfMonth->gt($now->copy()->endOfMonth());
+        $dailyAdmissions = [];
+        $peakCount = 0;
+        $peakDay = null;
+        $todayAdmissions = 0;
+
+        for ($day = 1; $day <= $daysInMonth; $day++) {
+            $dayDate = $startOfMonth->copy()->day($day);
+            $dateStr = $dayDate->toDateString();
+            $count = (int) $dailyCounts[$day];
+            $isToday = $dateStr === $todayStr;
+            $isFuture = $dayDate->startOfDay()->gt($now->copy()->startOfDay());
+
+            if ($isToday) {
+                $todayAdmissions = $count;
+            }
+
+            if ($count > $peakCount) {
+                $peakCount = $count;
+                $peakDay = [
+                    'date' => $dateStr,
+                    'day' => $day,
+                    'count' => $count,
+                ];
+            }
+
+            $dailyAdmissions[] = [
+                'date' => $dateStr,
+                'day' => $day,
+                'weekday' => $dayDate->format('D'),
+                'count' => $count,
+                'isToday' => $isToday,
+                'isFuture' => $isFuture,
+            ];
+        }
+
+        $elapsedDays = $isCurrentMonth
+            ? max(1, $now->day)
+            : ($isFutureMonth ? 0 : $daysInMonth);
+        $dailyAverage = $elapsedDays > 0 ? round($totalPatients / $elapsedDays, 1) : 0.0;
 
         // 2. Review Pending: currently awaiting approval AND submitted for review in the selected month
         $reviewPending = (int) static::query()
@@ -531,7 +587,12 @@ class Admission extends Model
             'shortMonth' => $startOfMonth->format('M Y'),
             'monthKey' => $resolvedMonthKey,
             'currentMonthKey' => $currentMonthKey,
-            'isCurrentMonth' => $resolvedMonthKey === $currentMonthKey,
+            'isCurrentMonth' => $isCurrentMonth,
+            'dailyAdmissions' => $dailyAdmissions,
+            'todayAdmissions' => $todayAdmissions,
+            'peakDay' => $peakDay,
+            'dailyAverage' => $dailyAverage,
+            'updatedAt' => $now->toIso8601String(),
             'startOfMonth' => $startStr,
             'endOfMonth' => $endStr,
             'timezone' => $timezone,

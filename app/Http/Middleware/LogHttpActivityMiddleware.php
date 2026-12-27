@@ -19,6 +19,7 @@ class LogHttpActivityMiddleware
         'chat/unread-count',
         'whatsapp/bridge/status',
         'dashboard/directory',
+        'dashboard/summary',
         'admissions/directory',
     ];
 
