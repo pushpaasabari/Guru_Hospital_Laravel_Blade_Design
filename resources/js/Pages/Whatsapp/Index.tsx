@@ -2,7 +2,11 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import Pagination from '../../Components/Pagination';
-import WhatsappBulkGreetingsTab, { BroadcastSummary } from '../../Components/WhatsappBulkGreetingsTab';
+import WhatsappBulkGreetingsTab, {
+  BroadcastSummary,
+  TomorrowRemindersPreviewData,
+  WhatsappReminderSettingsData,
+} from '../../Components/WhatsappBulkGreetingsTab';
 import WhatsappFormattedText from '../../Components/WhatsappFormattedText';
 import { formatDate, formatDateTime } from '../../utils/dateFormatter';
 import { buildDischargeIntimationMessage } from '../../utils/dischargeIntimation';
@@ -111,6 +115,8 @@ interface Props {
   recentBroadcasts?: BroadcastSummary[];
   broadcastConsultants?: string[];
   whatsappTemplates?: WhatsappTemplateItem[];
+  reminderSettings?: WhatsappReminderSettingsData | null;
+  tomorrowRemindersPreview?: TomorrowRemindersPreviewData | null;
 }
 
 const CATEGORY_BADGE: Record<string, { label: string; badgeClass: string }> = {
@@ -155,6 +161,8 @@ export default function Index({
   recentBroadcasts = [],
   broadcastConsultants = [],
   whatsappTemplates = [],
+  reminderSettings = null,
+  tomorrowRemindersPreview = null,
 }: Props) {
   const [bridgeStatus, setBridgeStatus] = useState<BridgeStatus>(initialBridgeStatus);
   const [connectingBridge, setConnectingBridge] = useState(false);
@@ -738,6 +746,8 @@ export default function Index({
             initialActiveBroadcast={activeBroadcast}
             initialRecentBroadcasts={recentBroadcasts}
             whatsappTemplates={whatsappTemplates}
+            initialReminderSettings={reminderSettings}
+            initialTomorrowRemindersPreview={tomorrowRemindersPreview}
             onLogRecorded={recordLogLocally}
             onPreviewImage={(url, name) => setLightboxImage({ url, name })}
           />

@@ -285,5 +285,12 @@ Route::middleware('auth')->group(function () {
     Route::post('/whatsapp/broadcast/{broadcast}/cancel', [WhatsappController::class, 'broadcastCancel'])
         ->whereNumber('broadcast')
         ->name('whatsapp.broadcast.cancel');
+    Route::post('/whatsapp/broadcast/{broadcast}/send-now', [WhatsappController::class, 'broadcastSendNow'])
+        ->whereNumber('broadcast')
+        ->name('whatsapp.broadcast.send-now');
+    Route::put('/whatsapp/reminders/settings', [WhatsappController::class, 'updateReminderSettings'])
+        ->name('whatsapp.reminders.settings.update');
+    Route::post('/whatsapp/reminders/run-now', [WhatsappController::class, 'runRemindersNow'])
+        ->name('whatsapp.reminders.run-now');
 });
 

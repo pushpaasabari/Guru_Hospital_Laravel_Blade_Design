@@ -6,9 +6,11 @@ use App\Models\Admission;
 use App\Models\WhatsappBroadcast;
 use App\Models\WhatsappBroadcastRecipient;
 use App\Models\WhatsappMessageLog;
+use App\Models\WhatsappReminderSetting;
 use App\Models\WhatsappTemplate;
 use App\Services\AuditService;
 use App\Services\DocumentPackPdfService;
+use App\Services\WhatsappAutoReminderService;
 use App\Services\WhatsappBridgeService;
 use App\Services\WhatsappBroadcastService;
 use App\Support\SecurityInputSanitizer;
@@ -36,7 +38,8 @@ class WhatsappController extends Controller
     public function index(
         Request $request,
         WhatsappBridgeService $bridge,
-        WhatsappBroadcastService $broadcastService
+        WhatsappBroadcastService $broadcastService,
+        WhatsappAutoReminderService $reminderService
     ): Response {
         $search = trim((string) $request->query('search', ''));
         $categoryFilter = trim((string) $request->query('category', 'all'));
@@ -80,6 +83,8 @@ class WhatsappController extends Controller
         $activeBroadcast = null;
         $recentBroadcasts = [];
         $broadcastConsultants = [];
+        $reminderSettings = null;
+        $tomorrowRemindersPreview = null;
 
         if ($isAdmin) {
             $activeModel = WhatsappBroadcast::query()
@@ -92,11 +97,19 @@ class WhatsappController extends Controller
             $recentBroadcasts = WhatsappBroadcast::query()
                 ->with('user:id,name')
                 ->latest('id')
-                ->limit(10)
+                ->limit(15)
                 ->get()
                 ->map(fn (WhatsappBroadcast $b) => $broadcastService->formatBroadcast($b))
                 ->all();
             $broadcastConsultants = $broadcastService->availableConsultants();
+
+            $settingModel = WhatsappReminderSetting::current();
+            $reminderSettings = $settingModel->toFrontendArray();
+            $tz = $settingModel->timezone ?: (config('app.timezone') ?: 'Asia/Kolkata');
+            $tomorrowIso = Carbon::now($tz)->addDay()->toDateString();
+            $preview = $reminderService->previewForDate($tomorrowIso, $settingModel);
+            unset($preview['items']);
+            $tomorrowRemindersPreview = $preview;
         }
 
         $whatsappTemplates = WhatsappTemplate::query()
@@ -123,6 +136,8 @@ class WhatsappController extends Controller
             'recentBroadcasts' => $recentBroadcasts,
             'broadcastConsultants' => $broadcastConsultants,
             'whatsappTemplates' => $whatsappTemplates,
+            'reminderSettings' => $reminderSettings,
+            'tomorrowRemindersPreview' => $tomorrowRemindersPreview,
         ]);
     }
 
@@ -569,9 +584,22 @@ class WhatsappController extends Controller
             'to_date' => ['nullable', 'date', 'after_or_equal:from_date'],
             'custom_numbers' => ['nullable', 'string', 'max:4000'],
             'message_text' => ['required', 'string', 'max:4000'],
-            'delay_ms' => ['nullable', 'integer', 'min:2000', 'max:10000'],
+            'delay_ms' => ['nullable', 'integer', 'min:2000', 'max:15000'],
+            'scheduled_at' => ['nullable', 'date'],
             'attachment' => ['nullable', 'file', 'max:10240', 'mimes:pdf,jpg,jpeg,png,webp'],
         ]);
+
+        if (!empty($validated['scheduled_at'])) {
+            $tz = (string) (config('app.timezone') ?: 'Asia/Kolkata');
+            $scheduledCarbon = Carbon::parse((string) $validated['scheduled_at'], $tz);
+            if ($scheduledCarbon->lte(Carbon::now($tz))) {
+                throw ValidationException::withMessages([
+                    'scheduled_at' => 'Scheduled date and time must be in the future.',
+                ]);
+            }
+            $validated['scheduled_at'] = $scheduledCarbon;
+        }
+        $validated['delay_ms'] = (int) ($validated['delay_ms'] ?? WhatsappBroadcast::DEFAULT_DELAY_MS);
 
         $cleanMessage = SecurityInputSanitizer::cleanMultilineText($validated['message_text'], 4000);
         if ($cleanMessage === '') {
@@ -621,15 +649,18 @@ class WhatsappController extends Controller
         };
 
         AuditService::log(
-            'whatsapp.broadcast_started',
+            $broadcast->status === WhatsappBroadcast::STATUS_SCHEDULED ? 'whatsapp.broadcast_scheduled' : 'whatsapp.broadcast_started',
             WhatsappBroadcast::class,
             $broadcast->id,
             sprintf(
-                'Started WhatsApp bulk greeting "%s" for %d %s (scope: %s)',
+                '%s WhatsApp message "%s" for %d %s (scope: %s, pace: %.1fs%s)',
+                $broadcast->status === WhatsappBroadcast::STATUS_SCHEDULED ? 'Scheduled' : 'Started',
                 $broadcast->title,
                 $broadcast->total_recipients,
                 $audienceLabel,
-                $broadcast->scope
+                $broadcast->scope,
+                $broadcast->delay_ms / 1000,
+                $broadcast->scheduled_at ? ', at ' . $broadcast->scheduled_at->format('d.m.Y h:i A') : ''
             )
         );
 
@@ -711,7 +742,7 @@ class WhatsappController extends Controller
     ): JsonResponse {
         $this->ensureAdmin($request);
 
-        if (in_array($broadcast->status, [WhatsappBroadcast::STATUS_RUNNING, WhatsappBroadcast::STATUS_PAUSED], true)) {
+        if (in_array($broadcast->status, [WhatsappBroadcast::STATUS_SCHEDULED, WhatsappBroadcast::STATUS_RUNNING, WhatsappBroadcast::STATUS_PAUSED], true)) {
             $skipped = $broadcast->recipients()
                 ->whereIn('status', [WhatsappBroadcastRecipient::STATUS_PENDING, 'processing'])
                 ->update(['status' => WhatsappBroadcastRecipient::STATUS_SKIPPED]);
@@ -734,6 +765,102 @@ class WhatsappController extends Controller
             'ok' => true,
             'broadcast' => $broadcastService->formatBroadcast($broadcast->fresh('user:id,name')),
         ]);
+    }
+
+    public function broadcastSendNow(
+        Request $request,
+        WhatsappBroadcast $broadcast,
+        WhatsappBroadcastService $broadcastService
+    ): JsonResponse {
+        $this->ensureAdmin($request);
+
+        if ($broadcast->status === WhatsappBroadcast::STATUS_SCHEDULED) {
+            $broadcast->update([
+                'status' => WhatsappBroadcast::STATUS_RUNNING,
+                'started_at' => now(),
+            ]);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'broadcast' => $broadcastService->formatBroadcast($broadcast->fresh('user:id,name')),
+        ]);
+    }
+
+    public function updateReminderSettings(
+        Request $request,
+        WhatsappAutoReminderService $reminderService
+    ): JsonResponse {
+        $this->ensureAdmin($request);
+
+        $validated = $request->validate([
+            'enabled' => ['required', 'boolean'],
+            'send_time' => ['required', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
+            'send_review' => ['required', 'boolean'],
+            'send_suture_removal' => ['required', 'boolean'],
+            'send_stent_removal' => ['required', 'boolean'],
+            'delay_ms' => ['required', 'integer', 'min:2000', 'max:15000'],
+        ]);
+
+        $setting = WhatsappReminderSetting::current();
+        $setting->update($validated);
+
+        AuditService::log(
+            'whatsapp.reminder_settings_updated',
+            WhatsappReminderSetting::class,
+            $setting->id,
+            sprintf(
+                'Updated day-prior auto-reminders (enabled: %s, time: %s, pace: %.1fs)',
+                $setting->enabled ? 'yes' : 'no',
+                $setting->send_time,
+                $setting->delay_ms / 1000
+            )
+        );
+
+        $tz = $setting->timezone ?: (config('app.timezone') ?: 'Asia/Kolkata');
+        $tomorrowIso = Carbon::now($tz)->addDay()->toDateString();
+        $preview = $reminderService->previewForDate($tomorrowIso, $setting);
+        unset($preview['items']);
+
+        return response()->json([
+            'ok' => true,
+            'settings' => $setting->fresh()->toFrontendArray(),
+            'preview' => $preview,
+        ]);
+    }
+
+    public function runRemindersNow(
+        Request $request,
+        WhatsappAutoReminderService $reminderService,
+        WhatsappBridgeService $bridge
+    ): JsonResponse {
+        $this->ensureAdmin($request);
+        @set_time_limit(300);
+
+        $setting = WhatsappReminderSetting::current();
+        $tz = $setting->timezone ?: (config('app.timezone') ?: 'Asia/Kolkata');
+        $tomorrowIso = Carbon::now($tz)->addDay()->toDateString();
+
+        $result = $reminderService->dispatchRemindersForDate(
+            $tomorrowIso,
+            $bridge,
+            $request->user(),
+            false,
+            !app()->runningUnitTests()
+        );
+
+        $preview = $reminderService->previewForDate($tomorrowIso, $setting->fresh());
+        unset($preview['items']);
+
+        return response()->json([
+            'ok' => $result['ok'],
+            'bridge_required' => $result['bridge_required'] ?? false,
+            'summary' => $result['summary'],
+            'sent' => $result['sent'],
+            'failed' => $result['failed'],
+            'settings' => $setting->fresh()->toFrontendArray(),
+            'preview' => $preview,
+        ], !empty($result['bridge_required']) ? 409 : 200);
     }
 
     public function downloadLogAttachment(Request $request, WhatsappMessageLog $log): HttpResponse

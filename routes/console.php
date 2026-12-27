@@ -49,3 +49,13 @@ Schedule::call(function () {
     ->skip(fn (): bool => now($backupTimezone)->format('H:i') === $backupTime)
     ->withoutOverlapping(30);
 
+Schedule::command('whatsapp:process-scheduled')
+    ->everyMinute()
+    ->timezone($backupTimezone)
+    ->withoutOverlapping(10);
+
+Schedule::command('whatsapp:send-reminders')
+    ->everyFiveMinutes()
+    ->timezone($backupTimezone)
+    ->withoutOverlapping(15);
+

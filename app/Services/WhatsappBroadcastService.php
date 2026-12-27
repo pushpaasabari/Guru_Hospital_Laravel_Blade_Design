@@ -430,6 +430,17 @@ class WhatsappBroadcastService
             $now = now();
             $scope = (string) ($data['scope'] ?? 'all');
             $isNonPatientScope = $scope === 'custom_numbers' || in_array($scope, self::STAFF_SCOPES, true);
+            $scheduledAt = null;
+            if (!empty($data['scheduled_at'])) {
+                $tz = (string) (config('app.timezone') ?: 'Asia/Kolkata');
+                $candidate = $data['scheduled_at'] instanceof Carbon
+                    ? $data['scheduled_at']->copy()
+                    : Carbon::parse((string) $data['scheduled_at'], $tz);
+                if ($candidate->gt($now)) {
+                    $scheduledAt = $candidate;
+                }
+            }
+            $isScheduled = $scheduledAt !== null;
             $broadcast = WhatsappBroadcast::create([
                 'user_id' => $actor->id,
                 'title' => SecurityInputSanitizer::cleanText((string) ($data['title'] ?? 'Patient Greeting'), 120),
@@ -442,13 +453,14 @@ class WhatsappBroadcastService
                 'attachment_path' => $attachmentPath,
                 'attachment_name' => $attachmentName,
                 'attachment_mime' => $attachmentMime,
-                'delay_ms' => max(2000, min(10000, (int) ($data['delay_ms'] ?? 2500))),
-                'status' => WhatsappBroadcast::STATUS_RUNNING,
+                'delay_ms' => max(2000, min(15000, (int) ($data['delay_ms'] ?? WhatsappBroadcast::DEFAULT_DELAY_MS))),
+                'status' => $isScheduled ? WhatsappBroadcast::STATUS_SCHEDULED : WhatsappBroadcast::STATUS_RUNNING,
+                'scheduled_at' => $scheduledAt,
                 'total_recipients' => count($recipients),
                 'sent_count' => 0,
                 'failed_count' => 0,
                 'skipped_count' => 0,
-                'started_at' => $now,
+                'started_at' => $isScheduled ? null : $now,
             ]);
 
             $rows = [];
@@ -641,6 +653,76 @@ class WhatsappBroadcastService
         ];
     }
 
+    /**
+     * Promote and dispatch all scheduled broadcasts whose scheduled_at has arrived.
+     *
+     * @return array{promoted: int, sent: int, failed: int, paused: int}
+     */
+    public function processDueScheduledCampaigns(WhatsappBridgeService $bridge, bool $sleepBetween = true): array
+    {
+        $promoted = 0;
+        $sent = 0;
+        $failed = 0;
+        $paused = 0;
+
+        $due = WhatsappBroadcast::query()
+            ->where('status', WhatsappBroadcast::STATUS_SCHEDULED)
+            ->whereNotNull('scheduled_at')
+            ->where('scheduled_at', '<=', now())
+            ->orderBy('scheduled_at')
+            ->orderBy('id')
+            ->get();
+
+        foreach ($due as $broadcast) {
+            $claimed = WhatsappBroadcast::query()
+                ->whereKey($broadcast->id)
+                ->where('status', WhatsappBroadcast::STATUS_SCHEDULED)
+                ->update([
+                    'status' => WhatsappBroadcast::STATUS_RUNNING,
+                    'started_at' => now(),
+                ]);
+
+            if ($claimed !== 1) {
+                continue;
+            }
+
+            $promoted++;
+            $broadcast->refresh();
+            $delayMs = max(2000, min(15000, (int) ($broadcast->delay_ms ?: WhatsappBroadcast::DEFAULT_DELAY_MS)));
+
+            while (true) {
+                $result = $this->dispatchNextRecipient($broadcast, $bridge);
+                if (!empty($result['bridge_required'])) {
+                    $paused++;
+                    break 2;
+                }
+
+                if (!empty($result['last_recipient']['status'])) {
+                    if ($result['last_recipient']['status'] === WhatsappBroadcastRecipient::STATUS_SENT) {
+                        $sent++;
+                    } else {
+                        $failed++;
+                    }
+                }
+
+                if (!empty($result['done']) || empty($result['ok'])) {
+                    break;
+                }
+
+                if ($sleepBetween) {
+                    usleep($delayMs * 1000);
+                }
+            }
+        }
+
+        return [
+            'promoted' => $promoted,
+            'sent' => $sent,
+            'failed' => $failed,
+            'paused' => $paused,
+        ];
+    }
+
     public function cleanupAttachment(WhatsappBroadcast $broadcast): void
     {
         if ($broadcast->attachment_path && Storage::disk('local')->exists($broadcast->attachment_path)) {
@@ -677,6 +759,7 @@ class WhatsappBroadcastService
                 : null,
             'delay_ms' => $broadcast->delay_ms,
             'status' => $broadcast->status,
+            'scheduled_at' => $broadcast->scheduled_at?->toIso8601String(),
             'total_recipients' => $broadcast->total_recipients,
             'sent_count' => $broadcast->sent_count,
             'failed_count' => $broadcast->failed_count,

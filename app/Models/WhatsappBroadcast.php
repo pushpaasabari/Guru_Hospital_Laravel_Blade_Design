@@ -8,10 +8,17 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class WhatsappBroadcast extends Model
 {
+    public const STATUS_SCHEDULED = 'scheduled';
     public const STATUS_RUNNING = 'running';
     public const STATUS_PAUSED = 'paused';
     public const STATUS_COMPLETED = 'completed';
     public const STATUS_CANCELLED = 'cancelled';
+
+    public const DEFAULT_DELAY_MS = 6000;
+
+    protected $attributes = [
+        'delay_ms' => self::DEFAULT_DELAY_MS,
+    ];
 
     protected $fillable = [
         'user_id',
@@ -27,6 +34,7 @@ class WhatsappBroadcast extends Model
         'attachment_mime',
         'delay_ms',
         'status',
+        'scheduled_at',
         'total_recipients',
         'sent_count',
         'failed_count',
@@ -46,6 +54,7 @@ class WhatsappBroadcast extends Model
             'sent_count' => 'integer',
             'failed_count' => 'integer',
             'skipped_count' => 'integer',
+            'scheduled_at' => 'datetime',
             'started_at' => 'datetime',
             'completed_at' => 'datetime',
         ];

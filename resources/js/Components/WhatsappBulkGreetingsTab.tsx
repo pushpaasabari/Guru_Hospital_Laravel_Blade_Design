@@ -21,7 +21,8 @@ export interface BroadcastSummary {
   attachment_is_image?: boolean;
   attachment_url?: string | null;
   delay_ms: number;
-  status: 'running' | 'paused' | 'completed' | 'cancelled';
+  status: 'scheduled' | 'running' | 'paused' | 'completed' | 'cancelled';
+  scheduled_at?: string | null;
   total_recipients: number;
   sent_count: number;
   failed_count: number;
@@ -57,12 +58,50 @@ interface LastTickInfo {
   error_message?: string | null;
 }
 
+export interface WhatsappReminderSettingsData {
+  enabled: boolean;
+  send_time: string;
+  timezone: string;
+  send_review: boolean;
+  send_suture_removal: boolean;
+  send_stent_removal: boolean;
+  delay_ms: number;
+  last_run_date?: string | null;
+  last_run_at?: string | null;
+  last_summary?: string | null;
+}
+
+export interface TomorrowRemindersPreviewData {
+  target_date: string;
+  target_date_display: string;
+  target_date_label: string;
+  pending_count: number;
+  already_sent_count: number;
+  invalid_phone_count: number;
+  counts_by_type: {
+    review?: number;
+    suture_removal?: number;
+    stent_removal?: number;
+  };
+  sample: Array<{
+    admission_id: number;
+    type: string;
+    type_label: string;
+    scheduled_date_display: string;
+    patient_name: string;
+    doctor_name: string;
+    phone_normalized: string;
+  }>;
+}
+
 interface Props {
   isConnected: boolean;
   consultants: string[];
   initialActiveBroadcast?: BroadcastSummary | null;
   initialRecentBroadcasts?: BroadcastSummary[];
   whatsappTemplates?: WhatsappTemplateItem[];
+  initialReminderSettings?: WhatsappReminderSettingsData | null;
+  initialTomorrowRemindersPreview?: TomorrowRemindersPreviewData | null;
   onLogRecorded: (log: any) => void;
   onPreviewImage?: (url: string, name: string) => void;
 }
@@ -195,6 +234,8 @@ export default function WhatsappBulkGreetingsTab({
   initialActiveBroadcast = null,
   initialRecentBroadcasts = [],
   whatsappTemplates = [],
+  initialReminderSettings = null,
+  initialTomorrowRemindersPreview = null,
   onLogRecorded,
   onPreviewImage,
 }: Props) {
@@ -210,7 +251,28 @@ export default function WhatsappBulkGreetingsTab({
       return '';
     }
   });
-  const [delayMs, setDelayMs] = useState<number>(2500);
+  const [delayMs, setDelayMs] = useState<number>(6000);
+  const [scheduledAt, setScheduledAt] = useState<string>('');
+
+  const [reminderSettings, setReminderSettings] = useState<WhatsappReminderSettingsData>(
+    initialReminderSettings || {
+      enabled: true,
+      send_time: '09:00',
+      timezone: 'Asia/Kolkata',
+      send_review: true,
+      send_suture_removal: true,
+      send_stent_removal: true,
+      delay_ms: 6000,
+    }
+  );
+  const [reminderPreview, setReminderPreview] = useState<TomorrowRemindersPreviewData | null>(
+    initialTomorrowRemindersPreview
+  );
+  const [savingReminders, setSavingReminders] = useState<boolean>(false);
+  const [runningReminders, setRunningReminders] = useState<boolean>(false);
+  const [showReminderSample, setShowReminderSample] = useState<boolean>(false);
+  const [reminderNotice, setReminderNotice] = useState<string>('');
+  const [reminderError, setReminderError] = useState<string>('');
 
   const [title, setTitle] = useState<string>(GREETING_PRESETS[0].title);
   const [headline, setHeadline] = useState<string>(GREETING_PRESETS[0].headline);
@@ -354,7 +416,7 @@ export default function WhatsappBulkGreetingsTab({
     if (!activeBroadcast || activeBroadcast.status !== 'running') return;
 
     let cancelled = false;
-    const delay = Math.max(2000, activeBroadcast.delay_ms || 2500);
+    const delay = Math.max(2000, activeBroadcast.delay_ms || 6000);
 
     const timer = window.setTimeout(async () => {
       if (cancelled || tickInFlightRef.current) return;
@@ -448,6 +510,9 @@ export default function WhatsappBulkGreetingsTab({
       const composedMessage = composeCardMessage(headline, messageText, footerText, ctaLabel, ctaUrl, contactNumber);
       form.append('message_text', composedMessage);
       form.append('delay_ms', String(delayMs));
+      if (scheduledAt.trim()) {
+        form.append('scheduled_at', scheduledAt.trim());
+      }
       if (attachmentFile) {
         form.append('attachment', attachmentFile);
       }
@@ -470,11 +535,17 @@ export default function WhatsappBulkGreetingsTab({
         return;
       }
 
-      setActiveBroadcast(data.broadcast);
+      const isScheduledResp = data.broadcast.status === 'scheduled';
+      if (!isScheduledResp) {
+        setActiveBroadcast(data.broadcast);
+      }
       upsertRecent(data.broadcast);
       setConfirmOpen(false);
+      setScheduledAt('');
       setActionNotice(
-        `Broadcast started for ${data.broadcast.total_recipients} unique patients (safe paced delivery enabled).`
+        isScheduledResp
+          ? `Scheduled "${data.broadcast.title}" for ${data.broadcast.total_recipients} recipient(s) at ${data.broadcast.scheduled_at ? formatDateTime(data.broadcast.scheduled_at) : 'the chosen time'} (${(data.broadcast.delay_ms / 1000).toFixed(1)}s pace).`
+          : `Broadcast started for ${data.broadcast.total_recipients} recipient(s) (${(data.broadcast.delay_ms / 1000).toFixed(1)}s safe pace).`
       );
     } catch {
       setActionError('Network error while starting bulk greeting broadcast.');
@@ -544,8 +615,278 @@ export default function WhatsappBulkGreetingsTab({
       )
     : 0;
 
+  const handleScheduledAction = async (id: number, action: 'send-now' | 'cancel') => {
+    setActionError(null);
+    setActionNotice(null);
+    try {
+      const res = await fetch(`/whatsapp/broadcast/${id}/${action}`, {
+        method: 'POST',
+        headers: readCsrfHeaders(true),
+        credentials: 'same-origin',
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.broadcast) {
+        upsertRecent(data.broadcast);
+        if (action === 'send-now') {
+          setActiveBroadcast(data.broadcast);
+          setActionNotice(`Started scheduled message "${data.broadcast.title}".`);
+        } else {
+          setActionNotice(`Cancelled scheduled message "${data.broadcast.title}".`);
+        }
+      } else {
+        setActionError(data?.message || 'Unable to update scheduled message.');
+      }
+    } catch {
+      setActionError('Network error while updating scheduled message.');
+    }
+  };
+
+  const handleSaveReminderSettings = async () => {
+    setSavingReminders(true);
+    setReminderError('');
+    setReminderNotice('');
+    try {
+      const res = await fetch('/whatsapp/reminders/settings', {
+        method: 'PUT',
+        headers: readCsrfHeaders(true),
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          enabled: reminderSettings.enabled,
+          send_time: reminderSettings.send_time,
+          send_review: reminderSettings.send_review,
+          send_suture_removal: reminderSettings.send_suture_removal,
+          send_stent_removal: reminderSettings.send_stent_removal,
+          delay_ms: reminderSettings.delay_ms,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.settings) {
+        setReminderSettings(data.settings);
+        if (data.preview) setReminderPreview(data.preview);
+        setReminderNotice('Automatic day-prior reminder settings saved.');
+      } else {
+        const firstErr =
+          data?.errors && typeof data.errors === 'object'
+            ? Object.values(data.errors).flat().join(' ')
+            : data?.message;
+        setReminderError(firstErr || 'Could not save reminder settings.');
+      }
+    } catch {
+      setReminderError('Network error while saving reminder settings.');
+    } finally {
+      setSavingReminders(false);
+    }
+  };
+
+  const handleRunRemindersNow = async () => {
+    setRunningReminders(true);
+    setReminderError('');
+    setReminderNotice('');
+    try {
+      const res = await fetch('/whatsapp/reminders/run-now', {
+        method: 'POST',
+        headers: readCsrfHeaders(true),
+        credentials: 'same-origin',
+      });
+      const data = await res.json().catch(() => null);
+      if (data?.settings) setReminderSettings(data.settings);
+      if (data?.preview) setReminderPreview(data.preview);
+      if (res.ok && data?.ok) {
+        setReminderNotice(data.summary || 'Day-prior reminders processed.');
+      } else {
+        setReminderError(data?.summary || data?.message || 'Unable to send reminders right now.');
+      }
+    } catch {
+      setReminderError('Network error while sending day-prior reminders.');
+    } finally {
+      setRunningReminders(false);
+    }
+  };
+
   return (
     <div className="d-flex flex-column gap-3">
+      {/* Automatic Day-Prior Reminders Card (Review, Suture Removal, Stent Removal) */}
+      <div className="bg-white rounded-3 border shadow-sm p-3 p-md-4">
+        <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3">
+          <div>
+            <h6 className="fw-bold text-dark mb-1">
+              <i className="bi bi-alarm-fill text-primary me-2"></i>
+              Automatic Day-Prior Reminders (Review, Suture &amp; Stent Removal)
+            </h6>
+            <p className="text-muted small mb-0">
+              Automatically sends WhatsApp reminders 1 day before scheduled appointments using Extra Safe pacing
+              (6.0s default) with duplicate prevention.
+            </p>
+          </div>
+          <div className="form-check form-switch m-0">
+            <input
+              id="wa-auto-rem-enabled"
+              className="form-check-input"
+              type="checkbox"
+              role="switch"
+              checked={reminderSettings.enabled}
+              onChange={(e) => setReminderSettings((p) => ({ ...p, enabled: e.target.checked }))}
+            />
+            <label className="form-check-label small fw-semibold" htmlFor="wa-auto-rem-enabled">
+              {reminderSettings.enabled ? 'Auto-Send Enabled' : 'Paused'}
+            </label>
+          </div>
+        </div>
+
+        {reminderError && (
+          <div className="alert alert-danger py-2 px-3 small mb-2">{reminderError}</div>
+        )}
+        {reminderNotice && (
+          <div className="alert alert-success py-2 px-3 small mb-2">{reminderNotice}</div>
+        )}
+
+        <div className="row g-2 align-items-end mb-2">
+          <div className="col-6 col-md-3 col-lg-2">
+            <label className="form-label small fw-semibold mb-1">Daily Send Time</label>
+            <input
+              type="time"
+              className="form-control form-control-sm"
+              value={reminderSettings.send_time}
+              onChange={(e) => setReminderSettings((p) => ({ ...p, send_time: e.target.value }))}
+            />
+          </div>
+          <div className="col-6 col-md-4 col-lg-3">
+            <label className="form-label small fw-semibold mb-1">Anti-Ban Pacing Speed</label>
+            <select
+              className="form-select form-select-sm"
+              value={String(reminderSettings.delay_ms)}
+              onChange={(e) => setReminderSettings((p) => ({ ...p, delay_ms: Number(e.target.value) }))}
+            >
+              <option value="6000">Extra Safe — 6.0s delay (Default)</option>
+              <option value="4000">Gentle — 4.0s delay</option>
+              <option value="2500">Safe — 2.5s delay</option>
+            </select>
+          </div>
+          <div className="col-12 col-md-5 col-lg-7 d-flex flex-wrap align-items-center gap-3 pt-2">
+            <div className="form-check m-0">
+              <input
+                id="wa-rem-review"
+                className="form-check-input"
+                type="checkbox"
+                checked={reminderSettings.send_review}
+                onChange={(e) => setReminderSettings((p) => ({ ...p, send_review: e.target.checked }))}
+              />
+              <label className="form-check-label small" htmlFor="wa-rem-review">Review / Follow-Up</label>
+            </div>
+            <div className="form-check m-0">
+              <input
+                id="wa-rem-suture"
+                className="form-check-input"
+                type="checkbox"
+                checked={reminderSettings.send_suture_removal}
+                onChange={(e) => setReminderSettings((p) => ({ ...p, send_suture_removal: e.target.checked }))}
+              />
+              <label className="form-check-label small" htmlFor="wa-rem-suture">Suture Removal</label>
+            </div>
+            <div className="form-check m-0">
+              <input
+                id="wa-rem-stent"
+                className="form-check-input"
+                type="checkbox"
+                checked={reminderSettings.send_stent_removal}
+                onChange={(e) => setReminderSettings((p) => ({ ...p, send_stent_removal: e.target.checked }))}
+              />
+              <label className="form-check-label small" htmlFor="wa-rem-stent">Stent Removal</label>
+            </div>
+          </div>
+        </div>
+
+        <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 p-2 px-3 bg-light rounded-3 border small mb-2">
+          <div className="d-flex flex-wrap align-items-center gap-2">
+            <span className="fw-semibold text-dark">
+              Tomorrow ({reminderPreview?.target_date_display || '—'}):
+            </span>
+            <span className="badge bg-primary text-white">
+              {reminderPreview?.pending_count ?? 0} Due
+            </span>
+            <span className="badge bg-white text-dark border">
+              Review: {reminderPreview?.counts_by_type?.review ?? 0}
+            </span>
+            <span className="badge bg-white text-dark border">
+              Suture: {reminderPreview?.counts_by_type?.suture_removal ?? 0}
+            </span>
+            <span className="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">
+              Stent: {reminderPreview?.counts_by_type?.stent_removal ?? 0}
+            </span>
+            {(reminderPreview?.already_sent_count ?? 0) > 0 && (
+              <span className="badge bg-success-subtle text-success border border-success-subtle">
+                {reminderPreview?.already_sent_count} Already Sent
+              </span>
+            )}
+            {(reminderPreview?.invalid_phone_count ?? 0) > 0 && (
+              <span className="badge bg-white text-muted border">
+                {reminderPreview?.invalid_phone_count} No Phone
+              </span>
+            )}
+          </div>
+          <div className="d-flex flex-wrap align-items-center gap-2">
+            {(reminderPreview?.sample?.length ?? 0) > 0 && (
+              <button
+                type="button"
+                className="btn btn-link btn-sm p-0 text-decoration-none"
+                onClick={() => setShowReminderSample((v) => !v)}
+              >
+                {showReminderSample ? 'Hide Preview' : 'Preview List'}
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              disabled={savingReminders}
+              onClick={handleSaveReminderSettings}
+            >
+              {savingReminders ? 'Saving...' : 'Save Settings'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-outline-success fw-semibold"
+              disabled={!isConnected || runningReminders || (reminderPreview?.pending_count ?? 0) === 0}
+              onClick={handleRunRemindersNow}
+            >
+              {runningReminders ? 'Sending...' : 'Send Tomorrow Now'}
+            </button>
+          </div>
+        </div>
+
+        {showReminderSample && (reminderPreview?.sample?.length ?? 0) > 0 && (
+          <div className="table-responsive bg-white border rounded-2 mb-2">
+            <table className="table table-sm mb-0" style={{ fontSize: '0.78rem' }}>
+              <thead className="table-light">
+                <tr>
+                  <th>Patient</th>
+                  <th>Type</th>
+                  <th>Consultant</th>
+                  <th>Mobile</th>
+                </tr>
+              </thead>
+              <tbody>
+                {reminderPreview!.sample.map((row) => (
+                  <tr key={`${row.admission_id}-${row.type}`}>
+                    <td className="fw-semibold">{row.patient_name}</td>
+                    <td>{row.type_label}</td>
+                    <td>{row.doctor_name || '—'}</td>
+                    <td className="font-monospace text-success">{formatWhatsAppPhoneDisplay(row.phone_normalized)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {reminderSettings.last_summary && (
+          <div className="text-muted" style={{ fontSize: '0.75rem' }}>
+            <i className="bi bi-clock-history me-1"></i>
+            Last run: {reminderSettings.last_summary}
+            {reminderSettings.last_run_at ? ` (${formatDateTime(reminderSettings.last_run_at)})` : ''}
+          </div>
+        )}
+      </div>
+
       {/* Alerts */}
       {actionError && (
         <div className="alert alert-danger py-2 px-3 small mb-0 d-flex justify-content-between align-items-center gap-2">
@@ -783,17 +1124,28 @@ export default function WhatsappBulkGreetingsTab({
               </>
             )}
 
-            <div className={`col-12 col-md-6 ${scope === 'custom_numbers' || STAFF_SCOPES.has(scope) ? 'col-lg-4' : 'col-lg-3'}`}>
+            <div className="col-12 col-md-6 col-lg-3">
               <label className="form-label small fw-semibold mb-1">Anti-Ban Pacing Speed</label>
               <select
                 className="form-select form-select-sm"
                 value={String(delayMs)}
                 onChange={(e) => setDelayMs(Number(e.target.value))}
               >
-                <option value="2500">Safe — 2.5s delay (Recommended)</option>
+                <option value="6000">Extra Safe — 6.0s delay (Default)</option>
                 <option value="4000">Gentle — 4.0s delay</option>
-                <option value="6000">Extra Safe — 6.0s delay</option>
+                <option value="2500">Safe — 2.5s delay</option>
               </select>
+            </div>
+
+            <div className="col-12 col-md-6 col-lg-3">
+              <label className="form-label small fw-semibold mb-1">Schedule Date &amp; Time (Optional)</label>
+              <input
+                type="datetime-local"
+                className="form-control form-control-sm"
+                value={scheduledAt}
+                onChange={(e) => setScheduledAt(e.target.value)}
+                title="Leave blank to send immediately"
+              />
             </div>
 
             {STAFF_SCOPES.has(scope) && (
@@ -1208,19 +1560,23 @@ export default function WhatsappBulkGreetingsTab({
             <button
               type="button"
               disabled={
-                !isConnected ||
-                Boolean(isRunningOrPaused) ||
+                (!isConnected && !scheduledAt.trim()) ||
+                (!scheduledAt.trim() && Boolean(isRunningOrPaused)) ||
                 preview.unique_count === 0 ||
                 !messageText.trim() ||
                 !title.trim()
               }
               onClick={() => setConfirmOpen(true)}
-              className="btn btn-success w-100 py-2 fw-bold shadow-sm d-flex align-items-center justify-content-center gap-2"
+              className={`btn w-100 py-2 fw-bold shadow-sm d-flex align-items-center justify-content-center gap-2 ${
+                scheduledAt.trim() ? 'btn-primary' : 'btn-success'
+              }`}
             >
-              <i className="bi bi-send-check-fill"></i>
+              <i className={`bi ${scheduledAt.trim() ? 'bi-calendar-check-fill' : 'bi-send-check-fill'}`}></i>
               <span>
-                {isRunningOrPaused
+                {!scheduledAt.trim() && isRunningOrPaused
                   ? 'Broadcast In Progress Above...'
+                  : scheduledAt.trim()
+                  ? `Schedule for ${preview.unique_count} Recipient${preview.unique_count === 1 ? '' : 's'} (${formatDateTime(scheduledAt)})`
                   : scope === 'custom_numbers'
                   ? `Send Test Greeting to ${preview.unique_count} Number${preview.unique_count === 1 ? '' : 's'}`
                   : STAFF_SCOPES.has(scope)
@@ -1310,10 +1666,46 @@ export default function WhatsappBulkGreetingsTab({
                       {b.skipped_count > 0 && <span className="text-muted ms-2">{b.skipped_count} skipped</span>}
                     </td>
                     <td>
-                      <span className="badge bg-light text-dark border text-uppercase">{b.status}</span>
+                      <span
+                        className={`badge border text-uppercase ${
+                          b.status === 'scheduled'
+                            ? 'bg-primary-subtle text-primary border-primary-subtle'
+                            : b.status === 'completed'
+                            ? 'bg-success-subtle text-success border-success-subtle'
+                            : 'bg-light text-dark'
+                        }`}
+                      >
+                        {b.status}
+                      </span>
+                      {b.status === 'scheduled' && (
+                        <div className="d-flex gap-1 mt-1">
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-outline-success py-0 px-2"
+                            style={{ fontSize: '0.7rem' }}
+                            disabled={!isConnected || Boolean(isRunningOrPaused)}
+                            onClick={() => handleScheduledAction(b.id, 'send-now')}
+                          >
+                            Send Now
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-outline-danger py-0 px-2"
+                            style={{ fontSize: '0.7rem' }}
+                            onClick={() => handleScheduledAction(b.id, 'cancel')}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      )}
                     </td>
                     <td className="small text-muted">
-                      {b.sender_name} &bull; {b.started_at ? formatDateTime(b.started_at) : '—'}
+                      {b.sender_name} &bull;{' '}
+                      {b.status === 'scheduled' && b.scheduled_at
+                        ? `Scheduled: ${formatDateTime(b.scheduled_at)}`
+                        : b.started_at
+                        ? formatDateTime(b.started_at)
+                        : '—'}
                     </td>
                   </tr>
                 ))
