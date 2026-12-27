@@ -362,7 +362,7 @@ export default function Dashboard({ counts, monthlySummary, admissions, consulta
         </div>
         {summaryCards.map((card) => (
           <div key={card.key} className="col-6 col-lg-3">
-            <div className="card h-100 border-0 shadow-sm p-2 p-md-3" style={{ borderRadius: '16px' }}>
+            <div className="card h-100 border-0 shadow-sm p-3 d-flex flex-column justify-content-between" style={{ borderRadius: '16px' }}>
               <div className="d-flex align-items-center justify-content-between mb-2">
                 <span
                   className="text-muted small text-uppercase fw-semibold"

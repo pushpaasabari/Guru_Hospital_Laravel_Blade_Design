@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 
 export interface DailyAdmissionPoint {
   date: string;
@@ -33,7 +33,6 @@ function formatLiveTime(iso?: string, timezone?: string): string {
       timeZone: timezone || 'Asia/Kolkata',
       hour: '2-digit',
       minute: '2-digit',
-      second: '2-digit',
       hour12: true,
     }).format(new Date(iso));
   } catch {
@@ -57,137 +56,209 @@ export default function DailyAdmissionsCard({
   onRefresh,
   onSelectDate,
 }: DailyAdmissionsCardProps) {
+  const [hoveredPoint, setHoveredPoint] = useState<DailyAdmissionPoint | null>(null);
+
   const maxCount = Math.max(1, ...dailyAdmissions.map((d) => d.count));
-  const midCount = maxCount >= 2 ? Math.round(maxCount / 2) : null;
+  const axisTop = maxCount <= 2 ? 2 : Math.ceil(maxCount / 2) * 2;
+  const axisMid = axisTop / 2;
   const lastUpdated = formatLiveTime(updatedAt, timezone);
   const lastDayNum = dailyAdmissions.length || 30;
+  const activeMonthShort = shortMonth.split(' ')[0] || shortMonth;
 
   return (
     <div
-      className="card h-100 border-0 shadow-sm p-2 p-md-3"
-      style={{ borderRadius: '16px' }}
+      className="card h-100 border-0 shadow-sm p-3 d-flex flex-column justify-content-between"
+      style={{
+        borderRadius: '16px',
+        background: 'linear-gradient(180deg, #ffffff 0%, #f8fafc 100%)',
+      }}
       data-testid="daily-admissions-card"
     >
-      {/* Top Header */}
-      <div className="d-flex align-items-center justify-content-between mb-1">
-        <div className="d-flex align-items-center gap-1 min-w-0">
-          <span
-            className="text-muted small text-uppercase fw-semibold text-truncate"
-            style={{ fontSize: '11px', letterSpacing: '0.05em' }}
+      {/* Top Header Band: Title + KPI + Inline Stats + Refresh */}
+      <div className="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-2">
+        <div className="d-flex align-items-center gap-2 min-w-0">
+          <div
+            className="rounded-3 d-flex align-items-center justify-content-center flex-shrink-0"
+            style={{ width: '36px', height: '36px', background: '#eff6ff', color: '#2563eb' }}
           >
-            Daily Admissions
-          </span>
-          <span
-            className="rounded-circle bg-success d-inline-block flex-shrink-0"
-            style={{ width: '6px', height: '6px' }}
-            title={`Live (auto-refreshes every 30s)${lastUpdated ? ` · Updated ${lastUpdated}` : ''}`}
-            aria-label="Live"
-          />
+            <i className="bi bi-bar-chart-fill" style={{ fontSize: '16px' }}></i>
+          </div>
+          <div className="min-w-0">
+            <div className="d-flex align-items-center gap-2">
+              <span
+                className="text-muted text-uppercase fw-semibold"
+                style={{ fontSize: '11px', letterSpacing: '0.05em' }}
+              >
+                Daily Admissions
+              </span>
+              <span
+                className="badge d-inline-flex align-items-center gap-1 rounded-pill px-2 py-0"
+                style={{
+                  backgroundColor: '#ecfdf5',
+                  color: '#047857',
+                  border: '1px solid #a7f3d0',
+                  fontSize: '9.5px',
+                  fontWeight: 600,
+                  height: '17px',
+                }}
+                title={`Auto-refreshes every 30s${lastUpdated ? ` · Last updated ${lastUpdated}` : ''}`}
+              >
+                <span
+                  className="rounded-circle d-inline-block"
+                  style={{
+                    width: '5px',
+                    height: '5px',
+                    backgroundColor: '#10b981',
+                    boxShadow: '0 0 0 2px rgba(16,185,129,0.25)',
+                  }}
+                  aria-hidden="true"
+                />
+                Live
+              </span>
+            </div>
+            {isLoading ? (
+              <div className="placeholder-glow mt-1" style={{ height: '24px', width: '96px' }}>
+                <span className="placeholder col-12 rounded"></span>
+              </div>
+            ) : (
+              <div className="d-flex align-items-baseline gap-2 flex-wrap">
+                <span
+                  className={`fw-bold lh-1 ${totalPatients === 0 ? 'text-muted' : 'text-dark'}`}
+                  style={{ fontSize: '1.45rem', fontVariantNumeric: 'tabular-nums' }}
+                  data-testid="summary-card-totalPatients"
+                >
+                  {totalPatients}
+                </span>
+                <span className="text-muted" style={{ fontSize: '11px' }}>
+                  IPs in {shortMonth}
+                </span>
+              </div>
+            )}
+          </div>
         </div>
-        <div className="d-flex align-items-center gap-1 flex-shrink-0">
+
+        <div className="d-flex flex-wrap align-items-center justify-content-end gap-1">
+          {hoveredPoint ? (
+            <span
+              className="badge bg-dark text-white rounded-pill px-2 py-1"
+              style={{ fontSize: '10.5px', fontWeight: 500, fontVariantNumeric: 'tabular-nums' }}
+            >
+              {hoveredPoint.weekday}, {hoveredPoint.day} {activeMonthShort}:{' '}
+              <strong>
+                {hoveredPoint.count} IP{hoveredPoint.count === 1 ? '' : 's'}
+              </strong>
+            </span>
+          ) : (
+            <>
+              {isCurrentMonth && (
+                <span
+                  className="badge rounded-pill px-2 py-1"
+                  style={{
+                    backgroundColor: '#ecfdf5',
+                    color: '#065f46',
+                    border: '1px solid #a7f3d0',
+                    fontSize: '10.5px',
+                    fontWeight: 600,
+                    fontVariantNumeric: 'tabular-nums',
+                  }}
+                >
+                  Today: {todayAdmissions}
+                </span>
+              )}
+              <span
+                className="badge bg-white text-secondary border rounded-pill px-2 py-1"
+                style={{ fontSize: '10.5px', fontWeight: 500, fontVariantNumeric: 'tabular-nums' }}
+              >
+                Avg {dailyAverage}/d
+              </span>
+              {peakDay && peakDay.count > 0 && (
+                <span
+                  className="badge rounded-pill px-2 py-1 d-none d-sm-inline-flex"
+                  style={{
+                    backgroundColor: '#eff6ff',
+                    color: '#1d4ed8',
+                    border: '1px solid #bfdbfe',
+                    fontSize: '10.5px',
+                    fontWeight: 600,
+                    fontVariantNumeric: 'tabular-nums',
+                  }}
+                >
+                  Peak D{peakDay.day}: {peakDay.count}
+                </span>
+              )}
+            </>
+          )}
           <button
             type="button"
-            className="btn btn-sm p-0 border-0 bg-transparent text-muted d-inline-flex align-items-center justify-content-center"
-            style={{ width: '24px', height: '24px' }}
+            className="btn btn-sm btn-light border rounded-circle p-0 d-inline-flex align-items-center justify-content-center text-secondary"
+            style={{ width: '26px', height: '26px' }}
             onClick={onRefresh}
             disabled={isLoading}
             title={`Refresh daily admissions${lastUpdated ? ` (updated ${lastUpdated})` : ''}`}
             aria-label="Refresh daily admissions"
           >
             {isLoading ? (
-              <span className="spinner-border spinner-border-sm" style={{ width: '12px', height: '12px' }} role="status" aria-hidden="true"></span>
+              <span
+                className="spinner-border spinner-border-sm"
+                style={{ width: '11px', height: '11px' }}
+                role="status"
+                aria-hidden="true"
+              ></span>
             ) : (
-              <i className="bi bi-arrow-clockwise" style={{ fontSize: '13px' }}></i>
+              <i className="bi bi-arrow-clockwise" style={{ fontSize: '12px' }}></i>
             )}
           </button>
-          <span
-            className="p-2 rounded-circle d-inline-flex align-items-center justify-content-center"
-            style={{ background: '#eff6ff', color: '#2563eb' }}
-          >
-            <i className="bi bi-bar-chart-fill"></i>
-          </span>
         </div>
       </div>
 
-      {/* Main Count + Today Badge */}
-      {isLoading ? (
-        <div className="h3 fw-bold mb-1 placeholder-glow" style={{ minHeight: '34px' }}>
-          <span className="placeholder col-4 rounded"></span>
-        </div>
-      ) : (
-        <div className="d-flex align-items-baseline justify-content-between gap-2 mb-1">
+      {/* Bar Chart Area: Left IP Count Y-Axis + Unified Bar/Day Grid Columns */}
+      <div className="d-flex align-items-stretch gap-1 mt-1">
+        {/* Left Y-Axis: Number of IPs (aligned strictly to the 68px bar plot height) */}
+        <div className="d-flex flex-column flex-shrink-0" style={{ minWidth: '18px' }} aria-hidden="true">
           <div
-            className={`h3 fw-bold mb-0 ${totalPatients === 0 ? 'text-muted' : 'text-dark'}`}
-            data-testid="summary-card-totalPatients"
+            className="d-flex flex-column justify-content-between align-items-end text-muted pe-1 border-end border-secondary-subtle"
+            style={{
+              height: '68px',
+              fontSize: '9.5px',
+              fontWeight: 500,
+              lineHeight: 1,
+              fontVariantNumeric: 'tabular-nums',
+            }}
           >
-            {totalPatients}
+            <span>{axisTop}</span>
+            <span>{axisMid}</span>
+            <span>0</span>
           </div>
-          <div className="d-flex align-items-center gap-1 flex-wrap justify-content-end">
-            {isCurrentMonth && (
-              <span
-                className="badge bg-success-subtle text-success-emphasis border border-success-subtle"
-                style={{ fontSize: '10px', fontWeight: 600 }}
-              >
-                Today: {todayAdmissions}
-              </span>
-            )}
-            {selectedDate && onSelectDate && (
-              <button
-                type="button"
-                className="btn btn-link p-0 text-decoration-none text-primary fw-semibold"
-                style={{ fontSize: '10px' }}
-                onClick={() => onSelectDate(null)}
-                title="Clear day filter"
-              >
-                Clear
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Day-by-Day Bar Chart with Left IP Count Axis & Every Day Label at Bottom */}
-      <div className="d-flex align-items-stretch gap-1 mb-1">
-        {/* Left Y-Axis: Number of IPs */}
-        <div
-          className="d-flex flex-column justify-content-between align-items-end text-muted flex-shrink-0"
-          style={{ height: '62px', fontSize: '9px', lineHeight: 1, minWidth: '16px', paddingBottom: '14px' }}
-          title="Number of IP Admissions"
-          aria-hidden="true"
-        >
-          <span>{maxCount}</span>
-          {midCount !== null && midCount !== maxCount && midCount !== 0 && (
-            <span>{midCount}</span>
-          )}
-          <span>0</span>
+          <div style={{ height: '20px' }} />
         </div>
 
-        {/* Scrollable Bars + Aligned Day Numbers on Narrow Screens */}
+        {/* Scrollable Unified Columns: Bar + Count + Day Share Exact Same Track */}
         <div className="flex-grow-1 min-w-0 overflow-x-auto" style={{ WebkitOverflowScrolling: 'touch' }}>
           <div
-            className="d-flex align-items-end w-100 border-start border-bottom border-secondary-subtle ps-1"
             style={{
-              minWidth: `${Math.max(lastDayNum * 15, 360)}px`,
-              height: '48px',
-              gap: '2px',
-              backgroundImage:
-                'linear-gradient(to bottom, rgba(148,163,184,0.22) 1px, transparent 1px), linear-gradient(to bottom, rgba(148,163,184,0.16) 1px, transparent 1px)',
-              backgroundSize: '100% 50%',
-              backgroundPosition: '0 0, 0 100%',
+              display: 'grid',
+              gridTemplateColumns: `repeat(${Math.max(1, dailyAdmissions.length)}, minmax(15px, 1fr))`,
+              minWidth: `${Math.max(lastDayNum * 15, 390)}px`,
             }}
             role="list"
             aria-label={`Daily admissions for ${monthLabel}`}
+            onMouseLeave={() => setHoveredPoint(null)}
           >
             {dailyAdmissions.map((point) => {
               const isSelected = selectedDate === point.date;
+              const isHovered = hoveredPoint?.date === point.date;
+              const isWeekend = point.weekday === 'Sat' || point.weekday === 'Sun';
               const barHeightPx =
-                point.count > 0 ? Math.max(6, Math.round((point.count / maxCount) * 34)) : 2;
-              const barColor = point.isToday
-                ? '#15803d'
+                point.count > 0 ? Math.max(8, Math.round((point.count / axisTop) * 50)) : 3;
+
+              const barBackground = point.isToday
+                ? 'linear-gradient(180deg, #15803d 0%, #22c55e 100%)'
                 : isSelected
-                ? '#1d4ed8'
+                ? 'linear-gradient(180deg, #1e40af 0%, #2563eb 100%)'
                 : point.count > 0
-                ? '#3b82f6'
+                ? isHovered
+                  ? 'linear-gradient(180deg, #1d4ed8 0%, #3b82f6 100%)'
+                  : 'linear-gradient(180deg, #2563eb 0%, #60a5fa 100%)'
                 : point.isFuture
                 ? '#e2e8f0'
                 : '#cbd5e1';
@@ -198,83 +269,141 @@ export default function DailyAdmissionsCard({
                   type="button"
                   role="listitem"
                   onClick={() => onSelectDate?.(isSelected ? null : point.date)}
+                  onMouseEnter={() => setHoveredPoint(point)}
+                  onFocus={() => setHoveredPoint(point)}
+                  onBlur={() => setHoveredPoint(null)}
                   title={`${point.weekday}, ${point.date}: ${point.count} IP${point.count === 1 ? '' : 's'}${
                     point.isToday ? ' (Today)' : ''
                   }`}
                   aria-label={`${point.weekday} ${point.day} ${shortMonth}: ${point.count} IP admissions`}
                   aria-pressed={isSelected}
-                  className="btn p-0 border-0 bg-transparent d-flex flex-column align-items-center justify-content-end flex-grow-1 h-100"
+                  className="d-flex flex-column align-items-stretch border-0 p-0 m-0 rounded-2"
                   style={{
-                    minWidth: '13px',
+                    minWidth: 0,
                     cursor: onSelectDate ? 'pointer' : 'default',
-                    borderRadius: '2px',
-                    backgroundColor: isSelected ? '#dbeafe' : undefined,
+                    backgroundColor: isSelected
+                      ? 'rgba(59,130,246,0.14)'
+                      : isHovered
+                      ? 'rgba(148,163,184,0.14)'
+                      : 'transparent',
+                    transition: 'background-color 0.15s ease',
                   }}
                 >
-                  {point.count > 0 && (
-                    <span
-                      className={`lh-1 mb-0 ${point.isToday ? 'text-success fw-bold' : 'text-secondary fw-semibold'}`}
-                      style={{ fontSize: '8.5px', marginBottom: '1px' }}
-                    >
-                      {point.count}
-                    </span>
-                  )}
+                  {/* Plot cell (68px): count + bar + continuous X-axis baseline */}
                   <span
-                    className="d-block w-100 rounded-top"
+                    className="d-flex flex-column align-items-center justify-content-end w-100 border-bottom border-secondary-subtle"
                     style={{
-                      maxWidth: '14px',
-                      height: `${barHeightPx}px`,
-                      backgroundColor: barColor,
-                      transition: 'height 0.25s ease, background-color 0.2s ease',
-                      opacity: point.isFuture && point.count === 0 ? 0.5 : 1,
+                      height: '68px',
+                      padding: '0 2px',
+                      backgroundImage:
+                        'linear-gradient(to bottom, rgba(148,163,184,0.22) 1px, transparent 1px), linear-gradient(to bottom, rgba(148,163,184,0.18) 1px, transparent 1px)',
+                      backgroundSize: '100% 1px, 100% 1px',
+                      backgroundRepeat: 'no-repeat',
+                      backgroundPosition: '0 0, 0 50%',
                     }}
-                  />
+                  >
+                    {point.count > 0 && (
+                      <span
+                        className={`lh-1 ${
+                          point.isToday
+                            ? 'text-success fw-bold'
+                            : isSelected || isHovered
+                            ? 'text-primary fw-bold'
+                            : 'text-secondary fw-semibold'
+                        }`}
+                        style={{
+                          fontSize: '9px',
+                          marginBottom: '2px',
+                          fontVariantNumeric: 'tabular-nums',
+                        }}
+                      >
+                        {point.count}
+                      </span>
+                    )}
+                    <span
+                      className="d-block w-100"
+                      style={{
+                        maxWidth: '12px',
+                        height: `${barHeightPx}px`,
+                        background: barBackground,
+                        borderRadius: '3px 3px 0 0',
+                        transition: 'height 0.25s ease',
+                        opacity: point.isFuture && point.count === 0 ? 0.55 : 1,
+                      }}
+                    />
+                  </span>
+
+                  {/* Day label cell (20px): guaranteed exact center match with bar above */}
+                  <span
+                    className="d-flex align-items-center justify-content-center w-100"
+                    style={{ height: '20px', fontSize: '9px', fontVariantNumeric: 'tabular-nums' }}
+                  >
+                    <span
+                      className={`d-inline-flex align-items-center justify-content-center ${
+                        point.isToday
+                          ? 'bg-success text-white rounded-circle fw-bold'
+                          : isSelected
+                          ? 'bg-primary text-white rounded-circle fw-bold'
+                          : isWeekend
+                          ? 'text-muted opacity-75'
+                          : 'text-secondary'
+                      }`}
+                      style={{
+                        width: point.isToday || isSelected ? '16px' : 'auto',
+                        height: '16px',
+                        lineHeight: 1,
+                      }}
+                    >
+                      {point.day}
+                    </span>
+                  </span>
                 </button>
               );
             })}
           </div>
-
-          {/* Bottom X-Axis: Every Day Number Aligned Under Its Bar */}
-          <div
-            className="d-flex align-items-center w-100 ps-1 text-muted"
-            style={{
-              minWidth: `${Math.max(lastDayNum * 15, 360)}px`,
-              height: '14px',
-              gap: '2px',
-              fontSize: '8.5px',
-              lineHeight: '14px',
-            }}
-            aria-hidden="true"
-          >
-            {dailyAdmissions.map((point) => (
-              <span
-                key={point.date}
-                className={`text-center flex-grow-1 ${
-                  point.isToday
-                    ? 'text-success fw-bold'
-                    : selectedDate === point.date
-                    ? 'text-primary fw-bold'
-                    : ''
-                }`}
-                style={{ minWidth: '13px' }}
-              >
-                {point.day}
-              </span>
-            ))}
-          </div>
         </div>
       </div>
 
-      {/* Footer Line */}
-      <div className="d-flex justify-content-between align-items-center text-muted" style={{ fontSize: '11px' }}>
-        <span className="text-truncate">
-          {peakDay && peakDay.count > 0
-            ? `Avg ${dailyAverage}/d · Peak Day ${peakDay.day} (${peakDay.count} IP${peakDay.count === 1 ? '' : 's'})`
-            : `IPs by day · ${shortMonth}`}
-        </span>
-        <span className="flex-shrink-0 ms-2" style={{ fontSize: '9.5px', opacity: 0.85 }}>
-          IPs / Day
-        </span>
+      {/* Subtle Footer Legend & Timestamp */}
+      <div
+        className="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-2 mt-1 border-top"
+        style={{ fontSize: '10.5px', borderColor: 'rgba(226,232,240,0.8)' }}
+      >
+        <div className="d-flex align-items-center gap-3 text-muted">
+          <span className="d-inline-flex align-items-center gap-1">
+            <span
+              className="rounded-1 d-inline-block"
+              style={{ width: '8px', height: '8px', background: '#3b82f6' }}
+            />
+            IPs / Day
+          </span>
+          {isCurrentMonth && (
+            <span className="d-inline-flex align-items-center gap-1">
+              <span
+                className="rounded-1 d-inline-block"
+                style={{ width: '8px', height: '8px', background: '#16a34a' }}
+              />
+              Today
+            </span>
+          )}
+        </div>
+
+        <div className="d-flex align-items-center gap-2 text-muted">
+          {selectedDate && onSelectDate ? (
+            <button
+              type="button"
+              className="btn btn-link p-0 text-decoration-none text-primary fw-semibold"
+              style={{ fontSize: '10.5px' }}
+              onClick={() => onSelectDate(null)}
+            >
+              <i className="bi bi-x-circle me-1"></i>
+              Clear {selectedDate}
+            </button>
+          ) : (
+            <span className="d-none d-sm-inline">Click a day to filter</span>
+          )}
+          {lastUpdated && <span style={{ fontVariantNumeric: 'tabular-nums' }}>· {lastUpdated}</span>}
+        </div>
       </div>
     </div>
   );
