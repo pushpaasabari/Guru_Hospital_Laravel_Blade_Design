@@ -4,9 +4,9 @@ import AppLayout from '../../Layouts/AppLayout';
 import DayReportSectionTable, { DayRecord, DaySectionKey } from '../../Components/DayReportSectionTable';
 import { formatDate } from '../../utils/dateFormatter';
 import {
-  CLINICAL_WORKFLOW_OPTIONS,
   DISCHARGE_SUMMARY_FORMAT_OPTIONS,
 } from '../../utils/dischargeFormatter';
+import { useClinicalWorkflowOptions } from '../../hooks/useClinicalWorkflowOptions';
 import { downloadReportFile } from '../../utils/reportDownload';
 
 interface Props {
@@ -55,6 +55,7 @@ interface Props {
 }
 
 export default function DayReport({ sections, metrics, filters, clinicalStaff }: Props) {
+  const workflowOptions = useClinicalWorkflowOptions();
   const [selectedDate, setSelectedDate] = useState(filters.date || '');
   const [dateFrom, setDateFrom] = useState(filters.date_from || '');
   const [dateTo, setDateTo] = useState(filters.date_to || '');
@@ -386,7 +387,7 @@ export default function DayReport({ sections, metrics, filters, clinicalStaff }:
                 onChange={(e) => setSurgeryType(e.target.value)}
               >
                 <option value="">All Workflows</option>
-                {CLINICAL_WORKFLOW_OPTIONS.map((opt) => (
+                {workflowOptions.map((opt) => (
                   <option key={opt.value} value={opt.value}>
                     {opt.label}
                   </option>

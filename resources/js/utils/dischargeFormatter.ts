@@ -1351,7 +1351,7 @@ export function formatSummaryFormatLongLabel(format?: string | null): string {
   return FORMAT_OPTION_BY_VALUE[key]?.label ?? format!.replace(/_/g, ' ');
 }
 
-export type ClinicalWorkflowType = 'delivery' | 'other' | 'medical' | 'observation';
+export type ClinicalWorkflowType = 'delivery' | 'other' | 'urology' | 'medical' | 'observation';
 
 export interface ClinicalWorkflowOption {
   value: ClinicalWorkflowType;
@@ -1383,6 +1383,15 @@ export const CLINICAL_WORKFLOW_OPTIONS: ReadonlyArray<ClinicalWorkflowOption> = 
     iconClass: 'bi-scissors',
   },
   {
+    value: 'urology',
+    formLabel: 'Urology',
+    label: 'Urology',
+    shortLabel: 'Urology',
+    caseTypeLabel: 'Urology',
+    badgeClass: 'bg-info-subtle text-info-emphasis border border-info-subtle',
+    iconClass: 'bi-droplet-half',
+  },
+  {
     value: 'medical',
     formLabel: 'Medical Case (Non-Surgical)',
     label: 'Medical Case',
@@ -1409,6 +1418,19 @@ const WORKFLOW_OPTION_BY_VALUE: Record<string, ClinicalWorkflowOption> = Object.
 export function getClinicalWorkflowOption(workflow?: string | null): ClinicalWorkflowOption | undefined {
   const key = (workflow || '').trim().toLowerCase();
   return WORKFLOW_OPTION_BY_VALUE[key];
+}
+
+export function sortWorkflowOptionsByPriority(
+  options: ReadonlyArray<ClinicalWorkflowOption> = CLINICAL_WORKFLOW_OPTIONS,
+  priorities?: Record<string, number> | null
+): ClinicalWorkflowOption[] {
+  if (!priorities) return [...options];
+  return [...options].sort((a, b) => {
+    const pa = priorities[a.value] ?? 100;
+    const pb = priorities[b.value] ?? 100;
+    if (pa !== pb) return pa - pb;
+    return options.indexOf(a) - options.indexOf(b);
+  });
 }
 
 export function isNonSurgicalWorkflow(workflow?: string | null): boolean {

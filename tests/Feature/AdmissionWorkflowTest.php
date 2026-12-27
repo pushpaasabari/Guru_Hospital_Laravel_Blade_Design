@@ -1164,5 +1164,40 @@ class AdmissionWorkflowTest extends TestCase
         ]);
         $this->assertNull(collect($calendar['events'])->firstWhere('admission_id', $admission->id));
     }
+
+    public function test_urology_workflow_and_post_operative_diagnosis_persist_and_render_in_ot_notes(): void
+    {
+        $admission = Admission::create([
+            'patient_name' => 'MR. URO TEST',
+            'uhid' => 'UHID-URO-01',
+            'ip_no' => 'IP-URO-01',
+            'age' => '42',
+            'sex' => 'Male',
+            'admission_at' => '2026-12-10 09:00:00',
+            'format' => 'general',
+            'surgery_type' => Admission::WORKFLOW_UROLOGY,
+            'diagnosis' => 'Right Ureteric Calculus',
+            'status' => 'draft',
+            'created_by' => $this->nurse->id,
+        ]);
+
+        $this->actingAs($this->nurse)
+            ->put(route('admissions.surgery.update', $admission), [
+                'procedure_name' => 'Right URSL',
+                'procedure_done' => 'Right URSL with DJ Stenting',
+                'post_operative_diagnosis' => 'Right mid-ureteric calculus cleared, DJ stent in situ',
+                'next_step' => 'stay',
+            ])
+            ->assertRedirect(route('admissions.surgery', $admission))
+            ->assertSessionHasNoErrors();
+
+        $admission->refresh();
+        $this->assertSame('Right mid-ureteric calculus cleared, DJ stent in situ', $admission->post_operative_diagnosis);
+
+        $otHtml = view('pdf.operation-notes', ['admission' => $admission])->render();
+        $this->assertStringContainsString('Post Operative Diagnosis :', $otHtml);
+        $this->assertStringContainsString('Right mid-ureteric calculus cleared, DJ stent in situ', $otHtml);
+        $this->assertStringContainsString('Right URSL with DJ Stenting', $otHtml);
+    }
 }
 

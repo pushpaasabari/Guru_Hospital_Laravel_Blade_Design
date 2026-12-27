@@ -5,10 +5,10 @@ import Pagination from '../../Components/Pagination';
 import { formatDate } from '../../utils/dateFormatter';
 import { openDocumentPreview } from '../../utils/documentPreviewModal';
 import {
-  CLINICAL_WORKFLOW_OPTIONS,
   formatSummaryFormatShortLabel,
   getClinicalWorkflowOption,
 } from '../../utils/dischargeFormatter';
+import { useClinicalWorkflowOptions } from '../../hooks/useClinicalWorkflowOptions';
 
 interface MonthlyStat {
   month_num: number;
@@ -76,6 +76,7 @@ export default function MonthWiseReport({
   filters,
   availableYears,
 }: Props) {
+  const workflowOptions = useClinicalWorkflowOptions();
   const [selectedYear, setSelectedYear] = useState<number>(filters.year);
   const [selectedMonth, setSelectedMonth] = useState<string>(filters.month || 'all');
   const [search, setSearch] = useState<string>(filters.search || '');
@@ -402,7 +403,7 @@ export default function MonthWiseReport({
               onChange={(e) => setSurgeryType(e.target.value)}
             >
               <option value="">All Types</option>
-              {CLINICAL_WORKFLOW_OPTIONS.map((opt) => (
+              {workflowOptions.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.shortLabel}
                 </option>

@@ -6,11 +6,11 @@ import { formatDate, formatDateTime } from '../../utils/dateFormatter';
 import { downloadReportFile } from '../../utils/reportDownload';
 import { openDocumentPreview } from '../../utils/documentPreviewModal';
 import {
-  CLINICAL_WORKFLOW_OPTIONS,
   DISCHARGE_SUMMARY_FORMAT_OPTIONS,
   formatSummaryFormatShortLabel,
   getClinicalWorkflowOption,
 } from '../../utils/dischargeFormatter';
+import { useClinicalWorkflowOptions } from '../../hooks/useClinicalWorkflowOptions';
 
 interface InpatientRecord {
   id: number;
@@ -74,6 +74,7 @@ interface Props {
 }
 
 export default function InpatientReport({ records, metrics, filters, clinicalStaff }: Props) {
+  const workflowOptions = useClinicalWorkflowOptions();
   const [search, setSearch] = useState(filters.search || '');
   const [dateFrom, setDateFrom] = useState(filters.date_from || '');
   const [dateTo, setDateTo] = useState(filters.date_to || '');
@@ -422,7 +423,7 @@ export default function InpatientReport({ records, metrics, filters, clinicalSta
                 onChange={(e) => setSurgeryType(e.target.value)}
               >
                 <option value="">All Workflows</option>
-                {CLINICAL_WORKFLOW_OPTIONS.map((wf) => (
+                {workflowOptions.map((wf) => (
                   <option key={wf.value} value={wf.value}>
                     {wf.label}
                   </option>

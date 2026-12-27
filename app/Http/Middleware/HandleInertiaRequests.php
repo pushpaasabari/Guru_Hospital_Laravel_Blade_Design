@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Http\Controllers\ChatController;
+use App\Models\ClinicalWorkflowPriority;
 use App\Models\EmailSecuritySetting;
 use App\Models\PersonalTask;
 use Illuminate\Http\Request;
@@ -66,6 +67,7 @@ class HandleInertiaRequests extends Middleware
                     'pending_tasks_count' => PersonalTask::pendingCountForUser((int) $user->id),
                 ] : null,
             ],
+            'workflowPriorities' => fn () => ClinicalWorkflowPriority::cachedMap(),
             'flash' => [
                 'status' => fn () => $request->session()->get('status'),
                 'error' => fn () => $request->session()->get('error'),

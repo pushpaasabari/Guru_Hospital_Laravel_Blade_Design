@@ -75,6 +75,7 @@ class StoreAdmissionRequest extends FormRequest
             'specimen' => ['nullable', 'string', 'max:2000'],
             'drain' => ['nullable', 'string', 'max:2000'],
             'postoperative_orders' => ['nullable', 'string', 'max:10000'],
+            'post_operative_diagnosis' => ['nullable', 'string', 'max:3000'],
 
             // MRD Administrative Fields
             'mrd_no' => ['nullable', 'string', 'max:60'],

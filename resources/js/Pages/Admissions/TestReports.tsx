@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Head, Link, useForm } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import AdmissionStageNav from '../../Components/AdmissionStageNav';
+import QuickPanelToggle, { useQuickPanelVisibility } from '../../Components/QuickPanelToggle';
 import {
   LAB_CATALOG,
   ALL_LAB_TESTS,
@@ -138,6 +139,9 @@ export default function AdmissionsTestReports({ admission }: Props) {
   const [extraTests, setExtraTests] = useState<ExtraTest[]>(initial.extra);
   const [showRawEditor, setShowRawEditor] = useState<boolean>(false);
   const [showCatalogModal, setShowCatalogModal] = useState<boolean>(false);
+  const [showEcgPresets, toggleEcgPresets] = useQuickPanelVisibility('tests_quick_ecg', false);
+  const [showQuickAddTests, toggleQuickAddTests] = useQuickPanelVisibility('tests_quick_add', false);
+  const [showTestRowPresets, toggleTestRowPresets] = useQuickPanelVisibility('tests_quick_row_presets', false);
   const [catalogSearch, setCatalogSearch] = useState<string>('');
   const [selectedCategoryTab, setSelectedCategoryTab] = useState<string>('All');
 
@@ -756,33 +760,42 @@ export default function AdmissionsTestReports({ admission }: Props) {
                   </div>
 
                   <div className="col-md-6 d-flex flex-column justify-content-end">
-                    <div className="small text-muted mb-1 fw-semibold">Quick Select ECG Presets:</div>
-                    <div className="d-flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => updateCore('ecg', 'Normal Sinus Rhythm')}
-                        className={`btn btn-xs ${coreValues.ecg === 'Normal Sinus Rhythm' ? 'btn-success text-white' : 'btn-outline-secondary'}`}
-                        style={{ fontSize: '0.78rem' }}
-                      >
-                        <i className="bi bi-check2 me-1"></i> Normal Sinus Rhythm
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => updateCore('ecg', 'Within Normal Limits (WNL)')}
-                        className={`btn btn-xs ${coreValues.ecg === 'Within Normal Limits (WNL)' ? 'btn-success text-white' : 'btn-outline-secondary'}`}
-                        style={{ fontSize: '0.78rem' }}
-                      >
-                        WNL
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => updateCore('ecg', 'Normal ECG')}
-                        className={`btn btn-xs ${coreValues.ecg === 'Normal ECG' ? 'btn-success text-white' : 'btn-outline-secondary'}`}
-                        style={{ fontSize: '0.78rem' }}
-                      >
-                        Normal ECG
-                      </button>
+                    <div className={`d-flex align-items-center justify-content-between gap-2 ${showEcgPresets ? 'mb-1' : ''}`}>
+                      <div className="small text-muted fw-semibold">Quick Select ECG Presets</div>
+                      <QuickPanelToggle
+                        visible={showEcgPresets}
+                        onToggle={toggleEcgPresets}
+                        label="Quick Select ECG Presets"
+                      />
                     </div>
+                    {showEcgPresets && (
+                      <div className="d-flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => updateCore('ecg', 'Normal Sinus Rhythm')}
+                          className={`btn btn-xs ${coreValues.ecg === 'Normal Sinus Rhythm' ? 'btn-success text-white' : 'btn-outline-secondary'}`}
+                          style={{ fontSize: '0.78rem' }}
+                        >
+                          <i className="bi bi-check2 me-1"></i> Normal Sinus Rhythm
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => updateCore('ecg', 'Within Normal Limits (WNL)')}
+                          className={`btn btn-xs ${coreValues.ecg === 'Within Normal Limits (WNL)' ? 'btn-success text-white' : 'btn-outline-secondary'}`}
+                          style={{ fontSize: '0.78rem' }}
+                        >
+                          WNL
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => updateCore('ecg', 'Normal ECG')}
+                          className={`btn btn-xs ${coreValues.ecg === 'Normal ECG' ? 'btn-success text-white' : 'btn-outline-secondary'}`}
+                          style={{ fontSize: '0.78rem' }}
+                        >
+                          Normal ECG
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -820,32 +833,41 @@ export default function AdmissionsTestReports({ admission }: Props) {
 
                 {/* Quick Add Popular Hospital Tests */}
                 <div className="mb-3 p-2 bg-white rounded border">
-                  <div className="small fw-bold text-secondary mb-1 d-flex align-items-center gap-1">
-                    <i className="bi bi-lightning-charge-fill text-warning"></i>
-                    <span>Quick-Add Common Hospital Tests:</span>
+                  <div className={`d-flex flex-wrap align-items-center justify-content-between gap-2 ${showQuickAddTests ? 'mb-1' : ''}`}>
+                    <div className="small fw-bold text-secondary d-flex align-items-center gap-1">
+                      <i className="bi bi-lightning-charge-fill text-warning"></i>
+                      <span>Quick-Add Common Hospital Tests</span>
+                    </div>
+                    <QuickPanelToggle
+                      visible={showQuickAddTests}
+                      onToggle={toggleQuickAddTests}
+                      label="Quick-Add Common Hospital Tests"
+                    />
                   </div>
-                  <div className="d-flex flex-wrap gap-1">
-                    {FREQUENT_LAB_TESTS.map((t) => {
-                      const catalogItem = findLabTest(t.name);
-                      const isAdded = catalogItem ? isTestAdded(catalogItem) : extraTests.some((e) => e.name.toLowerCase().includes(t.name.toLowerCase()));
-                      return (
-                        <button
-                          key={t.name}
-                          type="button"
-                          onClick={() => {
-                            if (catalogItem) addFromCatalog(catalogItem);
-                            else addExtraTest(t.name, '');
-                          }}
-                          className={`btn btn-xs ${isAdded ? 'btn-success text-white' : 'btn-outline-secondary bg-white'}`}
-                          style={{ fontSize: '0.78rem' }}
-                          title={`Add ${t.name} (${t.category})`}
-                        >
-                          <i className={`bi bi-${isAdded ? 'check2' : 'plus'} me-1`}></i>
-                          {t.name}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  {showQuickAddTests && (
+                    <div className="d-flex flex-wrap gap-1">
+                      {FREQUENT_LAB_TESTS.map((t) => {
+                        const catalogItem = findLabTest(t.name);
+                        const isAdded = catalogItem ? isTestAdded(catalogItem) : extraTests.some((e) => e.name.toLowerCase().includes(t.name.toLowerCase()));
+                        return (
+                          <button
+                            key={t.name}
+                            type="button"
+                            onClick={() => {
+                              if (catalogItem) addFromCatalog(catalogItem);
+                              else addExtraTest(t.name, '');
+                            }}
+                            className={`btn btn-xs ${isAdded ? 'btn-success text-white' : 'btn-outline-secondary bg-white'}`}
+                            style={{ fontSize: '0.78rem' }}
+                            title={`Add ${t.name} (${t.category})`}
+                          >
+                            <i className={`bi bi-${isAdded ? 'check2' : 'plus'} me-1`}></i>
+                            {t.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
 
                 {/* Extra tests list */}
@@ -896,18 +918,25 @@ export default function AdmissionsTestReports({ admission }: Props) {
                             />
                             {catalogItem?.quickOptions && catalogItem.quickOptions.length > 0 && (
                               <div className="mt-1 d-flex flex-wrap gap-1 align-items-center">
-                                <span className="text-muted" style={{ fontSize: '0.70rem' }}>Presets:</span>
-                                {catalogItem.quickOptions.map((opt, oIdx) => (
-                                  <button
-                                    key={oIdx}
-                                    type="button"
-                                    onClick={() => updateExtraTest(idx, 'value', opt)}
-                                    className={`btn btn-xs py-0 px-1 ${t.value === opt ? 'btn-success text-white' : 'btn-outline-secondary'}`}
-                                    style={{ fontSize: '0.70rem' }}
-                                  >
-                                    {opt}
-                                  </button>
-                                ))}
+                                <span className="text-muted" style={{ fontSize: '0.70rem' }}>Presets</span>
+                                <QuickPanelToggle
+                                  visible={showTestRowPresets}
+                                  onToggle={toggleTestRowPresets}
+                                  label="test result presets"
+                                  compact
+                                />
+                                {showTestRowPresets &&
+                                  catalogItem.quickOptions.map((opt, oIdx) => (
+                                    <button
+                                      key={oIdx}
+                                      type="button"
+                                      onClick={() => updateExtraTest(idx, 'value', opt)}
+                                      className={`btn btn-xs py-0 px-1 ${t.value === opt ? 'btn-success text-white' : 'btn-outline-secondary'}`}
+                                      style={{ fontSize: '0.70rem' }}
+                                    >
+                                      {opt}
+                                    </button>
+                                  ))}
                               </div>
                             )}
                           </div>

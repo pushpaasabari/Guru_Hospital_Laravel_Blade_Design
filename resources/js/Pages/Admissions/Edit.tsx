@@ -15,9 +15,9 @@ import PatientNameInput from '../../Components/PatientNameInput';
 import PaymentInsuranceFields, { normalizePaymentMode } from '../../Components/PaymentInsuranceFields';
 import { openDocumentPreview } from '../../utils/documentPreviewModal';
 import {
-  CLINICAL_WORKFLOW_OPTIONS,
   DISCHARGE_SUMMARY_FORMAT_OPTIONS,
 } from '../../utils/dischargeFormatter';
+import { useClinicalWorkflowOptions } from '../../hooks/useClinicalWorkflowOptions';
 
 interface AdmissionData {
   id: number;
@@ -98,6 +98,7 @@ interface Props {
 }
 
 export default function AdmissionsEdit({ admission, clinicalStaff = [] }: Props) {
+  const workflowOptions = useClinicalWorkflowOptions();
   const [customConsultant, setCustomConsultant] = useState(false);
   const { data, setData, put, transform, processing, errors } = useForm({
     patient_name: admission.patient_name || '',
@@ -375,7 +376,7 @@ export default function AdmissionsEdit({ admission, clinicalStaff = [] }: Props)
                   required
                 >
                   <option value="">Select</option>
-                  {CLINICAL_WORKFLOW_OPTIONS.map((opt) => (
+                  {workflowOptions.map((opt) => (
                     <option
                       key={opt.value}
                       value={opt.value}

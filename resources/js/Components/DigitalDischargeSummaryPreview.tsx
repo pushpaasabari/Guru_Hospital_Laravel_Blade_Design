@@ -10,9 +10,7 @@ import {
   formatSurgeryPerformed,
   formatSurgicalAdvice,
   getClinicalWorkflowOption,
-  getDischargeSummarySchemeLabel,
   getDischargeSummaryTitle,
-  getInsuranceDetailsList,
   groupInvestigationsForMatrix,
 } from '../utils/dischargeFormatter';
 import { resolveMrdNo } from '../utils/inputNormalizers';
@@ -206,15 +204,13 @@ export default function DigitalDischargeSummaryPreview({
 }: Props) {
   const isAtRequest = (admission.format || '').trim().toLowerCase() === 'discharge_at_request';
   const docTitle = getDischargeSummaryTitle(admission.format);
-  const schemeLabel = getDischargeSummarySchemeLabel(admission.format);
   const formatDisplayLabel = formatSummaryFormatShortLabel(admission.format).toUpperCase();
 
-  const deptSubtitle = [admission.department || null, schemeLabel].filter(Boolean).join(' | ');
+  const deptSubtitle = admission.department || '';
   const mrdNo = digitalSummary?.resolved_mrd_no || resolveMrdNo(admission.mrd_no, admission.ip_no) || '—';
   const isMedical = admission.surgery_type === 'medical';
   const consultantName =
     digitalSummary?.consultant_with_degree || admission.consultant || (!isMedical ? admission.surgeon : '') || '—';
-  const insItems = digitalSummary?.insurance_details ?? getInsuranceDetailsList(admission);
 
   const rawComplaints =
     digitalSummary?.clinical_sections?.complaints ??
@@ -569,56 +565,13 @@ export default function DigitalDischargeSummaryPreview({
               {admission.ward_room_no ? ` • ${admission.ward_room_no}` : ''}
             </span>
           </div>
-          {isFilled(admission.payment_mode) ? (
-            <div className="a4-grid-cell">
-              <span className="a4-lbl">Payment Mode</span>
-              <span className="a4-val">{admission.payment_mode}</span>
-            </div>
-          ) : (
-            <div className="a4-grid-cell">
-              <span className="a4-lbl">&nbsp;</span>
-              <span className="a4-val">&nbsp;</span>
-            </div>
-          )}
+          <div className="a4-grid-cell">
+            <span className="a4-lbl">&nbsp;</span>
+            <span className="a4-val">&nbsp;</span>
+          </div>
         </div>
 
-        {/* 4. Insurance / TPA */}
-        {insItems.length > 0 && (
-          <>
-            <div className="a4-section-hdr">Insurance / TPA</div>
-            <div className="a4-grid-3">
-              {insItems.map((item, idx) => {
-                const isApprovedPreAuth =
-                  item.label === 'Pre-Auth Status' && item.value.trim().toLowerCase() === 'approved';
-                return (
-                  <div key={idx} className="a4-grid-cell">
-                    <span className="a4-lbl">{item.label}</span>
-                    <span
-                      className={`a4-val ${
-                        isApprovedPreAuth
-                          ? 'a4-status-approved'
-                          : item.label === 'Approved Amount'
-                          ? 'a4-val-bold'
-                          : ''
-                      }`}
-                    >
-                      {item.value || '—'}
-                    </span>
-                  </div>
-                );
-              })}
-              {insItems.length % 3 !== 0 &&
-                Array.from({ length: 3 - (insItems.length % 3) }).map((_, padIdx) => (
-                  <div key={`ins-pad-${padIdx}`} className="a4-grid-cell">
-                    <span className="a4-lbl">&nbsp;</span>
-                    <span className="a4-val">&nbsp;</span>
-                  </div>
-                ))}
-            </div>
-          </>
-        )}
-
-        {/* 5. Diagnosis & Clinical Summary */}
+        {/* 4. Diagnosis & Clinical Summary */}
         <div className="a4-section-hdr">Diagnosis &amp; Clinical Summary</div>
         {isFilled(admission.diagnosis) && (
           <div className="a4-diagnosis-card">

@@ -19,6 +19,10 @@ export interface ProcedureTemplateRecord {
   drain?: string;
   anesthesiaType?: string;
   hasStent?: boolean;
+  followUpDays?: number | null;
+  reviewDays?: number | null;
+  sutureRemovalDays?: number | null;
+  stentRemovalDays?: number | null;
   bloodLossMl?: number | null;
   icdCode?: string;
   procedureNote: string;
@@ -58,6 +62,10 @@ export default function Index({ procedureTemplates, categories, anesthesiaTypes 
     drain: '',
     anesthesia_type: '',
     has_stent: false,
+    follow_up_days: '',
+    review_days: '',
+    suture_removal_days: '',
+    stent_removal_days: '',
     blood_loss_ml: '',
     icd_code: '',
     procedure_note: '',
@@ -82,6 +90,10 @@ export default function Index({ procedureTemplates, categories, anesthesiaTypes 
       drain: '',
       anesthesia_type: '',
       has_stent: false,
+      follow_up_days: '',
+      review_days: '',
+      suture_removal_days: '',
+      stent_removal_days: '',
       blood_loss_ml: '',
       icd_code: '',
       procedure_note: '',
@@ -106,6 +118,18 @@ export default function Index({ procedureTemplates, categories, anesthesiaTypes 
       drain: tpl.drain || '',
       anesthesia_type: tpl.anesthesiaType || '',
       has_stent: Boolean(tpl.hasStent),
+      follow_up_days:
+        tpl.followUpDays !== null && tpl.followUpDays !== undefined ? String(tpl.followUpDays) : '',
+      review_days:
+        tpl.reviewDays !== null && tpl.reviewDays !== undefined ? String(tpl.reviewDays) : '',
+      suture_removal_days:
+        tpl.sutureRemovalDays !== null && tpl.sutureRemovalDays !== undefined
+          ? String(tpl.sutureRemovalDays)
+          : '',
+      stent_removal_days:
+        tpl.stentRemovalDays !== null && tpl.stentRemovalDays !== undefined
+          ? String(tpl.stentRemovalDays)
+          : '',
       blood_loss_ml:
         tpl.bloodLossMl !== null && tpl.bloodLossMl !== undefined ? String(tpl.bloodLossMl) : '',
       icd_code: tpl.icdCode || '',
@@ -433,7 +457,31 @@ export default function Index({ procedureTemplates, categories, anesthesiaTypes 
                             className="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle"
                             style={{ fontSize: '0.72rem' }}
                           >
-                            DJ Stent
+                            DJ Stent{tpl.stentRemovalDays ? ` · ${tpl.stentRemovalDays}d` : ''}
+                          </span>
+                        )}
+                        {tpl.followUpDays !== null && tpl.followUpDays !== undefined && (
+                          <span
+                            className="badge bg-info-subtle text-info-emphasis border border-info-subtle"
+                            style={{ fontSize: '0.72rem' }}
+                          >
+                            Follow-up: {tpl.followUpDays}d
+                          </span>
+                        )}
+                        {tpl.reviewDays !== null && tpl.reviewDays !== undefined && (
+                          <span
+                            className="badge bg-primary-subtle text-primary border border-primary-subtle"
+                            style={{ fontSize: '0.72rem' }}
+                          >
+                            Review: {tpl.reviewDays}d
+                          </span>
+                        )}
+                        {tpl.sutureRemovalDays !== null && tpl.sutureRemovalDays !== undefined && (
+                          <span
+                            className="badge bg-success-subtle text-success-emphasis border border-success-subtle"
+                            style={{ fontSize: '0.72rem' }}
+                          >
+                            Suture: {tpl.sutureRemovalDays}d
                           </span>
                         )}
                       </div>
@@ -729,7 +777,14 @@ export default function Index({ procedureTemplates, categories, anesthesiaTypes 
                         type="checkbox"
                         className="form-check-input"
                         checked={data.has_stent}
-                        onChange={(e) => setData('has_stent', e.target.checked)}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setData((prev) => ({
+                            ...prev,
+                            has_stent: checked,
+                            stent_removal_days: checked ? prev.stent_removal_days : '',
+                          }));
+                        }}
                       />
                       <label htmlFor="tplHasStent" className="form-check-label small fw-semibold">
                         Stent Case
@@ -746,6 +801,105 @@ export default function Index({ procedureTemplates, categories, anesthesiaTypes 
                       <label htmlFor="tplIsActive" className="form-check-label small fw-semibold">
                         Active
                       </label>
+                    </div>
+                  </div>
+
+                  {/* Post-Procedure Follow-up Schedule */}
+                  <div className="col-12">
+                    <div className="p-3 bg-light rounded-3 border">
+                      <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                        <span className="small fw-bold text-dark text-uppercase">
+                          <i className="bi bi-calendar-range text-primary me-1"></i>
+                          Post-Procedure Schedule (Days After Date of Procedure)
+                        </span>
+                        <span className="text-muted small">
+                          Auto-loads in Stage 5 (and Stent date in Stage 4) from Date of Procedure
+                        </span>
+                      </div>
+                      <div className="row g-3">
+                        <div className="col-6 col-md-3">
+                          <label className="form-label fw-semibold small mb-1">
+                            Follow-up After (Days)
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            max={3650}
+                            className={`form-control form-control-sm ${errors.follow_up_days ? 'is-invalid' : ''}`}
+                            placeholder="e.g. 14"
+                            value={data.follow_up_days}
+                            onChange={(e) => setData('follow_up_days', e.target.value)}
+                          />
+                          {errors.follow_up_days && (
+                            <div className="invalid-feedback">{errors.follow_up_days}</div>
+                          )}
+                        </div>
+
+                        <div className="col-6 col-md-3">
+                          <label className="form-label fw-semibold small mb-1">
+                            Review After (Days)
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            max={3650}
+                            className={`form-control form-control-sm ${errors.review_days ? 'is-invalid' : ''}`}
+                            placeholder="e.g. 7"
+                            value={data.review_days}
+                            onChange={(e) => setData('review_days', e.target.value)}
+                          />
+                          {errors.review_days && (
+                            <div className="invalid-feedback">{errors.review_days}</div>
+                          )}
+                        </div>
+
+                        <div className="col-6 col-md-3">
+                          <label className="form-label fw-semibold small mb-1">
+                            Suture Removal (Days)
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            max={3650}
+                            className={`form-control form-control-sm ${errors.suture_removal_days ? 'is-invalid' : ''}`}
+                            placeholder="Blank if no suture"
+                            value={data.suture_removal_days}
+                            onChange={(e) => setData('suture_removal_days', e.target.value)}
+                          />
+                          {errors.suture_removal_days && (
+                            <div className="invalid-feedback">{errors.suture_removal_days}</div>
+                          )}
+                        </div>
+
+                        <div className="col-6 col-md-3">
+                          <label className="form-label fw-semibold small mb-1">
+                            Stent Removal (Days)
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            max={3650}
+                            className={`form-control form-control-sm ${errors.stent_removal_days ? 'is-invalid' : ''}`}
+                            placeholder="e.g. 30"
+                            value={data.stent_removal_days}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              const num = parseInt(val, 10);
+                              setData((prev) => ({
+                                ...prev,
+                                stent_removal_days: val,
+                                has_stent: num > 0 ? true : prev.has_stent,
+                              }));
+                            }}
+                          />
+                          {errors.stent_removal_days && (
+                            <div className="invalid-feedback">{errors.stent_removal_days}</div>
+                          )}
+                          <div className="form-text" style={{ fontSize: '10.5px' }}>
+                            Auto-checks Stent Case when &gt; 0
+                          </div>
+                        </div>
+                      </div>
                     </div>
                   </div>
 

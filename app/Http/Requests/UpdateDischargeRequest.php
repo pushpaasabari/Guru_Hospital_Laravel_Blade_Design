@@ -34,6 +34,7 @@ class UpdateDischargeRequest extends FormRequest
             'post_surgery_activity' => ['nullable', 'string', 'max:255'],
             'follow_up' => ['nullable', 'string', 'max:5000'],
             'suture_removal_date' => ['nullable', 'date'],
+            'stent_removal_date' => ['nullable', 'date'],
             'mrd_no' => ['nullable', 'string', 'max:60'],
             ...$this->insuranceRules(),
             'handover_name' => ['nullable', 'string', 'max:160'],

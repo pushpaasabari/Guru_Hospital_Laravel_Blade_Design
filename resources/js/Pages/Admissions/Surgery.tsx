@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import StaffSelect, { ClinicalStaffMember } from '../../Components/StaffSelect';
@@ -13,6 +13,7 @@ import QuickAddDropdownModal, {
   SavedDropdownOption,
 } from '../../Components/QuickAddDropdownModal';
 import AdmissionStageNav from '../../Components/AdmissionStageNav';
+import QuickPanelToggle, { useQuickPanelVisibility } from '../../Components/QuickPanelToggle';
 import { openDocumentPreview } from '../../utils/documentPreviewModal';
 import { PROCEDURE_TEMPLATES, ProcedureTemplate } from '../../constants/procedureTemplates';
 import {
@@ -31,7 +32,8 @@ import {
 } from '../../utils/operativeNotesPresets';
 import Icd10SelectorModal from '../../Components/Icd10SelectorModal';
 import { COMMON_ICD10_QUICK_LIST } from '../../constants/commonIcd10Codes';
-import { formatDate } from '../../utils/dateFormatter';
+import { addDaysToIsoDate, formatDate } from '../../utils/dateFormatter';
+import { matchProcedureTemplate } from '../../utils/procedureSchedule';
 
 const BIRTH_VACCINES = ['Vitamin K', 'BCG', 'OPV', 'HEP-B1'] as const;
 
@@ -134,6 +136,7 @@ interface AdmissionData {
   specimen?: string | null;
   drain?: string | null;
   postoperative_orders?: string | null;
+  post_operative_diagnosis?: string | null;
   stent_removal_date?: string | null;
   status: string;
   newborns?: Newborn[];
@@ -165,19 +168,40 @@ export default function AdmissionsSurgery({
   const isAdmin = Boolean(auth?.user?.is_admin);
   const activeProcedureTemplates: ServerProcedureTemplate[] =
     procedureTemplates !== undefined ? procedureTemplates : PROCEDURE_TEMPLATES;
+  const matchesSurgeryType = (categoryOrSpecialty?: string | null) => {
+    const cat = (categoryOrSpecialty || '').toLowerCase();
+    if (admission.surgery_type === 'delivery') {
+      return cat.includes('obst') || cat.includes('gyn');
+    }
+    if (admission.surgery_type === 'urology') {
+      return cat.includes('uro');
+    }
+    if (admission.surgery_type === 'other') {
+      return !cat.includes('uro');
+    }
+    return true;
+  };
+  const filteredProcedureTemplates = (() => {
+    const matched = activeProcedureTemplates.filter((t) => matchesSurgeryType(t.category));
+    return matched.length > 0 ? matched : activeProcedureTemplates;
+  })();
+  const filteredQuickPresets = (() => {
+    const matched = QUICK_PROCEDURE_PRESETS.filter((p) => matchesSurgeryType(p.specialty));
+    return matched.length > 0 ? matched : QUICK_PROCEDURE_PRESETS;
+  })();
   const procedureNameSuggestions = Array.from(
     new Set([
-      ...activeProcedureTemplates.map((t) => t.procedureName).filter(Boolean),
+      ...filteredProcedureTemplates.map((t) => t.procedureName).filter(Boolean),
       ...(procedureTemplates === undefined
-        ? QUICK_PROCEDURE_PRESETS.map((p) => p.procedureName)
+        ? filteredQuickPresets.map((p) => p.procedureName)
         : []),
     ])
   );
   const procedureDoneSuggestions = Array.from(
     new Set([
-      ...activeProcedureTemplates.map((t) => t.procedureDone).filter(Boolean),
+      ...filteredProcedureTemplates.map((t) => t.procedureDone).filter(Boolean),
       ...(procedureTemplates === undefined
-        ? QUICK_PROCEDURE_PRESETS.map((p) => p.procedureDone)
+        ? filteredQuickPresets.map((p) => p.procedureDone)
         : []),
     ])
   );
@@ -254,6 +278,7 @@ export default function AdmissionsSurgery({
     specimen: admission.specimen || '',
     drain: admission.drain || '',
     postoperative_orders: admission.postoperative_orders || '',
+    post_operative_diagnosis: admission.post_operative_diagnosis || '',
     stent_removal_date: isMedical
       ? ''
       : admission.stent_removal_date
@@ -294,9 +319,11 @@ export default function AdmissionsSurgery({
     (admission.drain || '').match(/stent/i)
   );
   const [hasStent, setHasStent] = useState<boolean>(!isMedical && hasStentInText);
+  const lastAutoStentDateRef = useRef<string>('');
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
   const [procedureSpecialtyTab, setProcedureSpecialtyTab] = useState<'all' | OperativeSpecialtyId>(() => {
     if (isDelivery) return 'obstetrics';
+    if (admission.surgery_type === 'urology') return 'urology';
     const dept = (admission.department || '').toLowerCase();
     if (dept.includes('uro')) return 'urology';
     if (dept.includes('gyn') || dept.includes('obst')) return 'gynaecology';
@@ -304,6 +331,12 @@ export default function AdmissionsSurgery({
     return 'all';
   });
   const [showAllFindingGroups, setShowAllFindingGroups] = useState<boolean>(false);
+  const [showQuickProcedures, toggleQuickProcedures] = useQuickPanelVisibility('surgery_quick_procedure', false);
+  const [showQuickFindings, toggleQuickFindings] = useQuickPanelVisibility('surgery_quick_findings', false);
+  const [showQuickIncision, toggleQuickIncision] = useQuickPanelVisibility('surgery_quick_incision', false);
+  const [showQuickComplications, toggleQuickComplications] = useQuickPanelVisibility('surgery_quick_complications', false);
+  const [showQuickSpecimen, toggleQuickSpecimen] = useQuickPanelVisibility('surgery_quick_specimen', false);
+  const [showQuickDrain, toggleQuickDrain] = useQuickPanelVisibility('surgery_quick_drain', false);
   const [showIcdModal, setShowIcdModal] = useState<boolean>(false);
   const [staffOptions, setStaffOptions] = useState<ClinicalStaffMember[]>(clinicalStaff);
   const [anesthesiaOptions, setAnesthesiaOptions] = useState<AnesthesiaTypeItem[]>(anesthesiaTypes);
@@ -386,6 +419,94 @@ export default function AdmissionsSurgery({
     setData(typedKey, joinMultiValues([...existing, item.name]));
   };
 
+  const findTemplateByProcedureDone = (rawValue: string): ServerProcedureTemplate | undefined => {
+    const needle = rawValue.trim().toLowerCase();
+    if (!needle) return undefined;
+    return (
+      filteredProcedureTemplates.find((t) => (t.procedureDone || '').trim().toLowerCase() === needle) ||
+      activeProcedureTemplates.find((t) => (t.procedureDone || '').trim().toLowerCase() === needle)
+    );
+  };
+
+  const applyProcedureTemplateFields = (
+    prev: typeof data,
+    tpl: ServerProcedureTemplate,
+    overrides?: { procedure_name?: string; procedure_done?: string; preserveExistingMeta?: boolean }
+  ): typeof data => {
+    const preserve = Boolean(overrides?.preserveExistingMeta);
+    const tplStentDays =
+      tpl.stentRemovalDays !== undefined && tpl.stentRemovalDays !== null && tpl.stentRemovalDays > 0
+        ? tpl.stentRemovalDays
+        : null;
+    const isStentTemplate = !isMedical && (Boolean(tpl.hasStent) || tplStentDays !== null);
+    let nextStentRemovalDate = prev.stent_removal_date;
+    if (isStentTemplate && tplStentDays !== null && prev.procedure_at) {
+      const computed = addDaysToIsoDate(prev.procedure_at, tplStentDays);
+      if (
+        computed &&
+        (!prev.stent_removal_date || prev.stent_removal_date === lastAutoStentDateRef.current || !preserve)
+      ) {
+        nextStentRemovalDate = computed;
+        lastAutoStentDateRef.current = computed;
+      }
+    }
+    return {
+      ...prev,
+      procedure_note: tpl.procedureNote || prev.procedure_note,
+      procedure_name:
+        overrides?.procedure_name !== undefined
+          ? overrides.procedure_name
+          : preserve && prev.procedure_name.trim()
+          ? prev.procedure_name
+          : tpl.procedureName || prev.procedure_name,
+      procedure_done:
+        overrides?.procedure_done !== undefined
+          ? overrides.procedure_done
+          : tpl.procedureDone || prev.procedure_done,
+      incision: tpl.incision || prev.incision,
+      findings: tpl.findings || prev.findings,
+      complications: tpl.complications || prev.complications,
+      specimen: tpl.specimen || prev.specimen,
+      drain: tpl.drain || prev.drain,
+      blood_loss_ml:
+        tpl.bloodLossMl !== undefined && tpl.bloodLossMl !== null
+          ? String(tpl.bloodLossMl)
+          : prev.blood_loss_ml,
+      icd_code:
+        preserve && prev.icd_code.trim()
+          ? prev.icd_code
+          : tpl.icdCode || prev.icd_code,
+      anaesthesia_type:
+        preserve && prev.anaesthesia_type.trim()
+          ? prev.anaesthesia_type
+          : tpl.anesthesiaType || prev.anaesthesia_type,
+      stent_removal_date: nextStentRemovalDate,
+    };
+  };
+
+  const activeSelectedTemplate =
+    (selectedTemplateId
+      ? activeProcedureTemplates.find(
+          (t) =>
+            String(t.id) === String(selectedTemplateId) ||
+            t.slug === selectedTemplateId ||
+            t.key === selectedTemplateId
+        )
+      : undefined) ||
+    matchProcedureTemplate(activeProcedureTemplates, data.procedure_done, data.procedure_name);
+
+  const activeStentDays =
+    activeSelectedTemplate?.stentRemovalDays !== undefined &&
+    activeSelectedTemplate?.stentRemovalDays !== null &&
+    activeSelectedTemplate.stentRemovalDays > 0
+      ? activeSelectedTemplate.stentRemovalDays
+      : null;
+
+  const computedStentDate =
+    !isMedical && activeStentDays !== null && data.procedure_at
+      ? addDaysToIsoDate(data.procedure_at, activeStentDays)
+      : '';
+
   const handleLoadProcedureTemplate = (templateId: string) => {
     setSelectedTemplateId(templateId);
     if (!templateId) return;
@@ -397,22 +518,9 @@ export default function AdmissionsSurgery({
     );
     if (!tpl) return;
 
-    setData((prev) => ({
-      ...prev,
-      procedure_note: tpl.procedureNote,
-      procedure_name: tpl.procedureName || prev.procedure_name,
-      procedure_done: tpl.procedureDone || prev.procedure_done,
-      incision: tpl.incision || prev.incision,
-      findings: tpl.findings || prev.findings,
-      complications: tpl.complications || prev.complications,
-      specimen: tpl.specimen || prev.specimen,
-      drain: tpl.drain || prev.drain,
-      blood_loss_ml: tpl.bloodLossMl !== undefined && tpl.bloodLossMl !== null ? String(tpl.bloodLossMl) : prev.blood_loss_ml,
-      icd_code: tpl.icdCode || prev.icd_code,
-      anaesthesia_type: tpl.anesthesiaType || prev.anaesthesia_type,
-    }));
+    setData((prev) => applyProcedureTemplateFields(prev, tpl));
 
-    if (!isMedical && tpl.hasStent) {
+    if (!isMedical && (tpl.hasStent || (tpl.stentRemovalDays ?? 0) > 0)) {
       setHasStent(true);
     }
 
@@ -430,23 +538,37 @@ export default function AdmissionsSurgery({
   };
 
   const handleSelectQuickProcedure = (preset: QuickProcedurePreset) => {
-    setData((prev) => ({
-      ...prev,
-      procedure_name: preset.procedureName,
-      procedure_done: preset.procedureDone,
-      icd_code: prev.icd_code.trim() ? prev.icd_code : preset.icdCode || '',
-    }));
+    const matchedTpl = preset.templateId
+      ? activeProcedureTemplates.find(
+          (t) =>
+            t.slug === preset.templateId ||
+            t.key === preset.templateId ||
+            String(t.id) === String(preset.templateId)
+        )
+      : findTemplateByProcedureDone(preset.procedureDone);
 
-    if (preset.templateId) {
-      const matchedTpl = activeProcedureTemplates.find(
-        (t) =>
-          t.slug === preset.templateId ||
-          t.key === preset.templateId ||
-          String(t.id) === String(preset.templateId)
+    if (matchedTpl) {
+      setSelectedTemplateId(String(matchedTpl.id));
+      setData((prev) =>
+        applyProcedureTemplateFields(prev, matchedTpl, {
+          procedure_name: preset.procedureName,
+          procedure_done: preset.procedureDone,
+          preserveExistingMeta: true,
+        })
       );
-      setSelectedTemplateId(matchedTpl ? String(matchedTpl.id) : preset.templateId);
+    } else {
+      if (preset.templateId) {
+        setSelectedTemplateId(preset.templateId);
+      }
+      setData((prev) => ({
+        ...prev,
+        procedure_name: preset.procedureName,
+        procedure_done: preset.procedureDone,
+        icd_code: prev.icd_code.trim() ? prev.icd_code : preset.icdCode || '',
+      }));
     }
-    if (!isMedical && preset.hasStent) {
+
+    if (!isMedical && (preset.hasStent || matchedTpl?.hasStent || (matchedTpl?.stentRemovalDays ?? 0) > 0)) {
       setHasStent(true);
     }
     if (isDelivery) {
@@ -471,15 +593,6 @@ export default function AdmissionsSurgery({
       procedure_done: prev.procedure_done.trim()
         ? applyProcedureLaterality(prev.procedure_done, side)
         : prev.procedure_done,
-    }));
-  };
-
-  const handleFillStandardClosure = () => {
-    setData((prev) => ({
-      ...prev,
-      complications: prev.complications.trim() || 'Nil',
-      specimen: prev.specimen.trim() || 'Nil',
-      drain: prev.drain.trim() || 'Nil',
     }));
   };
 
@@ -752,7 +865,27 @@ export default function AdmissionsSurgery({
                   type="datetime-local"
                   className={`form-control ${errors.procedure_at ? 'is-invalid' : ''}`}
                   value={data.procedure_at}
-                  onChange={(e) => setData('procedure_at', e.target.value)}
+                  onChange={(e) => {
+                    const nextProcAt = e.target.value;
+                    setData((prev) => {
+                      let nextStentDate = prev.stent_removal_date;
+                      if (!isMedical && hasStent && activeStentDays !== null && nextProcAt) {
+                        const computed = addDaysToIsoDate(nextProcAt, activeStentDays);
+                        if (
+                          computed &&
+                          (!prev.stent_removal_date || prev.stent_removal_date === lastAutoStentDateRef.current)
+                        ) {
+                          nextStentDate = computed;
+                          lastAutoStentDateRef.current = computed;
+                        }
+                      }
+                      return {
+                        ...prev,
+                        procedure_at: nextProcAt,
+                        stent_removal_date: nextStentDate,
+                      };
+                    });
+                  }}
                 />
                 {errors.procedure_at && <div className="invalid-feedback">{errors.procedure_at}</div>}
               </div>
@@ -868,7 +1001,35 @@ export default function AdmissionsSurgery({
                   list="procedure-done-datalist"
                   className="form-control"
                   value={data.procedure_done}
-                  onChange={(e) => setData('procedure_done', e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    const matchedTpl = findTemplateByProcedureDone(val);
+                    if (matchedTpl) {
+                      setSelectedTemplateId(String(matchedTpl.id));
+                      setData((prev) =>
+                        applyProcedureTemplateFields(prev, matchedTpl, {
+                          procedure_done: val,
+                          preserveExistingMeta: true,
+                        })
+                      );
+                      if (!isMedical && (matchedTpl.hasStent || (matchedTpl.stentRemovalDays ?? 0) > 0)) {
+                        setHasStent(true);
+                      }
+                      if (isDelivery) {
+                        setDeliveryMode(
+                          isNaturalDeliveryCase({
+                            surgery_type: admission.surgery_type,
+                            procedure_name: matchedTpl.procedureName,
+                            procedure_done: val,
+                          })
+                            ? 'natural'
+                            : 'surgical'
+                        );
+                      }
+                      return;
+                    }
+                    setData('procedure_done', val);
+                  }}
                   onBlur={() =>
                     setData('procedure_done', data.procedure_done.replace(/\s{2,}/g, ' ').trim())
                   }
@@ -888,88 +1049,101 @@ export default function AdmissionsSurgery({
               {/* Quick Procedure Pick & Laterality Bar */}
               <div className="col-12">
                 <div className="p-2 p-md-3 bg-light rounded-3 border">
-                  <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                  <div className={`d-flex flex-wrap justify-content-between align-items-center gap-2 ${showQuickProcedures ? 'mb-2' : ''}`}>
                     <div className="d-flex flex-wrap align-items-center gap-1">
                       <span className="small fw-bold text-dark me-1">
                         <i className="bi bi-lightning-charge text-primary me-1"></i>
-                        Quick Procedure Pick:
+                        Quick Procedure Pick
                       </span>
-                      {(
-                        [
-                          { id: 'obstetrics', label: 'Obstetrics' },
-                          { id: 'urology', label: 'Urology' },
-                          { id: 'gynaecology', label: 'Gynaecology' },
-                          { id: 'general', label: 'General Surgery' },
-                          { id: 'all', label: 'All' },
-                        ] as const
-                      ).map((tab) => (
-                        <button
-                          key={tab.id}
-                          type="button"
-                          onClick={() => setProcedureSpecialtyTab(tab.id)}
-                          className={`btn btn-sm py-0 px-2 ${
-                            procedureSpecialtyTab === tab.id ? 'btn-dark text-white' : 'btn-outline-secondary bg-white'
-                          }`}
-                          style={{ fontSize: '11px', borderRadius: '999px' }}
-                        >
-                          {tab.label}
-                        </button>
-                      ))}
+                      {showQuickProcedures &&
+                        (
+                          [
+                            { id: 'obstetrics', label: 'Obstetrics' },
+                            { id: 'urology', label: 'Urology' },
+                            { id: 'gynaecology', label: 'Gynaecology' },
+                            { id: 'general', label: 'General Surgery' },
+                            { id: 'all', label: 'All' },
+                          ] as const
+                        ).map((tab) => (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => setProcedureSpecialtyTab(tab.id)}
+                            className={`btn btn-sm py-0 px-2 ${
+                              procedureSpecialtyTab === tab.id ? 'btn-dark text-white' : 'btn-outline-secondary bg-white'
+                            }`}
+                            style={{ fontSize: '11px', borderRadius: '999px' }}
+                          >
+                            {tab.label}
+                          </button>
+                        ))}
                     </div>
 
                     <div className="d-flex flex-wrap align-items-center gap-1">
-                      <span className="text-muted small me-1" style={{ fontSize: '11px' }}>
-                        Side:
-                      </span>
-                      {(['Left', 'Right', 'Bilateral'] as const).map((side) => (
-                        <button
-                          key={side}
-                          type="button"
-                          onClick={() => handleApplyProcedureSide(side)}
-                          className="btn btn-sm btn-outline-secondary bg-white py-0 px-2"
-                          style={{ fontSize: '11px', borderRadius: '6px' }}
-                          title={`Set procedure side to ${side}`}
-                        >
-                          {side}
-                        </button>
-                      ))}
-                      {selectedTemplateId && (
-                        <button
-                          type="button"
-                          onClick={() => handleLoadProcedureTemplate(selectedTemplateId)}
-                          className="btn btn-sm btn-primary py-0 px-2 ms-1"
-                          style={{ fontSize: '11px', borderRadius: '8px' }}
-                          title="Fill Section 4.3 Operative Narrative & Findings using this procedure's standard template"
-                        >
-                          <i className="bi bi-magic me-1"></i>Load 4.3 Note
-                        </button>
+                      {showQuickProcedures && (
+                        <>
+                          <span className="text-muted small me-1" style={{ fontSize: '11px' }}>
+                            Side:
+                          </span>
+                          {(['Left', 'Right', 'Bilateral'] as const).map((side) => (
+                            <button
+                              key={side}
+                              type="button"
+                              onClick={() => handleApplyProcedureSide(side)}
+                              className="btn btn-sm btn-outline-secondary bg-white py-0 px-2"
+                              style={{ fontSize: '11px', borderRadius: '6px' }}
+                              title={`Set procedure side to ${side}`}
+                            >
+                              {side}
+                            </button>
+                          ))}
+                          {selectedTemplateId && (
+                            <button
+                              type="button"
+                              onClick={() => handleLoadProcedureTemplate(selectedTemplateId)}
+                              className="btn btn-sm btn-primary py-0 px-2 ms-1"
+                              style={{ fontSize: '11px', borderRadius: '8px' }}
+                              title="Fill Section 4.3 Operative Narrative & Findings using this procedure's standard template"
+                            >
+                              <i className="bi bi-magic me-1"></i>Load 4.3 Note
+                            </button>
+                          )}
+                        </>
                       )}
+                      <QuickPanelToggle
+                        visible={showQuickProcedures}
+                        onToggle={toggleQuickProcedures}
+                        label="Quick Procedure Pick"
+                        className="ms-1"
+                      />
                     </div>
                   </div>
 
-                  <div className="d-flex flex-wrap gap-1">
-                    {QUICK_PROCEDURE_PRESETS.filter(
-                      (p) => procedureSpecialtyTab === 'all' || p.specialty === procedureSpecialtyTab
-                    ).map((preset) => {
-                      const isActive =
-                        data.procedure_name.trim().toLowerCase() === preset.procedureName.toLowerCase() &&
-                        data.procedure_done.trim().toLowerCase() === preset.procedureDone.toLowerCase();
+                  {showQuickProcedures && (
+                    <div className="d-flex flex-wrap gap-1">
+                      {QUICK_PROCEDURE_PRESETS.filter(
+                        (p) => procedureSpecialtyTab === 'all' || p.specialty === procedureSpecialtyTab
+                      ).map((preset) => {
+                        const isActive =
+                          data.procedure_name.trim().toLowerCase() === preset.procedureName.toLowerCase() &&
+                          data.procedure_done.trim().toLowerCase() === preset.procedureDone.toLowerCase();
 
-                      return (
-                        <button
-                          key={preset.id}
-                          type="button"
-                          onClick={() => handleSelectQuickProcedure(preset)}
-                          className={`btn btn-sm py-1 px-2 ${
-                            isActive ? 'btn-primary text-white fw-semibold' : 'btn-outline-secondary bg-white text-dark'
-                          }`}
-                          style={{ fontSize: '11.5px', borderRadius: '8px' }}
-                        >
-                          {preset.label}
-                        </button>
-                      );
-                    })}
-                  </div>
+                        return (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            onClick={() => handleSelectQuickProcedure(preset)}
+                            className={`btn btn-sm py-1 px-2 ${
+                              isActive ? 'btn-primary text-white fw-semibold' : 'btn-outline-secondary bg-white text-dark'
+                            }`}
+                            style={{ fontSize: '11.5px', borderRadius: '8px' }}
+                          >
+                            {preset.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -1085,56 +1259,9 @@ export default function AdmissionsSurgery({
 
         {/* Section 3: Operative Notes & Findings */}
         <div className="card mb-4 border-0 shadow-sm">
-          <div className="card-header bg-white py-3 fw-bold text-dark d-flex flex-wrap justify-content-between align-items-center gap-2">
-            <div>
-              <span className="badge bg-primary me-2">4.3</span>{' '}
-              {isMedical ? 'Medical / Clinical Procedure Narrative & Findings' : 'Operative Narrative & Clinical Findings'}
-            </div>
-            <div className="d-flex flex-wrap align-items-center gap-2">
-              <button
-                type="button"
-                onClick={handleFillStandardClosure}
-                className="btn btn-sm btn-outline-success"
-                style={{ borderRadius: '8px', fontSize: '12px' }}
-                title="Fill empty Complications, Specimen Sent, and Drain Placed fields with Nil"
-              >
-                <i className="bi bi-check2-circle me-1"></i>Nil Comp / Specimen / Drain
-              </button>
-              <label className="small text-muted mb-0 fw-semibold d-none d-md-inline" htmlFor="procedure-template-select">
-                <i className="bi bi-magic me-1 text-primary"></i> Quick Load Template:
-              </label>
-              <select
-                id="procedure-template-select"
-                className="form-select form-select-sm fg-responsive-select"
-                style={{ minWidth: '270px', borderRadius: '8px' }}
-                value={selectedTemplateId}
-                onChange={(e) => handleLoadProcedureTemplate(e.target.value)}
-                aria-label="Quick Load Operative Procedure Template"
-              >
-                <option value="">-- Quick Load Standard Note (Max 5 Lines) --</option>
-                {Array.from(new Set(activeProcedureTemplates.map((t) => t.category))).map((cat) => (
-                  <optgroup key={cat} label={cat}>
-                    {activeProcedureTemplates
-                      .filter((t) => t.category === cat)
-                      .map((tpl) => (
-                        <option key={String(tpl.id)} value={String(tpl.id)}>
-                          {tpl.name}
-                        </option>
-                      ))}
-                  </optgroup>
-                ))}
-              </select>
-              {isAdmin && (
-                <Link
-                  href="/procedure-templates"
-                  className="btn btn-sm btn-outline-primary"
-                  style={{ borderRadius: '8px', fontSize: '12px' }}
-                  title="Add, edit, or delete Procedure Templates & Surgery Names"
-                >
-                  <i className="bi bi-sliders me-1"></i> Manage Templates
-                </Link>
-              )}
-            </div>
+          <div className="card-header bg-white py-3 fw-bold text-dark">
+            <span className="badge bg-primary me-2">4.3</span>{' '}
+            {isMedical ? 'Medical / Clinical Procedure Narrative & Findings' : 'Operative Narrative & Clinical Findings'}
           </div>
           <div className="card-body">
             <div className="row g-3">
@@ -1153,12 +1280,20 @@ export default function AdmissionsSurgery({
                   rows={5}
                   value={data.procedure_note}
                   onChange={(e) => setData('procedure_note', e.target.value)}
-                  placeholder="Describe step-by-step operative technique, closure, and findings (or select from Quick Load Template above)..."
+                  placeholder="Describe step-by-step operative technique, closure, and findings (auto-loaded when you select Procedure Done / Operation Summary)..."
                 />
               </div>
 
               <div className="col-md-6">
-                <label className="form-label">{isMedical ? 'Approach / Access Site' : 'Incision'}</label>
+                <div className="d-flex justify-content-between align-items-center mb-1">
+                  <label className="form-label mb-0">{isMedical ? 'Approach / Access Site' : 'Incision'}</label>
+                  <QuickPanelToggle
+                    visible={showQuickIncision}
+                    onToggle={toggleQuickIncision}
+                    label="Incision quick select"
+                    compact
+                  />
+                </div>
                 <input
                   type="text"
                   list="incision-quick-datalist"
@@ -1176,23 +1311,25 @@ export default function AdmissionsSurgery({
                     <option key={inc} value={inc} />
                   ))}
                 </datalist>
-                <div className="d-flex flex-wrap gap-1 mt-1">
-                  {INCISION_PRESETS.slice(0, 4).map((inc) => (
-                    <button
-                      key={inc}
-                      type="button"
-                      onClick={() => setData('incision', inc)}
-                      className={`btn btn-sm py-0 px-2 ${
-                        data.incision.trim().toLowerCase() === inc.toLowerCase()
-                          ? 'btn-primary text-white'
-                          : 'btn-outline-secondary'
-                      }`}
-                      style={{ fontSize: '10.5px', borderRadius: '6px' }}
-                    >
-                      {inc.replace('Suprapubic Transverse (Pfannenstiel / SPT) incision', 'Pfannenstiel / SPT')}
-                    </button>
-                  ))}
-                </div>
+                {showQuickIncision && (
+                  <div className="d-flex flex-wrap gap-1 mt-1">
+                    {INCISION_PRESETS.slice(0, 4).map((inc) => (
+                      <button
+                        key={inc}
+                        type="button"
+                        onClick={() => setData('incision', inc)}
+                        className={`btn btn-sm py-0 px-2 ${
+                          data.incision.trim().toLowerCase() === inc.toLowerCase()
+                            ? 'btn-primary text-white'
+                            : 'btn-outline-secondary'
+                        }`}
+                        style={{ fontSize: '10.5px', borderRadius: '6px' }}
+                      >
+                        {inc.replace('Suprapubic Transverse (Pfannenstiel / SPT) incision', 'Pfannenstiel / SPT')}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="col-md-6">
@@ -1216,29 +1353,40 @@ export default function AdmissionsSurgery({
               {/* Quick Predefined Operative Findings Checkboxes */}
               <div className="col-12">
                 <div className="p-3 bg-light rounded-3 border">
-                  <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                  <div className={`d-flex flex-wrap justify-content-between align-items-center gap-2 ${showQuickFindings ? 'mb-2' : ''}`}>
                     <span className="small fw-bold text-dark">
                       <i className="bi bi-ui-checks-grid text-primary me-1"></i>
                       Quick Predefined Operative Findings (Check boxes to add/remove)
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => setShowAllFindingGroups((prev) => !prev)}
-                      className="btn btn-sm btn-outline-secondary bg-white py-0 px-2"
-                      style={{ fontSize: '11px', borderRadius: '999px' }}
-                    >
-                      {showAllFindingGroups ? 'Show Relevant Group Only' : 'Show All Specialty Findings'}
-                    </button>
+                    <div className="d-flex flex-wrap align-items-center gap-2">
+                      {showQuickFindings && (
+                        <button
+                          type="button"
+                          onClick={() => setShowAllFindingGroups((prev) => !prev)}
+                          className="btn btn-sm btn-outline-secondary bg-white py-0 px-2"
+                          style={{ fontSize: '11px', borderRadius: '999px' }}
+                        >
+                          {showAllFindingGroups ? 'Show Relevant Group Only' : 'Show All Specialty Findings'}
+                        </button>
+                      )}
+                      <QuickPanelToggle
+                        visible={showQuickFindings}
+                        onToggle={toggleQuickFindings}
+                        label="Quick Predefined Operative Findings"
+                      />
+                    </div>
                   </div>
+                  {showQuickFindings && (
                   <div className="row g-2">
                     {OPERATIVE_FINDING_GROUPS.filter((grp) => {
                       if (showAllFindingGroups) return true;
                       if (isDelivery) return grp.id === 'obstetric';
+                      if (admission.surgery_type === 'urology') return grp.id === 'urology';
                       return grp.id === 'urology' || grp.id === 'gynaec_general';
                     }).map((group) => (
                       <div
                         key={group.id}
-                        className={showAllFindingGroups ? 'col-12 col-md-4' : isDelivery ? 'col-12' : 'col-12 col-md-6'}
+                        className={showAllFindingGroups ? 'col-12 col-md-4' : (isDelivery || admission.surgery_type === 'urology') ? 'col-12' : 'col-12 col-md-6'}
                       >
                         <div className="bg-white rounded-3 border p-2 h-100">
                           <div className="small fw-bold text-secondary mb-2">
@@ -1274,6 +1422,7 @@ export default function AdmissionsSurgery({
                       </div>
                     ))}
                   </div>
+                  )}
                 </div>
               </div>
 
@@ -1305,7 +1454,15 @@ export default function AdmissionsSurgery({
               </div>
 
               <div className="col-md-3">
-                <label className="form-label">Complications</label>
+                <div className="d-flex justify-content-between align-items-center mb-1">
+                  <label className="form-label mb-0">Complications</label>
+                  <QuickPanelToggle
+                    visible={showQuickComplications}
+                    onToggle={toggleQuickComplications}
+                    label="Complications quick select"
+                    compact
+                  />
+                </div>
                 <input
                   type="text"
                   list="complications-quick-datalist"
@@ -1319,27 +1476,37 @@ export default function AdmissionsSurgery({
                     <option key={opt} value={opt} />
                   ))}
                 </datalist>
-                <div className="d-flex flex-wrap gap-1 mt-1">
-                  {['Nil', 'No intraoperative complications'].map((opt) => (
-                    <button
-                      key={opt}
-                      type="button"
-                      onClick={() => setData('complications', opt)}
-                      className={`btn btn-sm py-0 px-2 ${
-                        data.complications.trim().toLowerCase() === opt.toLowerCase()
-                          ? 'btn-primary text-white'
-                          : 'btn-outline-secondary'
-                      }`}
-                      style={{ fontSize: '10.5px', borderRadius: '6px' }}
-                    >
-                      {opt === 'Nil' ? 'Nil' : 'None / Uneventful'}
-                    </button>
-                  ))}
-                </div>
+                {showQuickComplications && (
+                  <div className="d-flex flex-wrap gap-1 mt-1">
+                    {['Nil', 'No intraoperative complications'].map((opt) => (
+                      <button
+                        key={opt}
+                        type="button"
+                        onClick={() => setData('complications', opt)}
+                        className={`btn btn-sm py-0 px-2 ${
+                          data.complications.trim().toLowerCase() === opt.toLowerCase()
+                            ? 'btn-primary text-white'
+                            : 'btn-outline-secondary'
+                        }`}
+                        style={{ fontSize: '10.5px', borderRadius: '6px' }}
+                      >
+                        {opt === 'Nil' ? 'Nil' : 'None / Uneventful'}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="col-md-3">
-                <label className="form-label">Specimen Sent</label>
+                <div className="d-flex justify-content-between align-items-center mb-1">
+                  <label className="form-label mb-0">Specimen Sent</label>
+                  <QuickPanelToggle
+                    visible={showQuickSpecimen}
+                    onToggle={toggleQuickSpecimen}
+                    label="Specimen Sent quick select"
+                    compact
+                  />
+                </div>
                 <input
                   type="text"
                   list="specimen-quick-datalist"
@@ -1353,27 +1520,37 @@ export default function AdmissionsSurgery({
                     <option key={opt} value={opt} />
                   ))}
                 </datalist>
-                <div className="d-flex flex-wrap gap-1 mt-1">
-                  {['Nil', 'Placenta sent for HPE', 'Appendix sent for HPE'].map((opt) => (
-                    <button
-                      key={opt}
-                      type="button"
-                      onClick={() => setData('specimen', opt)}
-                      className={`btn btn-sm py-0 px-2 ${
-                        data.specimen.trim().toLowerCase() === opt.toLowerCase()
-                          ? 'btn-primary text-white'
-                          : 'btn-outline-secondary'
-                      }`}
-                      style={{ fontSize: '10.5px', borderRadius: '6px' }}
-                    >
-                      {opt === 'Nil' ? 'Nil' : opt.replace(' sent for HPE', ' HPE')}
-                    </button>
-                  ))}
-                </div>
+                {showQuickSpecimen && (
+                  <div className="d-flex flex-wrap gap-1 mt-1">
+                    {['Nil', 'Placenta sent for HPE', 'Appendix sent for HPE'].map((opt) => (
+                      <button
+                        key={opt}
+                        type="button"
+                        onClick={() => setData('specimen', opt)}
+                        className={`btn btn-sm py-0 px-2 ${
+                          data.specimen.trim().toLowerCase() === opt.toLowerCase()
+                            ? 'btn-primary text-white'
+                            : 'btn-outline-secondary'
+                        }`}
+                        style={{ fontSize: '10.5px', borderRadius: '6px' }}
+                      >
+                        {opt === 'Nil' ? 'Nil' : opt.replace(' sent for HPE', ' HPE')}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="col-md-3">
-                <label className="form-label">Drain Placed</label>
+                <div className="d-flex justify-content-between align-items-center mb-1">
+                  <label className="form-label mb-0">Drain Placed</label>
+                  <QuickPanelToggle
+                    visible={showQuickDrain}
+                    onToggle={toggleQuickDrain}
+                    label="Drain Placed quick select"
+                    compact
+                  />
+                </div>
                 <input
                   type="text"
                   list="drain-quick-datalist"
@@ -1387,23 +1564,25 @@ export default function AdmissionsSurgery({
                     <option key={opt} value={opt} />
                   ))}
                 </datalist>
-                <div className="d-flex flex-wrap gap-1 mt-1">
-                  {['Nil', '16F Foley catheter (clear urine drained)', 'Abdominal drain tube (DT) placed'].map((opt) => (
-                    <button
-                      key={opt}
-                      type="button"
-                      onClick={() => setData('drain', opt)}
-                      className={`btn btn-sm py-0 px-2 ${
-                        data.drain.trim().toLowerCase() === opt.toLowerCase()
-                          ? 'btn-primary text-white'
-                          : 'btn-outline-secondary'
-                      }`}
-                      style={{ fontSize: '10.5px', borderRadius: '6px' }}
-                    >
-                      {opt === 'Nil' ? 'Nil' : opt.startsWith('16F') ? '16F Foley' : 'Abdominal DT'}
-                    </button>
-                  ))}
-                </div>
+                {showQuickDrain && (
+                  <div className="d-flex flex-wrap gap-1 mt-1">
+                    {['Nil', '16F Foley catheter (clear urine drained)', 'Abdominal drain tube (DT) placed'].map((opt) => (
+                      <button
+                        key={opt}
+                        type="button"
+                        onClick={() => setData('drain', opt)}
+                        className={`btn btn-sm py-0 px-2 ${
+                          data.drain.trim().toLowerCase() === opt.toLowerCase()
+                            ? 'btn-primary text-white'
+                            : 'btn-outline-secondary'
+                        }`}
+                        style={{ fontSize: '10.5px', borderRadius: '6px' }}
+                      >
+                        {opt === 'Nil' ? 'Nil' : opt.startsWith('16F') ? '16F Foley' : 'Abdominal DT'}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {/* Stent Placement Detection / Toggle (Not required for medical cases) */}
@@ -1421,11 +1600,27 @@ export default function AdmissionsSurgery({
                           onChange={(e) => {
                             const val = e.target.checked;
                             setHasStent(val);
-                            if (val && !data.findings.toLowerCase().includes('stent')) {
-                              const newFindings = data.findings.trim()
-                                ? `${data.findings.replace(/[.;\s]+$/, '')}; DJ stent in situ`
-                                : 'DJ stent in situ';
-                              setData('findings', newFindings);
+                            if (val) {
+                              setData((prev) => {
+                                const updatedFindings = !prev.findings.toLowerCase().includes('stent')
+                                  ? prev.findings.trim()
+                                    ? `${prev.findings.replace(/[.;\s]+$/, '')}; DJ stent in situ`
+                                    : 'DJ stent in situ'
+                                  : prev.findings;
+                                let nextStentDate = prev.stent_removal_date;
+                                if (!nextStentDate && activeStentDays !== null && prev.procedure_at) {
+                                  const computed = addDaysToIsoDate(prev.procedure_at, activeStentDays);
+                                  if (computed) {
+                                    nextStentDate = computed;
+                                    lastAutoStentDateRef.current = computed;
+                                  }
+                                }
+                                return {
+                                  ...prev,
+                                  findings: updatedFindings,
+                                  stent_removal_date: nextStentDate,
+                                };
+                              });
                             }
                           }}
                         />
@@ -1451,6 +1646,34 @@ export default function AdmissionsSurgery({
                               <div className="form-text text-muted small">
                                 Target date when DJ Stent must be removed at hospital.
                               </div>
+                              {activeStentDays !== null && (
+                                <div className="d-flex flex-wrap align-items-center gap-2 mt-1 small">
+                                  {computedStentDate ? (
+                                    <>
+                                      <span className="text-primary fw-semibold">
+                                        Template: +{activeStentDays} day{activeStentDays === 1 ? '' : 's'} ({formatDate(computedStentDate)})
+                                      </span>
+                                      {data.stent_removal_date !== computedStentDate && (
+                                        <button
+                                          type="button"
+                                          className="btn btn-sm btn-outline-primary py-0 px-2"
+                                          style={{ fontSize: '10.5px', borderRadius: '6px' }}
+                                          onClick={() => {
+                                            lastAutoStentDateRef.current = computedStentDate;
+                                            setData('stent_removal_date', computedStentDate);
+                                          }}
+                                        >
+                                          Reset to +{activeStentDays}d
+                                        </button>
+                                      )}
+                                    </>
+                                  ) : (
+                                    <span className="text-muted">
+                                      Set Date &amp; Time of Procedure above to auto-calculate (+{activeStentDays} days).
+                                    </span>
+                                  )}
+                                </div>
+                              )}
                             </div>
                             <div className="col-md-7">
                               <div className="small text-secondary">
@@ -1846,6 +2069,30 @@ export default function AdmissionsSurgery({
             </div>
           </div>
         )}
+
+        {/* Post Operative Diagnosis */}
+        <div className="card mb-4 border-0 shadow-sm">
+          <div className="card-header bg-white py-3 fw-bold text-dark">
+            <i className="bi bi-clipboard2-pulse text-primary me-2"></i>
+            Post Operative Diagnosis
+          </div>
+          <div className="card-body">
+            <label htmlFor="postOperativeDiagnosis" className="form-label">
+              Post Operative Diagnosis
+            </label>
+            <textarea
+              id="postOperativeDiagnosis"
+              rows={2}
+              className={`form-control ${errors.post_operative_diagnosis ? 'is-invalid' : ''}`}
+              value={data.post_operative_diagnosis}
+              onChange={(e) => setData('post_operative_diagnosis', e.target.value)}
+              placeholder="Enter final / post-operative diagnosis (leave blank if unchanged from pre-operative diagnosis)"
+            />
+            {errors.post_operative_diagnosis && (
+              <div className="invalid-feedback">{errors.post_operative_diagnosis}</div>
+            )}
+          </div>
+        </div>
 
         {/* Action Bar */}
         <div className="fg-stage-footer-bar d-flex justify-content-between align-items-center pb-5">

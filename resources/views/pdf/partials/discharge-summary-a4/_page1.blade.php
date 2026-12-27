@@ -3,11 +3,9 @@
     $investigations = $admission->formatted_investigations;
     $treatmentRows = $admission->formatted_treatment_course;
     $pastHist = $sections['past_history'];
-    $insItems = $admission->insurance_details_list;
     $isAtRequest = $admission->isDischargeAtRequest();
     $docTitle = $admission->discharge_summary_title;
-    $schemeLabel = \App\Models\Admission::formatSchemeLabel($admission->format);
-    $deptSubtitle = collect([$admission->department ?: null, $schemeLabel])->filter()->implode(' | ');
+    $deptSubtitle = $admission->department ?: '';
 @endphp
 
 <div class="a4-page a4-page-1">
@@ -112,39 +110,10 @@
                     {{ \App\Models\Admission::workflowDisplayLabel($admission->surgery_type) }}@if($admission->ward_room_no) &bull; {{ $admission->ward_room_no }}@endif
                 </span>
             </div>
-            @if(!empty(trim((string)$admission->payment_mode)) && trim((string)$admission->payment_mode) !== '—')
-                <div class="a4-grid-cell">
-                    <span class="a4-lbl">Payment Mode</span>
-                    <span class="a4-val">{{ $admission->payment_mode }}</span>
-                </div>
-            @else
-                <div class="a4-grid-cell"><span class="a4-lbl">&nbsp;</span><span class="a4-val">&nbsp;</span></div>
-            @endif
+            <div class="a4-grid-cell"><span class="a4-lbl">&nbsp;</span><span class="a4-val">&nbsp;</span></div>
         </div>
 
-        {{-- 4. Insurance / TPA (3-column pale teal grid; green bold strictly for Approved pre-auth status) --}}
-        @if(!empty($insItems))
-            <div class="a4-section-hdr">Insurance / TPA</div>
-            <div class="a4-grid-3">
-                @foreach($insItems as $item)
-                    @php
-                        $isApprovedPreAuth = $item['label'] === 'Pre-Auth Status'
-                            && strcasecmp(trim((string) $item['value']), 'Approved') === 0;
-                    @endphp
-                    <div class="a4-grid-cell">
-                        <span class="a4-lbl">{{ $item['label'] }}</span>
-                        <span class="a4-val {{ $isApprovedPreAuth ? 'a4-status-approved' : ($item['label'] === 'Approved Amount' ? 'a4-val-bold' : '') }}">
-                            {{ $item['value'] ?: '—' }}
-                        </span>
-                    </div>
-                @endforeach
-                @for($emptyCell = count($insItems) % 3; $emptyCell > 0 && $emptyCell < 3; $emptyCell++)
-                    <div class="a4-grid-cell"><span class="a4-lbl">&nbsp;</span><span class="a4-val">&nbsp;</span></div>
-                @endfor
-            </div>
-        @endif
-
-        {{-- 5. Diagnosis & Clinical Information --}}
+        {{-- 4. Diagnosis & Clinical Information --}}
         <div class="a4-section-hdr">Diagnosis &amp; Clinical Summary</div>
         @if(!empty(trim((string)$admission->diagnosis)) && trim((string)$admission->diagnosis) !== '—')
             <div class="a4-diagnosis-card">

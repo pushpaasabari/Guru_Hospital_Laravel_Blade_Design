@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
+import { CLINICAL_WORKFLOW_OPTIONS } from '../../utils/dischargeFormatter';
 
 interface StaffMember {
   id: number;
@@ -13,6 +14,7 @@ interface StaffMember {
   department?: string;
   phone?: string;
   is_active: boolean;
+  priority: number;
   created_at: string;
 }
 
@@ -20,6 +22,7 @@ interface Props {
   staff: StaffMember[];
   availableRoles: Record<string, string>;
   currentFilter: string;
+  workflowPriorities?: Record<string, number>;
 }
 
 const roleBadgeColor: Record<string, { bg: string; text: string; border: string }> = {
@@ -33,9 +36,25 @@ const roleBadgeColor: Record<string, { bg: string; text: string; border: string 
   consultant_pediatrician: { bg: '#fef3c7', text: '#92400e', border: '#fde68a' },
 };
 
-export default function Index({ staff, availableRoles, currentFilter }: Props) {
+export default function Index({ staff, availableRoles, currentFilter, workflowPriorities }: Props) {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingStaff, setEditingStaff] = useState<StaffMember | null>(null);
+
+  const defaultPriorities: Record<string, number> = {};
+  CLINICAL_WORKFLOW_OPTIONS.forEach((opt, idx) => {
+    defaultPriorities[opt.value] = workflowPriorities?.[opt.value] ?? idx + 1;
+  });
+
+  const priorityForm = useForm<{ priorities: Record<string, number> }>({
+    priorities: defaultPriorities,
+  });
+
+  const handleSaveWorkflowPriorities = (e: React.FormEvent) => {
+    e.preventDefault();
+    priorityForm.put('/clinical-staff/workflow-priorities', {
+      preserveScroll: true,
+    });
+  };
 
   const { data, setData, post, put, processing, reset, errors } = useForm({
     name: '',
@@ -46,6 +65,7 @@ export default function Index({ staff, availableRoles, currentFilter }: Props) {
     department: '',
     phone: '',
     is_active: true,
+    priority: 100 as number | string,
   });
 
   const openCreateModal = () => {
@@ -60,6 +80,7 @@ export default function Index({ staff, availableRoles, currentFilter }: Props) {
       department: '',
       phone: '',
       is_active: true,
+      priority: 100,
     });
     setModalOpen(true);
   };
@@ -75,6 +96,7 @@ export default function Index({ staff, availableRoles, currentFilter }: Props) {
       department: member.department || '',
       phone: member.phone || '',
       is_active: member.is_active,
+      priority: member.priority ?? 100,
     });
     setModalOpen(true);
   };
@@ -223,18 +245,19 @@ export default function Index({ staff, availableRoles, currentFilter }: Props) {
           <table className="table table-hover align-middle mb-0 fg-fit-table fg-mobile-stack-table">
             <thead className="table-light text-muted small text-uppercase">
               <tr>
-                <th style={{ width: '25%' }}>Staff / Doctor Name</th>
-                <th style={{ width: '24%' }}>Clinical Role(s)</th>
-                <th style={{ width: '18%' }}>Department &amp; Qualification</th>
-                <th style={{ width: '12%' }}>Doctor / Reg No</th>
-                <th style={{ width: '9%' }}>Status</th>
-                <th style={{ width: '12%' }} className="text-end">Actions</th>
+                <th style={{ width: '24%' }}>Staff / Doctor Name</th>
+                <th style={{ width: '22%' }}>Clinical Role(s)</th>
+                <th style={{ width: '17%' }}>Department &amp; Qualification</th>
+                <th style={{ width: '11%' }}>Doctor / Reg No</th>
+                <th style={{ width: '7%' }}>Priority</th>
+                <th style={{ width: '8%' }}>Status</th>
+                <th style={{ width: '11%' }} className="text-end">Actions</th>
               </tr>
             </thead>
             <tbody>
               {staff.length === 0 ? (
                 <tr className="fg-empty-row">
-                  <td colSpan={6} className="text-center py-5 text-muted">
+                  <td colSpan={7} className="text-center py-5 text-muted">
                     <i className="bi bi-people fs-1 d-block mb-2 text-secondary"></i>
                     No clinical staff records found matching the filter. Click "Add Clinical Staff" to register one.
                   </td>
@@ -308,6 +331,11 @@ export default function Index({ staff, availableRoles, currentFilter }: Props) {
                         <span className="text-muted small">—</span>
                       )}
                     </td>
+                    <td data-label="Priority">
+                      <span className="badge bg-light text-dark border font-monospace">
+                        {member.priority ?? 100}
+                      </span>
+                    </td>
                     <td data-label="Status">
                       <span
                         className={`badge ${member.is_active ? 'bg-success' : 'bg-secondary'}`}
@@ -350,6 +378,62 @@ export default function Index({ staff, availableRoles, currentFilter }: Props) {
             </tbody>
           </table>
         </div>
+      </div>
+
+      {/* Surgery / Clinical Workflow Dropdown Priority Card */}
+      <div className="card shadow-sm border-0 mt-4" style={{ borderRadius: '20px' }}>
+        <form onSubmit={handleSaveWorkflowPriorities}>
+          <div className="card-header bg-white border-0 pt-3 px-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+              <h5 className="fw-bold mb-1 text-dark" style={{ fontSize: '1rem' }}>
+                Surgery / Clinical Workflow Dropdown Priority
+              </h5>
+              <p className="text-muted small mb-0">
+                Lower number appears first in the Surgery / Clinical Workflow dropdown across Admission forms, filters, and reports.
+              </p>
+            </div>
+            <button
+              type="submit"
+              className="btn btn-sm btn-primary px-3"
+              disabled={priorityForm.processing}
+            >
+              {priorityForm.processing ? 'Saving...' : 'Save Priority'}
+            </button>
+          </div>
+          <div className="card-body px-4 pb-4 pt-2">
+            <div className="row g-3">
+              {CLINICAL_WORKFLOW_OPTIONS.map((opt) => {
+                const errKey = `priorities.${opt.value}` as keyof typeof priorityForm.errors;
+                return (
+                  <div key={opt.value} className="col-6 col-md-4 col-lg">
+                    <label
+                      htmlFor={`wf-priority-${opt.value}`}
+                      className="form-label fw-semibold small d-flex align-items-center gap-1"
+                    >
+                      <i className={`bi ${opt.iconClass}`}></i>
+                      <span>{opt.formLabel}</span>
+                    </label>
+                    <input
+                      id={`wf-priority-${opt.value}`}
+                      type="number"
+                      min={0}
+                      max={9999}
+                      className={`form-control form-control-sm ${priorityForm.errors[errKey] ? 'is-invalid' : ''}`}
+                      value={priorityForm.data.priorities[opt.value] ?? 100}
+                      onChange={(e) =>
+                        priorityForm.setData('priorities', {
+                          ...priorityForm.data.priorities,
+                          [opt.value]: e.target.value === '' ? 0 : Number(e.target.value),
+                        })
+                      }
+                      required
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </form>
       </div>
 
       {/* Create / Edit Modal */}
@@ -499,8 +583,27 @@ export default function Index({ staff, availableRoles, currentFilter }: Props) {
                     />
                   </div>
 
-                  <div className="col-12">
-                    <div className="form-check form-switch mt-2">
+                  <div className="col-md-6">
+                    <label className="form-label fw-bold small text-uppercase">
+                      Dropdown Priority (Sort Order)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={9999}
+                      className={`form-control ${errors.priority ? 'is-invalid' : ''}`}
+                      placeholder="100"
+                      value={data.priority}
+                      onChange={(e) => setData('priority', e.target.value === '' ? '' : Number(e.target.value))}
+                    />
+                    {errors.priority && <div className="invalid-feedback">{errors.priority}</div>}
+                    <small className="text-muted d-block mt-1">
+                      Lower number appears first in dropdowns (e.g. 1, 2, 3).
+                    </small>
+                  </div>
+
+                  <div className="col-md-6 d-flex align-items-center">
+                    <div className="form-check form-switch mt-3">
                       <input
                         className="form-check-input"
                         type="checkbox"

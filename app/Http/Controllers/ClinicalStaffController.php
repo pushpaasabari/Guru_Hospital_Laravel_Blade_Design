@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Admission;
 use App\Models\ClinicalStaff;
+use App\Models\ClinicalWorkflowPriority;
 use App\Services\AuditService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -20,7 +22,7 @@ class ClinicalStaffController extends Controller
             abort(403, 'Unauthorized access to clinical staff management.');
         }
 
-        $query = ClinicalStaff::query()->orderBy('name');
+        $query = ClinicalStaff::query()->orderBy('priority')->orderBy('name');
 
         if ($roleFilter = $request->input('role')) {
             if ($roleFilter !== 'all' && isset(ClinicalStaff::ROLES[$roleFilter])) {
@@ -40,6 +42,7 @@ class ClinicalStaffController extends Controller
                 'department' => $member->department,
                 'phone' => $member->phone,
                 'is_active' => $member->is_active,
+                'priority' => (int) ($member->priority ?? 100),
                 'created_at' => $member->created_at?->format('d.m.Y'),
             ];
         });
@@ -48,7 +51,42 @@ class ClinicalStaffController extends Controller
             'staff' => $staff,
             'availableRoles' => ClinicalStaff::ROLES,
             'currentFilter' => $request->input('role', 'all'),
+            'workflowPriorities' => ClinicalWorkflowPriority::cachedMap(),
         ]);
+    }
+
+    public function updateWorkflowPriorities(Request $request): RedirectResponse
+    {
+        $currentUser = $request->user();
+        if (!$currentUser->isAdmin()) {
+            abort(403, 'Unauthorized action.');
+        }
+
+        $rules = [
+            'priorities' => ['required', 'array'],
+        ];
+        foreach (Admission::WORKFLOWS as $workflow) {
+            $rules["priorities.{$workflow}"] = ['required', 'integer', 'min:0', 'max:9999'];
+        }
+
+        $validated = $request->validate($rules);
+
+        foreach (Admission::WORKFLOWS as $workflow) {
+            ClinicalWorkflowPriority::updateOrCreate(
+                ['workflow' => $workflow],
+                ['priority' => (int) $validated['priorities'][$workflow]]
+            );
+        }
+
+        AuditService::log(
+            'workflow_priorities.updated',
+            'ClinicalWorkflowPriority',
+            null,
+            "Surgery / Clinical Workflow dropdown priorities updated by {$currentUser->name}"
+        );
+
+        return redirect()->route('clinical-staff.index')
+            ->with('status', 'Surgery / Clinical Workflow dropdown priorities saved successfully.');
     }
 
     public function store(Request $request): RedirectResponse
@@ -68,6 +106,7 @@ class ClinicalStaffController extends Controller
             'department' => ['nullable', 'string', 'max:120'],
             'phone' => ['nullable', 'string', 'max:50'],
             'is_active' => ['boolean'],
+            'priority' => ['nullable', 'integer', 'min:0', 'max:9999'],
         ]);
 
         $roles = $validated['roles'] ?? [];
@@ -76,6 +115,7 @@ class ClinicalStaffController extends Controller
         }
         $validated['roles'] = array_values(array_unique($roles));
         $validated['is_active'] = $validated['is_active'] ?? true;
+        $validated['priority'] = $validated['priority'] ?? 100;
 
         $newStaff = ClinicalStaff::create($validated);
 
@@ -107,6 +147,7 @@ class ClinicalStaffController extends Controller
             'department' => ['nullable', 'string', 'max:120'],
             'phone' => ['nullable', 'string', 'max:50'],
             'is_active' => ['boolean'],
+            'priority' => ['nullable', 'integer', 'min:0', 'max:9999'],
         ]);
 
         $roles = $validated['roles'] ?? [];
@@ -114,6 +155,7 @@ class ClinicalStaffController extends Controller
             $roles[] = $validated['category'];
         }
         $validated['roles'] = array_values(array_unique($roles));
+        $validated['priority'] = $validated['priority'] ?? 100;
 
         $clinicalStaff->update($validated);
 
@@ -210,7 +252,7 @@ class ClinicalStaffController extends Controller
             $existing->save();
 
             return response()->json([
-                'staff' => $existing->only(['id', 'name', 'category', 'roles', 'qualification', 'department']),
+                'staff' => $existing->only(['id', 'name', 'category', 'roles', 'qualification', 'department', 'priority']),
                 'created' => false,
             ]);
         }
@@ -222,6 +264,7 @@ class ClinicalStaffController extends Controller
             'qualification' => $validated['qualification'] ?? null,
             'department' => $validated['department'] ?? null,
             'is_active' => true,
+            'priority' => 100,
         ]);
 
         AuditService::log(
@@ -232,7 +275,7 @@ class ClinicalStaffController extends Controller
         );
 
         return response()->json([
-            'staff' => $newStaff->only(['id', 'name', 'category', 'roles', 'qualification', 'department']),
+            'staff' => $newStaff->only(['id', 'name', 'category', 'roles', 'qualification', 'department', 'priority']),
             'created' => true,
         ], 201);
     }

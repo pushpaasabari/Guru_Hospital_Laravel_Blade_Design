@@ -13,15 +13,16 @@ import AdmissionStageNav from '../../Components/AdmissionStageNav';
 import PatientNameInput from '../../Components/PatientNameInput';
 import PaymentInsuranceFields from '../../Components/PaymentInsuranceFields';
 import {
-  CLINICAL_WORKFLOW_OPTIONS,
   DISCHARGE_SUMMARY_FORMAT_OPTIONS,
 } from '../../utils/dischargeFormatter';
+import { useClinicalWorkflowOptions } from '../../hooks/useClinicalWorkflowOptions';
 
 interface Props {
   clinicalStaff?: ClinicalStaffMember[];
 }
 
 export default function AdmissionsCreate({ clinicalStaff = [] }: Props) {
+  const workflowOptions = useClinicalWorkflowOptions();
   const [customConsultant, setCustomConsultant] = useState(false);
   const { data, setData, post, processing, errors } = useForm({
     patient_name: '',
@@ -245,7 +246,7 @@ export default function AdmissionsCreate({ clinicalStaff = [] }: Props) {
                   required
                 >
                   <option value="">Select</option>
-                  {CLINICAL_WORKFLOW_OPTIONS.map((opt) => (
+                  {workflowOptions.map((opt) => (
                     <option
                       key={opt.value}
                       value={opt.value}

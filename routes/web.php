@@ -124,6 +124,7 @@ Route::middleware('auth')->group(function () {
 
     // Clinical Staff & Doctors Management (Admins)
     Route::get('/clinical-staff', [ClinicalStaffController::class, 'index'])->name('clinical-staff.index');
+    Route::put('/clinical-staff/workflow-priorities', [ClinicalStaffController::class, 'updateWorkflowPriorities'])->name('clinical-staff.workflow-priorities.update');
     Route::post('/clinical-staff', [ClinicalStaffController::class, 'store'])->name('clinical-staff.store');
     Route::put('/clinical-staff/{clinicalStaff}', [ClinicalStaffController::class, 'update'])->name('clinical-staff.update');
     Route::delete('/clinical-staff/{clinicalStaff}', [ClinicalStaffController::class, 'destroy'])->name('clinical-staff.destroy');

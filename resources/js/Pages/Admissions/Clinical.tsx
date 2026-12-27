@@ -3,6 +3,7 @@ import { Head, Link, useForm } from '@inertiajs/react';
 import AppLayout from '@/Layouts/AppLayout';
 import AdmissionStageNav from '@/Components/AdmissionStageNav';
 import ActionDropdown from '@/Components/ActionDropdown';
+import QuickPanelToggle, { useQuickPanelVisibility } from '@/Components/QuickPanelToggle';
 import { isNonSurgicalWorkflow } from '@/utils/dischargeFormatter';
 import { openDocumentPreview } from '@/utils/documentPreviewModal';
 import { handleClinicalDelimitedInputChange, toUpperCaseValue } from '@/utils/inputNormalizers';
@@ -74,6 +75,7 @@ export default function AdmissionsClinical({ admission }: Props) {
           : 'Fill Urology / Surgical Normal';
 
   const [showObstetricPresets, setShowObstetricPresets] = useState<boolean>(isObgContext);
+  const [showQuickFindings, toggleQuickFindings, setShowQuickFindings] = useQuickPanelVisibility('clinical_quick_findings', false);
   const [fhrInput, setFhrInput] = useState<string>('');
   const { data, setData, put, processing, errors } = useForm({
     clinical_history: toUpperCaseValue(admission.clinical_history || ''),
@@ -195,6 +197,7 @@ export default function AdmissionsClinical({ admission }: Props) {
                     iconClass: 'bi bi-clipboard2-check text-primary',
                     onClick: () => {
                       setShowObstetricPresets(true);
+                      setShowQuickFindings(true);
                       setData('examination', applyExamBundle(data.examination, 'obstetric_with_pv'));
                     },
                   },
@@ -204,6 +207,7 @@ export default function AdmissionsClinical({ admission }: Props) {
                     iconClass: 'bi bi-bandaid text-success',
                     onClick: () => {
                       setShowObstetricPresets(true);
+                      setShowQuickFindings(true);
                       setData('examination', applyExamBundle(data.examination, 'gynaec_baseline'));
                     },
                   },
@@ -236,7 +240,11 @@ export default function AdmissionsClinical({ admission }: Props) {
                 <button
                   type="button"
                   className="btn btn-sm btn-outline-secondary"
-                  onClick={() => setShowObstetricPresets((prev) => !prev)}
+                  onClick={() => {
+                    const next = !showObstetricPresets;
+                    setShowObstetricPresets(next);
+                    if (next) setShowQuickFindings(true);
+                  }}
                 >
                   <i className={`bi ${showObstetricPresets ? 'bi-chevron-up' : 'bi-plus-circle'} me-1`}></i>
                   {showObstetricPresets ? 'Hide OBG & P/V Presets' : 'OBG & P/V Presets'}
@@ -256,15 +264,25 @@ export default function AdmissionsClinical({ admission }: Props) {
           <div className="card-body">
             {/* Predefined Quick Checkboxes */}
             <div className="p-3 bg-light rounded-3 border mb-3">
-              <div className="d-flex justify-content-between align-items-center mb-2">
+              <div className={`d-flex flex-wrap justify-content-between align-items-center gap-2 ${showQuickFindings ? 'mb-2' : ''}`}>
                 <span className="small fw-bold text-dark">
                   <i className="bi bi-ui-checks-grid text-primary me-1"></i>
                   Quick Predefined Findings (Check boxes to add/remove)
                 </span>
-                <span className="small text-muted" style={{ fontSize: '11.5px' }}>
-                  You can still type or edit freely below
-                </span>
+                <div className="d-flex align-items-center gap-2">
+                  {showQuickFindings && (
+                    <span className="small text-muted d-none d-sm-inline" style={{ fontSize: '11.5px' }}>
+                      You can still type or edit freely below
+                    </span>
+                  )}
+                  <QuickPanelToggle
+                    visible={showQuickFindings}
+                    onToggle={toggleQuickFindings}
+                    label="Quick Predefined Findings"
+                  />
+                </div>
               </div>
+              {showQuickFindings && (
               <div className="row g-3">
                 {CLINICAL_EXAM_PRESET_GROUPS.filter(
                   (grp) => (grp.id !== 'obstetric' && grp.id !== 'pelvic') || showObstetricPresets
@@ -344,6 +362,7 @@ export default function AdmissionsClinical({ admission }: Props) {
                   );
                 })}
               </div>
+              )}
             </div>
 
             <div className="mb-3">

@@ -266,7 +266,7 @@ class ReportController extends Controller
             'discharges_section_count' => $dischargesList->count(),
             'inpatients_count' => $inpatientsList->count(),
             'census_date' => $censusDate,
-            'surgeries_count' => $allMatches->where('surgery_type', 'other')->count(),
+            'surgeries_count' => $allMatches->whereIn('surgery_type', Admission::SURGICAL_WORKFLOWS)->count(),
             'deliveries_count' => $deliveries->count(),
             'babies_count' => $deliveries->flatMap->newborns->count(),
             'census_deliveries_count' => $censusDeliveries->count(),
@@ -868,7 +868,7 @@ class ReportController extends Controller
     {
         $query = Admission::query()
             ->where(function ($q) {
-                $q->whereIn('surgery_type', ['other', 'delivery'])
+                $q->whereIn('surgery_type', [Admission::WORKFLOW_SURGICAL, Admission::WORKFLOW_UROLOGY, Admission::WORKFLOW_DELIVERY])
                     ->orWhereNotNull('procedure_done')
                     ->orWhereNotNull('procedure_name');
             })
@@ -1131,7 +1131,7 @@ class ReportController extends Controller
             });
 
             $deliveries = $subset->where('surgery_type', Admission::WORKFLOW_DELIVERY)->count();
-            $surgeries = $subset->where('surgery_type', Admission::WORKFLOW_SURGICAL)->count();
+            $surgeries = $subset->whereIn('surgery_type', Admission::SURGICAL_WORKFLOWS)->count();
             $medical = $subset->where('surgery_type', Admission::WORKFLOW_MEDICAL)->count();
             $observation = $subset->where('surgery_type', Admission::WORKFLOW_OBSERVATION)->count();
             $discharged = $subset->filter(fn($a) => !empty($a->discharge_at))->count();
@@ -1157,7 +1157,7 @@ class ReportController extends Controller
             'year' => $year,
             'total_admissions' => $yearAdmissions->count(),
             'total_deliveries' => $yearAdmissions->where('surgery_type', Admission::WORKFLOW_DELIVERY)->count(),
-            'total_surgeries' => $yearAdmissions->where('surgery_type', Admission::WORKFLOW_SURGICAL)->count(),
+            'total_surgeries' => $yearAdmissions->whereIn('surgery_type', Admission::SURGICAL_WORKFLOWS)->count(),
             'total_medical' => $yearAdmissions->where('surgery_type', Admission::WORKFLOW_MEDICAL)->count(),
             'total_observation' => $yearAdmissions->where('surgery_type', Admission::WORKFLOW_OBSERVATION)->count(),
             'total_discharged' => $yearAdmissions->filter(fn($a) => !empty($a->discharge_at))->count(),
@@ -1802,7 +1802,7 @@ class ReportController extends Controller
             'insurance_count' => $insuranceCount,
             'cash_count' => $allMatches->count() - $insuranceCount,
             'delivery_count' => $allMatches->where('surgery_type', Admission::WORKFLOW_DELIVERY)->count(),
-            'surgical_count' => $allMatches->where('surgery_type', Admission::WORKFLOW_SURGICAL)->count(),
+            'surgical_count' => $allMatches->whereIn('surgery_type', Admission::SURGICAL_WORKFLOWS)->count(),
             'medical_count' => $allMatches->where('surgery_type', Admission::WORKFLOW_MEDICAL)->count(),
             'observation_count' => $allMatches->where('surgery_type', Admission::WORKFLOW_OBSERVATION)->count(),
         ];
@@ -1903,7 +1903,7 @@ class ReportController extends Controller
             'insurance_count' => $insuranceCount,
             'cash_count' => $allMatches->count() - $insuranceCount,
             'delivery_count' => $allMatches->where('surgery_type', Admission::WORKFLOW_DELIVERY)->count(),
-            'surgical_count' => $allMatches->where('surgery_type', Admission::WORKFLOW_SURGICAL)->count(),
+            'surgical_count' => $allMatches->whereIn('surgery_type', Admission::SURGICAL_WORKFLOWS)->count(),
             'medical_count' => $allMatches->where('surgery_type', Admission::WORKFLOW_MEDICAL)->count(),
             'observation_count' => $allMatches->where('surgery_type', Admission::WORKFLOW_OBSERVATION)->count(),
         ];

@@ -10,11 +10,11 @@ import DischargeIntimationModal from './DischargeIntimationModal';
 import { formatDate, parseWallClockParts } from '../utils/dateFormatter';
 import { openDocumentPreview } from '../utils/documentPreviewModal';
 import {
-  CLINICAL_WORKFLOW_OPTIONS,
   DISCHARGE_SUMMARY_FORMAT_OPTIONS,
   formatSummaryFormatShortLabel,
   getClinicalWorkflowOption,
 } from '../utils/dischargeFormatter';
+import { useClinicalWorkflowOptions } from '../hooks/useClinicalWorkflowOptions';
 import {
   getPatientNameInitial,
   resolveMrdNo,
@@ -112,6 +112,7 @@ export default function AdmissionsDataTable({
   subtitle = 'Current inpatient records',
 }: AdmissionsDataTableProps) {
   const isArchive = mode === 'archive';
+  const workflowOptions = useClinicalWorkflowOptions();
   const directoryEndpoint = isArchive ? '/admissions/directory' : '/dashboard/directory';
   const defaultPerPage = isArchive ? 25 : 10;
 
@@ -1126,7 +1127,7 @@ export default function AdmissionsDataTable({
               style={{ width: '135px', borderRadius: '8px', fontSize: '12.5px' }}
             >
               <option value="all">All Workflows</option>
-              {CLINICAL_WORKFLOW_OPTIONS.map((opt) => (
+              {workflowOptions.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.shortLabel}
                 </option>

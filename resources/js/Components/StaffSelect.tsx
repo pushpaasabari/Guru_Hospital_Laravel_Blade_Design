@@ -9,6 +9,7 @@ export interface ClinicalStaffMember {
   roles?: string[];
   department?: string;
   qualification?: string;
+  priority?: number;
 }
 
 interface StaffSelectProps {
@@ -34,7 +35,7 @@ const ROLE_ALIASES: Record<string, string[]> = {
   delivery_conductor: ['consultant_doctor', 'surgeon', 'staff_nurse'],
   delivery_assistant: ['assisted_surgeon', 'consultant_doctor', 'staff_nurse', 'surgeon'],
   doctor: ['consultant_doctor', 'surgeon', 'assisted_surgeon', 'anaesthetist', 'consultant_pediatrician'],
-  consultant_doctor: ['consultant_doctor', 'surgeon', 'consultant_pediatrician'],
+  consultant_doctor: ['consultant_doctor'],
   anaesthetist: ['anaesthetist'],
   assisted_anaesthetist: ['assisted_anaesthetist', 'anaesthetist'],
   staff_nurse: ['staff_nurse', 'nurse'],
@@ -145,7 +146,11 @@ export default function StaffSelect({
       }
     }
   });
-  const uniqueList = Array.from(deduplicatedMap.values());
+  const uniqueList = Array.from(deduplicatedMap.values()).sort((a, b) => {
+    const priorityDiff = (a.priority ?? 100) - (b.priority ?? 100);
+    if (priorityDiff !== 0) return priorityDiff;
+    return a.name.localeCompare(b.name);
+  });
 
   if (multiple) {
     const multiOptions: MultiSelectOption[] = uniqueList.map((s) => ({

@@ -71,6 +71,21 @@ export function normalizeDateToDots(val?: string | null): string {
   });
 }
 
+/**
+ * Add calendar days to a date string using UTC arithmetic so there is no timezone/DST shift.
+ * Returns YYYY-MM-DD (for `<input type="date">`), or empty string when invalid.
+ */
+export function addDaysToIsoDate(val?: string | Date | null, days?: number | null): string {
+  if (!val || days === null || days === undefined || !Number.isFinite(days)) return '';
+  const parts = parseWallClockParts(val);
+  if (!parts) return '';
+  const dt = new Date(Date.UTC(parts.year, parts.month - 1, parts.day + Math.trunc(days)));
+  const y = dt.getUTCFullYear();
+  const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(dt.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 export function formatDate(val?: string | Date | null): string {
   if (!val) return '—';
   const parts = parseWallClockParts(val);

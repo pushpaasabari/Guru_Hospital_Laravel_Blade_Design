@@ -33,8 +33,19 @@ class Admission extends Model
 
     public const WORKFLOW_DELIVERY = 'delivery';
     public const WORKFLOW_SURGICAL = 'other';
+    public const WORKFLOW_UROLOGY = 'urology';
     public const WORKFLOW_MEDICAL = 'medical';
     public const WORKFLOW_OBSERVATION = 'observation';
+
+    /**
+     * Workflow values considered surgical cases in reports and forms.
+     *
+     * @var array<int, string>
+     */
+    public const SURGICAL_WORKFLOWS = [
+        self::WORKFLOW_SURGICAL,
+        self::WORKFLOW_UROLOGY,
+    ];
 
     /**
      * Supported Surgery / Clinical Workflow options.
@@ -44,6 +55,7 @@ class Admission extends Model
     public const WORKFLOWS = [
         self::WORKFLOW_DELIVERY,
         self::WORKFLOW_SURGICAL,
+        self::WORKFLOW_UROLOGY,
         self::WORKFLOW_MEDICAL,
         self::WORKFLOW_OBSERVATION,
     ];
@@ -57,7 +69,7 @@ class Admission extends Model
         'medication_orders', 'discharge_advice', 'post_surgery_diet', 'post_surgery_activity', 'follow_up', 'suture_removal_date',
         'procedure_name', 'procedure_done', 'icd_code', 'surgeon', 'assisted_surgeon', 'pediatrician_name', 'anaesthetist', 'assisted_anaesthetist', 'assistant', 'assisted_by', 'staff_nurse', 'ot_technician', 'anaesthesia_type',
         'procedure_note', 'incision', 'findings', 'complications', 'blood_loss_ml',
-        'specimen', 'drain', 'postoperative_orders', 'stent_removal_date', 'mrd_no', 'payment_mode',
+        'specimen', 'drain', 'postoperative_orders', 'post_operative_diagnosis', 'stent_removal_date', 'mrd_no', 'payment_mode',
         'insurance_type', 'insurance_company', 'policy_number', 'pre_auth_no',
         'pre_auth_status', 'approved_amount', 'policy_holder_name',
         'policy_holder_relation', 'policy_validity',
@@ -666,9 +678,14 @@ class Admission extends Model
         return in_array($this->surgery_type, [self::WORKFLOW_MEDICAL, self::WORKFLOW_OBSERVATION], true);
     }
 
+    public function isUrology(): bool
+    {
+        return $this->surgery_type === self::WORKFLOW_UROLOGY;
+    }
+
     public function isSurgical(): bool
     {
-        return $this->surgery_type === self::WORKFLOW_SURGICAL;
+        return in_array($this->surgery_type, self::SURGICAL_WORKFLOWS, true);
     }
 
     public static function workflowDisplayLabel(?string $workflow): string
@@ -676,6 +693,7 @@ class Admission extends Model
         return match ($workflow) {
             self::WORKFLOW_DELIVERY => 'Obstetric / Delivery',
             self::WORKFLOW_SURGICAL => 'Surgical',
+            self::WORKFLOW_UROLOGY => 'Urology',
             self::WORKFLOW_MEDICAL => 'Medical',
             self::WORKFLOW_OBSERVATION => 'Observation',
             default => '—',

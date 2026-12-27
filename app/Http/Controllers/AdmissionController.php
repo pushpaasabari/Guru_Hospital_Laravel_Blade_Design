@@ -324,16 +324,18 @@ class AdmissionController extends Controller
         $medicationOptions = ClinicalDropdownOption::flatOptionsFor(
             ClinicalDropdownOption::TYPE_MEDICATION
         );
+        $procedureTemplates = ProcedureTemplate::cachedActive();
 
         return Inertia::render(
             'Admissions/Discharge',
-            compact('admission', 'clinicalStaff', 'medicationOptions')
+            compact('admission', 'clinicalStaff', 'medicationOptions', 'procedureTemplates')
         );
     }
 
     public function updateDischarge(UpdateDischargeRequest $request, Admission $admission): RedirectResponse
     {
         $validated = $request->validated();
+        $validated = $this->clearMedicalDisallowedFields($validated, $admission);
         $oldData = $admission->toArray();
 
         // Stage 4 completion automatically marks the admission as approved and finalized.

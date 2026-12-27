@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import { downloadReportFile } from '../../utils/reportDownload';
-import { CLINICAL_WORKFLOW_OPTIONS } from '../../utils/dischargeFormatter';
+import { useClinicalWorkflowOptions } from '../../hooks/useClinicalWorkflowOptions';
 import { openDocumentPreview } from '../../utils/documentPreviewModal';
 import {
   buildFollowUpReminderMessage,
@@ -346,6 +346,7 @@ function ScheduleEventCard({
 }
 
 export default function ScheduleCalendar({ calendar }: Props) {
+  const workflowOptions = useClinicalWorkflowOptions();
   const [viewMode, setViewMode] = useState<'month' | 'week'>(calendar.view || 'month');
   const [monthValue, setMonthValue] = useState<string>(calendar.filters.month || calendar.monthKey);
   const [weekValue, setWeekValue] = useState<string>(calendar.filters.week || calendar.weekStart);
@@ -1139,7 +1140,7 @@ export default function ScheduleCalendar({ calendar }: Props) {
                 onChange={(e) => navigateWith({ surgery_type: e.target.value })}
               >
                 <option value="">All Workflows</option>
-                {CLINICAL_WORKFLOW_OPTIONS.map((opt) => (
+                {workflowOptions.map((opt) => (
                   <option key={opt.value} value={opt.value}>
                     {opt.label}
                   </option>

@@ -3,6 +3,7 @@ import { Head, Link, useForm } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import StaffSelect, { ClinicalStaffMember } from '../../Components/StaffSelect';
 import AdmissionStageNav from '../../Components/AdmissionStageNav';
+import QuickPanelToggle, { useQuickPanelVisibility } from '../../Components/QuickPanelToggle';
 import PaymentInsuranceFields, { normalizePaymentMode } from '../../Components/PaymentInsuranceFields';
 import ActionDropdown from '../../Components/ActionDropdown';
 import QuickAddDropdownModal, {
@@ -12,6 +13,12 @@ import QuickAddDropdownModal, {
 import { defaultMrdFromIp, resolveMrdNo, toUpperCaseValue } from '../../utils/inputNormalizers';
 import { isNonSurgicalWorkflow } from '../../utils/dischargeFormatter';
 import { openDocumentPreview } from '../../utils/documentPreviewModal';
+import { formatDate } from '../../utils/dateFormatter';
+import {
+  ProcedureScheduleTemplate,
+  computeProcedureScheduleDates,
+  matchProcedureTemplate,
+} from '../../utils/procedureSchedule';
 
 interface AdmissionData {
   id: number;
@@ -44,6 +51,7 @@ interface AdmissionData {
   post_surgery_activity?: string | null;
   follow_up?: string | null;
   suture_removal_date?: string | null;
+  stent_removal_date?: string | null;
   mrd_no?: string | null;
   payment_mode?: string | null;
   insurance_type?: string | null;
@@ -65,6 +73,7 @@ interface Props {
   admission: AdmissionData;
   clinicalStaff?: ClinicalStaffMember[];
   medicationOptions?: string[];
+  procedureTemplates?: ProcedureScheduleTemplate[];
 }
 
 interface MedicationRow {
@@ -207,6 +216,7 @@ export default function AdmissionsDischarge({
   admission,
   clinicalStaff = [],
   medicationOptions = [],
+  procedureTemplates = [],
 }: Props) {
   const initialMedRows = parseMedications(admission.medication_orders);
   const [medRows, setMedRows] = useState<MedicationRow[]>(initialMedRows);
@@ -226,8 +236,23 @@ export default function AdmissionsDischarge({
   });
   const [quickAddMedModal, setQuickAddMedModal] = useState<QuickAddDropdownConfig | null>(null);
   const [quickAddTargetRowIdx, setQuickAddTargetRowIdx] = useState<number | null>(null);
+  const [showMedPacks, toggleMedPacks] = useQuickPanelVisibility('discharge_quick_med_packs', false);
 
   const knownMedicationKeys = new Set(savedMedications.map((m) => m.trim().toLowerCase()));
+
+  const isMedicalCase = isNonSurgicalWorkflow(admission.surgery_type);
+  const matchedTemplate = matchProcedureTemplate(
+    procedureTemplates,
+    admission.procedure_done,
+    admission.procedure_name
+  );
+  const templateSchedule = computeProcedureScheduleDates(admission.procedure_at, matchedTemplate);
+  const initialSavedSutureDate = admission.suture_removal_date
+    ? String(admission.suture_removal_date).slice(0, 10)
+    : '';
+  const initialSavedStentDate = admission.stent_removal_date
+    ? String(admission.stent_removal_date).slice(0, 10)
+    : '';
 
   const { data, setData, put, transform, processing, errors } = useForm({
     discharge_at: admission.discharge_at ? admission.discharge_at.slice(0, 16) : '',
@@ -242,8 +267,11 @@ export default function AdmissionsDischarge({
     discharge_advice: admission.discharge_advice || '',
     post_surgery_diet: admission.post_surgery_diet || '',
     post_surgery_activity: admission.post_surgery_activity || '',
-    follow_up: admission.follow_up || '',
-    suture_removal_date: admission.suture_removal_date ? String(admission.suture_removal_date).slice(0, 10) : '',
+    follow_up: admission.follow_up || templateSchedule.followUpText || '',
+    suture_removal_date: initialSavedSutureDate || templateSchedule.primaryReviewDate || '',
+    stent_removal_date: isMedicalCase
+      ? ''
+      : initialSavedStentDate || templateSchedule.stentDate || '',
     mrd_no: resolveMrdNo(admission.mrd_no, admission.ip_no),
     payment_mode: normalizePaymentMode(admission.payment_mode),
     insurance_type: admission.insurance_type || '',
@@ -353,6 +381,16 @@ export default function AdmissionsDischarge({
       ];
     }
     setMedRows(rows);
+  };
+
+  const handleApplyTemplateDates = () => {
+    setData((prev) => ({
+      ...prev,
+      follow_up: templateSchedule.followUpText || prev.follow_up,
+      suture_removal_date: templateSchedule.primaryReviewDate || prev.suture_removal_date,
+      stent_removal_date:
+        !isMedicalCase && templateSchedule.stentDate ? templateSchedule.stentDate : prev.stent_removal_date,
+    }));
   };
 
   const submitWithStep = (step: 'download_ds' | 'download_pack' | 'preview' | 'stay', e?: React.FormEvent) => {
@@ -487,32 +525,41 @@ export default function AdmissionsDischarge({
             <div>
               <span className="badge bg-primary me-2">5.2</span> Discharge Medication Orders (Dropdown &amp; Timing)
             </div>
-            <div className="d-flex gap-1 flex-wrap">
-              <span className="small text-muted me-1 align-self-center">Prescription Packs:</span>
-              <button
-                type="button"
-                onClick={() => applyMedPack('anitha')}
-                className="btn btn-xs btn-outline-primary"
-                style={{ fontSize: '0.78rem' }}
-              >
-                + Cefixime + Acendol-P + Cyra-D
-              </button>
-              <button
-                type="button"
-                onClick={() => applyMedPack('delivery')}
-                className="btn btn-xs btn-outline-secondary"
-                style={{ fontSize: '0.78rem' }}
-              >
-                + Delivery Routine
-              </button>
-              <button
-                type="button"
-                onClick={() => applyMedPack('ursl')}
-                className="btn btn-xs btn-outline-secondary"
-                style={{ fontSize: '0.78rem' }}
-              >
-                + URSL Surgery Pack
-              </button>
+            <div className="d-flex gap-1 flex-wrap align-items-center">
+              <span className="small text-muted me-1 align-self-center">Prescription Packs</span>
+              <QuickPanelToggle
+                visible={showMedPacks}
+                onToggle={toggleMedPacks}
+                label="Prescription Packs"
+              />
+              {showMedPacks && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => applyMedPack('anitha')}
+                    className="btn btn-xs btn-outline-primary"
+                    style={{ fontSize: '0.78rem' }}
+                  >
+                    + Cefixime + Acendol-P + Cyra-D
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyMedPack('delivery')}
+                    className="btn btn-xs btn-outline-secondary"
+                    style={{ fontSize: '0.78rem' }}
+                  >
+                    + Delivery Routine
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyMedPack('ursl')}
+                    className="btn btn-xs btn-outline-secondary"
+                    style={{ fontSize: '0.78rem' }}
+                  >
+                    + URSL Surgery Pack
+                  </button>
+                </>
+              )}
             </div>
           </div>
           <div className="card-body">
@@ -714,6 +761,59 @@ export default function AdmissionsDischarge({
             <span className="badge bg-primary me-2">5.3</span> Discharge Advice, Post-Surgery Diet, Activity &amp; Review
           </div>
           <div className="card-body">
+            {matchedTemplate && templateSchedule.hasAnySchedule && (
+              <div className="alert alert-light border d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 px-3 mb-3">
+                <div className="small">
+                  <div className="fw-bold text-dark">
+                    <i className="bi bi-calendar-check text-primary me-1"></i>
+                    Procedure Schedule: {matchedTemplate.name}
+                    {admission.procedure_at ? (
+                      <span className="text-muted fw-normal ms-2">
+                        (Procedure Date: {formatDate(admission.procedure_at)})
+                      </span>
+                    ) : null}
+                  </div>
+                  {admission.procedure_at ? (
+                    <div className="d-flex flex-wrap gap-2 mt-1">
+                      {templateSchedule.followUpDays !== null && (
+                        <span className="badge bg-info-subtle text-info-emphasis border border-info-subtle">
+                          Follow-up +{templateSchedule.followUpDays}d: {formatDate(templateSchedule.followUpDate)}
+                        </span>
+                      )}
+                      {templateSchedule.reviewDays !== null && (
+                        <span className="badge bg-primary-subtle text-primary border border-primary-subtle">
+                          Review +{templateSchedule.reviewDays}d: {formatDate(templateSchedule.reviewDate)}
+                        </span>
+                      )}
+                      {templateSchedule.sutureRemovalDays !== null && (
+                        <span className="badge bg-success-subtle text-success-emphasis border border-success-subtle">
+                          Suture Removal +{templateSchedule.sutureRemovalDays}d: {formatDate(templateSchedule.sutureDate)}
+                        </span>
+                      )}
+                      {!isMedicalCase && templateSchedule.stentRemovalDays !== null && (
+                        <span className="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">
+                          Stent Removal +{templateSchedule.stentRemovalDays}d: {formatDate(templateSchedule.stentDate)}
+                        </span>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="text-muted mt-1">
+                      Set Date &amp; Time of Procedure in Stage 4 to auto-calculate follow-up, review, suture, and stent dates.
+                    </div>
+                  )}
+                </div>
+                {admission.procedure_at && (
+                  <button
+                    type="button"
+                    onClick={handleApplyTemplateDates}
+                    className="btn btn-sm btn-outline-primary flex-shrink-0"
+                  >
+                    <i className="bi bi-arrow-clockwise me-1"></i> Apply Template Dates
+                  </button>
+                )}
+              </div>
+            )}
+
             {/* Advice, Post-Surgery Diet & Activity, and Suture Removal */}
             <div className="row g-3">
               <div className="col-md-6">
@@ -796,6 +896,23 @@ export default function AdmissionsDischarge({
                 />
                 <div className="form-text text-muted small">Rendered in bold in the official discharge summary.</div>
               </div>
+
+              {!isMedicalCase && (templateSchedule.hasStent || Boolean(data.stent_removal_date)) && (
+                <div className="col-md-6">
+                  <label className="form-label fw-semibold text-dark">
+                    <i className="bi bi-shield-plus me-1 text-warning"></i> Stent Removal Date
+                  </label>
+                  <input
+                    type="date"
+                    className="form-control fw-bold border-warning"
+                    value={data.stent_removal_date}
+                    onChange={(e) => setData('stent_removal_date', e.target.value)}
+                  />
+                  <div className="form-text text-muted small">
+                    Loaded from Stage 4 (or auto-calculated from Procedure Date when template includes stent removal days).
+                  </div>
+                </div>
+              )}
 
               <div className="col-12">
                 <label className="form-label fw-semibold text-dark">General Discharge Advice &amp; Instructions</label>

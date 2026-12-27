@@ -190,6 +190,10 @@ class ProcedureTemplateController extends Controller
             'drain' => ['nullable', 'string', 'max:255'],
             'anesthesia_type' => ['nullable', 'string', 'max:160'],
             'has_stent' => ['boolean'],
+            'follow_up_days' => ['nullable', 'integer', 'min:0', 'max:3650'],
+            'review_days' => ['nullable', 'integer', 'min:0', 'max:3650'],
+            'suture_removal_days' => ['nullable', 'integer', 'min:0', 'max:3650'],
+            'stent_removal_days' => ['nullable', 'integer', 'min:0', 'max:3650'],
             'blood_loss_ml' => ['nullable', 'integer', 'min:0', 'max:20000'],
             'icd_code' => ['nullable', 'string', 'max:60'],
             'procedure_note' => ['required', 'string', 'max:5000'],
@@ -222,7 +226,20 @@ class ProcedureTemplateController extends Controller
             'anesthesia_type' => isset($validated['anesthesia_type']) && trim($validated['anesthesia_type']) !== ''
                 ? trim($validated['anesthesia_type'])
                 : null,
-            'has_stent' => $request->boolean('has_stent'),
+            'has_stent' => $request->boolean('has_stent')
+                || (isset($validated['stent_removal_days']) && (int) $validated['stent_removal_days'] > 0),
+            'follow_up_days' => array_key_exists('follow_up_days', $validated) && $validated['follow_up_days'] !== null
+                ? (int) $validated['follow_up_days']
+                : null,
+            'review_days' => array_key_exists('review_days', $validated) && $validated['review_days'] !== null
+                ? (int) $validated['review_days']
+                : null,
+            'suture_removal_days' => array_key_exists('suture_removal_days', $validated) && $validated['suture_removal_days'] !== null
+                ? (int) $validated['suture_removal_days']
+                : null,
+            'stent_removal_days' => array_key_exists('stent_removal_days', $validated) && $validated['stent_removal_days'] !== null
+                ? (int) $validated['stent_removal_days']
+                : null,
             'blood_loss_ml' => array_key_exists('blood_loss_ml', $validated) && $validated['blood_loss_ml'] !== null
                 ? (int) $validated['blood_loss_ml']
                 : null,

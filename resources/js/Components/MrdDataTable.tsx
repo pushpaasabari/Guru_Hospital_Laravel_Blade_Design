@@ -4,11 +4,11 @@ import ActionDropdown, { ActionDropdownItem, buildEditStageMenuItems } from './A
 import DataTablePaginationFooter, { DataTableSortIcon } from './DataTablePaginationFooter';
 import { formatDate, parseWallClockParts } from '../utils/dateFormatter';
 import {
-  CLINICAL_WORKFLOW_OPTIONS,
   DISCHARGE_SUMMARY_FORMAT_OPTIONS,
   formatPaymentSummary,
   formatSummaryFormatShortLabel,
 } from '../utils/dischargeFormatter';
+import { useClinicalWorkflowOptions } from '../hooks/useClinicalWorkflowOptions';
 import { resolveMrdNo } from '../utils/inputNormalizers';
 import { openDocumentPreview } from '../utils/documentPreviewModal';
 
@@ -168,6 +168,7 @@ export default function MrdDataTable({
   onExportCsv,
 }: Props) {
   const { auth } = usePage<{ auth?: { user?: { can_edit?: boolean } } }>().props;
+  const workflowOptions = useClinicalWorkflowOptions();
   const canEdit = Boolean(auth?.user?.can_edit ?? true);
   const [categoryTab, setCategoryTab] = useState<CategoryTabKey>(() =>
     resolveInitialCategoryTab(initialFilters)
@@ -683,7 +684,7 @@ export default function MrdDataTable({
               aria-label="Filter by Workflow"
             >
               <option value="all">All Workflows</option>
-              {CLINICAL_WORKFLOW_OPTIONS.map((opt) => (
+              {workflowOptions.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}
                 </option>

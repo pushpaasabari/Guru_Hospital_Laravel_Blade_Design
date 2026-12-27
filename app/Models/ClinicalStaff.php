@@ -30,7 +30,7 @@ class ClinicalStaff extends Model
         return Cache::remember(
             self::ACTIVE_CACHE_KEY,
             now()->addHours(12),
-            fn () => static::active()->orderBy('name')->get()
+            fn () => static::active()->orderBy('priority')->orderBy('name')->get()
         );
     }
 
@@ -54,6 +54,7 @@ class ClinicalStaff extends Model
         'department',
         'phone',
         'is_active',
+        'priority',
     ];
 
     protected function casts(): array
@@ -61,6 +62,7 @@ class ClinicalStaff extends Model
         return [
             'roles' => 'array',
             'is_active' => 'boolean',
+            'priority' => 'integer',
         ];
     }
 

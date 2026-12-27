@@ -15,6 +15,10 @@ export interface ProcedureTemplate {
   drain?: string;
   anesthesiaType?: string;
   hasStent?: boolean;
+  followUpDays?: number | null;
+  reviewDays?: number | null;
+  sutureRemovalDays?: number | null;
+  stentRemovalDays?: number | null;
   bloodLossMl?: number | null;
   icdCode?: string;
   procedureNote: string;

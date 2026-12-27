@@ -7,9 +7,9 @@ import {
   ClinicalExamExportFilters,
 } from '../../Components/ActionDropdown';
 import {
-  CLINICAL_WORKFLOW_OPTIONS,
   DISCHARGE_SUMMARY_FORMAT_OPTIONS,
 } from '../../utils/dischargeFormatter';
+import { useClinicalWorkflowOptions } from '../../hooks/useClinicalWorkflowOptions';
 
 interface Props {
   stats: {
@@ -65,6 +65,7 @@ function DatasetExportTiles({ tiles }: { tiles: ExportTileConfig[] }) {
 }
 
 export default function DownloadsIndex({ stats, consultants }: Props) {
+  const workflowOptions = useClinicalWorkflowOptions();
   const [search, setSearch] = useState('');
   const [surgeryType, setSurgeryType] = useState('');
   const [format, setFormat] = useState('');
@@ -357,7 +358,7 @@ export default function DownloadsIndex({ stats, consultants }: Props) {
                 onChange={(e) => setSurgeryType(e.target.value)}
               >
                 <option value="">All Workflows</option>
-                {CLINICAL_WORKFLOW_OPTIONS.map((opt) => (
+                {workflowOptions.map((opt) => (
                   <option key={opt.value} value={opt.value}>
                     {opt.label}
                   </option>

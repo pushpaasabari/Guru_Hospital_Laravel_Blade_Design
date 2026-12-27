@@ -147,9 +147,18 @@ class ClinicalStaffManagementTest extends TestCase
     public function test_admissions_create_page_provides_clinical_staff_list(): void
     {
         ClinicalStaff::create([
+            'name' => 'Dr. Zeta',
+            'category' => 'consultant_doctor',
+            'roles' => ['consultant_doctor'],
+            'priority' => 2,
+            'is_active' => true,
+        ]);
+
+        ClinicalStaff::create([
             'name' => 'Dr. Ambika M.S (O&G)',
             'category' => 'consultant_doctor',
             'roles' => ['consultant_doctor', 'surgeon'],
+            'priority' => 1,
             'is_active' => true,
         ]);
 
@@ -157,8 +166,71 @@ class ClinicalStaffManagementTest extends TestCase
         $response->assertStatus(200);
         $response->assertInertia(fn ($page) => $page
             ->component('Admissions/Create')
-            ->has('clinicalStaff', 1)
+            ->has('clinicalStaff', 2)
+            ->where('clinicalStaff.0.name', 'Dr. Ambika M.S (O&G)')
+            ->where('clinicalStaff.0.priority', 1)
+            ->where('clinicalStaff.1.name', 'Dr. Zeta')
+            ->where('clinicalStaff.1.priority', 2)
         );
+    }
+
+    public function test_admin_can_set_and_update_clinical_staff_priority(): void
+    {
+        $this->actingAs($this->admin)->post('/clinical-staff', [
+            'name' => 'Dr. Beta',
+            'category' => 'consultant_doctor',
+            'roles' => ['consultant_doctor'],
+            'priority' => 5,
+            'is_active' => true,
+        ])->assertRedirect('/clinical-staff');
+
+        $staff = ClinicalStaff::where('name', 'Dr. Beta')->firstOrFail();
+        $this->assertSame(5, $staff->priority);
+
+        $this->actingAs($this->admin)->put("/clinical-staff/{$staff->id}", [
+            'name' => 'Dr. Beta',
+            'category' => 'consultant_doctor',
+            'roles' => ['consultant_doctor'],
+            'priority' => 1,
+            'is_active' => true,
+        ])->assertRedirect('/clinical-staff');
+
+        $this->assertSame(1, $staff->fresh()->priority);
+    }
+
+    public function test_admin_can_configure_surgery_workflow_dropdown_priorities(): void
+    {
+        $payload = [
+            'priorities' => [
+                'delivery' => 3,
+                'other' => 2,
+                'urology' => 1,
+                'medical' => 4,
+                'observation' => 5,
+            ],
+        ];
+
+        $this->actingAs($this->nurse)
+            ->put('/clinical-staff/workflow-priorities', $payload)
+            ->assertStatus(403);
+
+        $this->actingAs($this->admin)
+            ->put('/clinical-staff/workflow-priorities', $payload)
+            ->assertRedirect('/clinical-staff');
+
+        $this->assertDatabaseHas('clinical_workflow_priorities', [
+            'workflow' => 'urology',
+            'priority' => 1,
+        ]);
+
+        $this->actingAs($this->nurse)
+            ->get('/admissions/create')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('workflowPriorities.urology', 1)
+                ->where('workflowPriorities.other', 2)
+                ->where('workflowPriorities.delivery', 3)
+            );
     }
 
     public function test_admission_saves_clinical_team_dropdown_selections(): void

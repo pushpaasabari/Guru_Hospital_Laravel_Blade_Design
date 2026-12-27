@@ -2,15 +2,7 @@
     $admittingUnit = $admission->department ?: ($admission->consultant ?: '');
     $procedureDateStr = $admission->procedure_at?->format('d.m.Y h:i a')
         ?? ($admission->admission_at?->format('d.m.Y') ?? '');
-    $procedureMain = $admission->procedure_name
-        ?: ($isNatDel
-            ? 'NORMAL VAGINAL DELIVERY'
-            : ($isMedical
-                ? ($admission->procedure_done ?: 'MEDICAL / CONSERVATIVE MANAGEMENT')
-                : 'ELECTIVE LSCS'));
-    $procedureDoneExtra = trim((string) ($admission->procedure_done ?? ''));
-    $showProcedureDoneExtra = $procedureDoneExtra !== ''
-        && strcasecmp($procedureDoneExtra, trim((string) $procedureMain)) !== 0;
+    $procedureSummary = trim((string) ($admission->procedure_done ?? ''));
 
     $primaryDoctor = $isMedical
         ? ($admission->consultant ?: '')
@@ -49,6 +41,24 @@
     $noteParagraphs = $rawProcNote !== ''
         ? array_values(array_filter(preg_split('/\r?\n[ \t]*\r?\n+/', $rawProcNote), fn ($p) => trim($p) !== ''))
         : [];
+
+    $postopOrderItems = [];
+    $rawPostopOrders = trim((string) ($admission->postoperative_orders ?? ''));
+    if ($rawPostopOrders !== '') {
+        foreach (preg_split('/\r\n|\r|\n/', $rawPostopOrders) as $line) {
+            $cleaned = trim((string) preg_replace('/^(?:[*•\-–—]+|\(\d+\)|#?\d+[\.\)\-:])\s*/u', '', trim($line)));
+            if ($cleaned === '') {
+                continue;
+            }
+            if (str_contains($cleaned, '|')) {
+                $parts = array_values(array_filter(array_map('trim', explode('|', $cleaned)), fn ($p) => $p !== ''));
+                $cleaned = implode(' — ', $parts);
+            }
+            if ($cleaned !== '') {
+                $postopOrderItems[] = $cleaned;
+            }
+        }
+    }
 @endphp
 
 @if($isNatDel || $isMedical)
@@ -115,6 +125,11 @@
     @if(!empty($admission->diagnosis))
         <div style="margin-top: 4px; font-size: 9.8pt; font-weight: 600; color: #111; line-height: 1.35; white-space: pre-line;">{{ $admission->diagnosis }}</div>
     @endif
+    @if(!empty($admission->post_operative_diagnosis))
+        <div style="margin-top: 4px; padding-top: 3px; border-top: 0.8px dashed #cbd5e1; font-size: 9.1pt; color: #111; line-height: 1.35; white-space: pre-line;">
+            <strong style="color: #000a80;">Post Operative Diagnosis :</strong> {{ $admission->post_operative_diagnosis }}
+        </div>
+    @endif
 </div>
 
 {{-- BOX 3: OPERATIVE PROCEDURE --}}
@@ -130,9 +145,8 @@
             </td>
         </tr>
     </table>
-    <div style="margin-top: 4px; font-size: 9.8pt; font-weight: 700; color: #111; line-height: 1.35;">{{ $procedureMain }}</div>
-    @if($showProcedureDoneExtra)
-        <div style="margin-top: 2px; font-size: 9.3pt; color: #222; line-height: 1.3;">{{ $procedureDoneExtra }}</div>
+    @if($procedureSummary !== '')
+        <div style="margin-top: 4px; font-size: 9.8pt; font-weight: 700; color: #111; line-height: 1.35;">{{ $procedureSummary }}</div>
     @endif
 </div>
 
@@ -220,9 +234,6 @@
 <div data-ot-detail="1" style="border: 1.4px solid #000a80; border-radius: 11px; padding: 8px 12px; min-height: {{ $procedureDetailMinHeight }}px; margin-bottom: 8px; font-family: 'Nirmala', 'DejaVu Sans', Arial, 'Helvetica Neue', Helvetica, sans-serif; font-size: 9.4pt; line-height: 1.38; color: #111;">
     <div style="font-weight: 700; font-size: 9.5pt; color: #000a80; margin-bottom: 5px;">Procedure in Detail</div>
 
-    <div style="font-weight: 700; font-size: 8.9pt; color: #111; margin-bottom: 2px;">
-        {{ $isNatDel ? 'DELIVERY NOTE :' : ($isMedical ? 'CLINICAL PROCEDURE NOTE :' : 'PROCEDURE NOTE :') }}
-    </div>
     @foreach($noteParagraphs as $para)
         <div class="ot-flow-item" data-ot-split="paragraph" style="text-align: justify; line-height: 1.38; margin-bottom: 6px; white-space: pre-line;">{{ trim($para) }}</div>
     @endforeach
@@ -278,14 +289,9 @@
                         @if($admission->newborns->isNotEmpty())
                             @foreach($admission->newborns as $baby)
                                 <div style="margin-bottom: 3px;">
-                                    Alive {{ $baby->sex ?: 'newborn' }} baby on {{ $baby->birth_at?->format('d.m.Y @ h.iA') ?? ($admission->procedure_at?->format('d.m.Y @ h.iA') ?? '') }}<br>
-                                    Baby Weight {{ $baby->birth_weight_kg ? number_format($baby->birth_weight_kg, 3) . 'Kg' : '—' }}
-                                    @if($baby->neonatal_care)
-                                        <span style="color: #555;">({{ $baby->neonatal_care }})</span>
-                                    @endif
-                                    @if($baby->notes)
-                                        <div style="color: #333; font-size: 8.8pt;">Presentation / Notes: {{ $baby->notes }}</div>
-                                    @endif
+                                    <strong>Sex:</strong> {{ $baby->sex ?: '—' }} &nbsp;|&nbsp;
+                                    <strong>Birth Date &amp; Time:</strong> {{ $baby->birth_at?->format('d.m.Y @ h.iA') ?? ($admission->procedure_at?->format('d.m.Y @ h.iA') ?? '—') }} &nbsp;|&nbsp;
+                                    <strong>Birth Weight (kg):</strong> {{ $baby->birth_weight_kg ? number_format($baby->birth_weight_kg, 3) . ' kg' : '—' }}
                                 </div>
                             @endforeach
                         @else
@@ -328,15 +334,18 @@
 {{-- PAGE 2: CONTINUATION SHEET --}}
 <div data-ot-page="2" style="page-break-before: always; break-before: page; font-family: 'Nirmala', 'DejaVu Sans', Arial, 'Helvetica Neue', Helvetica, sans-serif;">
     {{-- TOP PATIENT STRIP --}}
-    <table style="width: 100%; border-collapse: collapse; margin: 2px 0 14px 0; font-size: 9.2pt; table-layout: fixed;">
+    <table style="width: 100%; border-collapse: collapse; margin: 2px 0 10px 0; font-size: 9.2pt; table-layout: fixed;">
         <tr>
             <td style="width: 34%; padding: 2px 6px 2px 2px; vertical-align: top;">
                 <span style="font-weight: 700; color: #000a80;">Name :</span>
                 <span style="font-weight: 700; color: #111; margin-left: 3px;">{{ $admission->patient_name }}</span>
             </td>
             <td style="width: 40%; padding: 2px 6px 2px 0; vertical-align: top; white-space: nowrap;">
-                <span style="font-weight: 700; color: #000a80;">UHID / IP No. :</span>
-                <span style="color: #111; margin-left: 3px;">{{ trim(($admission->uhid ?? '') . (($admission->uhid && $admission->ip_no) ? ' / ' : '') . ($admission->ip_no ?? '')) }}</span>
+                <span style="font-weight: 700; color: #000a80;">UHID:</span>
+                <span style="color: #111; margin-left: 3px;">{{ $admission->uhid ?? '' }}</span>
+                <span style="color: #000a80; font-weight: 700; margin: 0 5px;">|</span>
+                <span style="font-weight: 700; color: #000a80;">IP No:</span>
+                <span style="color: #111; margin-left: 3px;">{{ $admission->ip_no ?? '' }}</span>
             </td>
             <td style="width: 11%; padding: 2px 4px 2px 0; vertical-align: top; white-space: nowrap;">
                 <span style="font-weight: 700; color: #000a80;">Age :</span>
@@ -349,16 +358,32 @@
         </tr>
     </table>
 
-    {{-- CONTINUATION LABEL & BOX --}}
-    <div style="font-weight: 700; font-size: 9.6pt; color: #000a80; margin: 0 0 6px 2px;">
-        Procedure in Detail Contd........................
+    {{-- CONTINUATION LABEL & BOX (SHOWN ONLY WHEN PAGE 1 OVERFLOWS) --}}
+    <div data-ot-contd-wrap="2" style="display: none;">
+        <div style="font-weight: 700; font-size: 9.6pt; color: #000a80; margin: 0 0 6px 2px;">
+            Procedure in Detail Contd........................
+        </div>
+        <div data-ot-detail="2" style="border: 1.4px solid #000a80; border-radius: 11px; padding: 10px 12px; margin-bottom: 12px; font-size: 9.4pt; line-height: 1.38; color: #111;">
+            <span data-ot-empty-placeholder>&nbsp;</span>
+        </div>
     </div>
-    <div data-ot-detail="2" style="border: 1.4px solid #000a80; border-radius: 11px; padding: 10px 12px; min-height: 470px; margin-bottom: 14px; font-size: 9.4pt; line-height: 1.38; color: #111;">
-        <span data-ot-empty-placeholder>&nbsp;</span>
+
+    {{-- POSTOPERATIVE ORDERS BOX --}}
+    <div style="border: 1.4px solid #000a80; border-radius: 11px; padding: 9px 12px; min-height: 185px; margin-bottom: 12px; font-size: 9.4pt; line-height: 1.4; color: #111;">
+        <div style="font-weight: 700; font-size: 9.5pt; color: #000a80; margin-bottom: 6px;">
+            Postoperative Orders
+        </div>
+        @if(!empty($postopOrderItems))
+            <ul style="margin: 0; padding-left: 18px; list-style-type: disc; font-size: 9.3pt; color: #111;">
+                @foreach($postopOrderItems as $orderItem)
+                    <li style="margin-bottom: 3px; line-height: 1.4;">{{ $orderItem }}</li>
+                @endforeach
+            </ul>
+        @endif
     </div>
 
     {{-- MATERIALS FORWARDED BOX --}}
-    <div style="border: 1.4px solid #000a80; border-radius: 11px; padding: 10px 12px; min-height: 185px; margin-bottom: 10px; font-size: 9.5pt; line-height: 1.42; color: #111;">
+    <div style="border: 1.4px solid #000a80; border-radius: 11px; padding: 9px 12px; min-height: 165px; margin-bottom: 12px; font-size: 9.5pt; line-height: 1.42; color: #111;">
         <div style="font-weight: 700; font-size: 9.5pt; color: #000a80; margin-bottom: 6px;">
             Materials Forwarded to HPE / C&amp;S / OTHERS
         </div>

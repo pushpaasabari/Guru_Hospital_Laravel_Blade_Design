@@ -126,6 +126,7 @@ export interface PreviewAdmission {
   specimen?: string;
   drain?: string;
   postoperative_orders?: string;
+  post_operative_diagnosis?: string;
   treatment_course?: string;
   treatment_given?: string;
   investigations?: string;
@@ -201,6 +202,25 @@ export default function DocumentPackContent({
       [(admission.specimen || '').trim(), otExtractedMaterials].filter(Boolean)
     )
   ).join('\n');
+  const otPostopOrderItems = (admission.postoperative_orders || '')
+    .trim()
+    .split(/\r\n|\r|\n/)
+    .map((line) =>
+      line
+        .trim()
+        .replace(/^(?:[*•\-–—]+|\(\d+\)|#?\d+[\.\)\-:])\s*/u, '')
+        .trim()
+    )
+    .map((line) =>
+      line.includes('|')
+        ? line
+            .split('|')
+            .map((p) => p.trim())
+            .filter(Boolean)
+            .join(' — ')
+        : line
+    )
+    .filter(Boolean);
   const otStamp =
     digitalSummary?.operation_doctor_stamp_details !== undefined
       ? digitalSummary.operation_doctor_stamp_details
@@ -908,21 +928,27 @@ export default function DocumentPackContent({
                   {admission.diagnosis}
                 </div>
               )}
+              {admission.post_operative_diagnosis && (
+                <div
+                  style={{
+                    marginTop: '6px',
+                    paddingTop: '4px',
+                    borderTop: '0.8px dashed #cbd5e1',
+                    fontSize: '9.2pt',
+                    color: '#111',
+                    lineHeight: 1.4,
+                    whiteSpace: 'pre-line',
+                  }}
+                >
+                  <strong style={{ color: '#000a80' }}>Post Operative Diagnosis :</strong>{' '}
+                  {admission.post_operative_diagnosis}
+                </div>
+              )}
             </div>
 
             {/* BOX 3: OPERATIVE PROCEDURE */}
             {(() => {
-              const procedureMain =
-                admission.procedure_name ||
-                (isNatDel
-                  ? 'NORMAL VAGINAL DELIVERY'
-                  : isMedical
-                  ? admission.procedure_done || 'MEDICAL / CONSERVATIVE MANAGEMENT'
-                  : 'ELECTIVE LSCS');
-              const procedureDoneExtra = (admission.procedure_done || '').trim();
-              const showExtra =
-                procedureDoneExtra !== '' &&
-                procedureDoneExtra.toLowerCase() !== procedureMain.trim().toLowerCase();
+              const procedureSummary = (admission.procedure_done || '').trim();
               return (
                 <div
                   style={{
@@ -950,20 +976,17 @@ export default function DocumentPackContent({
                       </span>
                     </div>
                   </div>
-                  <div
-                    style={{
-                      marginTop: '6px',
-                      fontSize: '10pt',
-                      fontWeight: 700,
-                      color: '#111',
-                      lineHeight: 1.4,
-                    }}
-                  >
-                    {procedureMain}
-                  </div>
-                  {showExtra && (
-                    <div style={{ marginTop: '3px', fontSize: '9.5pt', color: '#222' }}>
-                      {procedureDoneExtra}
+                  {procedureSummary && (
+                    <div
+                      style={{
+                        marginTop: '6px',
+                        fontSize: '10pt',
+                        fontWeight: 700,
+                        color: '#111',
+                        lineHeight: 1.4,
+                      }}
+                    >
+                      {procedureSummary}
                     </div>
                   )}
                 </div>
@@ -1262,13 +1285,6 @@ export default function DocumentPackContent({
                 Procedure in Detail
               </div>
 
-              <div style={{ fontWeight: 700, fontSize: '9.2pt', marginBottom: '2px' }}>
-                {isNatDel
-                  ? 'DELIVERY NOTE :'
-                  : isMedical
-                  ? 'CLINICAL PROCEDURE NOTE :'
-                  : 'PROCEDURE NOTE :'}
-              </div>
               {otProcedureNote && (
                 <div
                   style={{
@@ -1367,21 +1383,13 @@ export default function DocumentPackContent({
                     {admission.newborns && admission.newborns.length > 0 ? (
                       admission.newborns.map((baby, i) => (
                         <div key={i} className="mb-1">
-                          Alive {baby.sex || 'newborn'} baby on{' '}
-                          {formatBabyBirthTime(baby.birth_at || admission.procedure_at)}
-                          <br />
-                          Baby Weight{' '}
+                          <strong>Sex:</strong> {baby.sex || '—'} &nbsp;|&nbsp;{' '}
+                          <strong>Birth Date &amp; Time:</strong>{' '}
+                          {formatBabyBirthTime(baby.birth_at || admission.procedure_at) || '—'} &nbsp;|&nbsp;{' '}
+                          <strong>Birth Weight (kg):</strong>{' '}
                           {baby.birth_weight_kg
-                            ? `${Number(baby.birth_weight_kg).toFixed(3)}Kg`
+                            ? `${Number(baby.birth_weight_kg).toFixed(3)} kg`
                             : '—'}
-                          {baby.neonatal_care && (
-                            <span className="text-muted small"> ({baby.neonatal_care})</span>
-                          )}
-                          {baby.notes && (
-                            <div className="small text-secondary">
-                              Presentation / Notes: {baby.notes}
-                            </div>
-                          )}
                         </div>
                       ))
                     ) : (
@@ -1474,16 +1482,17 @@ export default function DocumentPackContent({
             }}
           >
             {/* TOP PATIENT STRIP */}
-            <div className="row g-2 mb-3" style={{ fontSize: '9.5pt', marginTop: '2px' }}>
+            <div className="row g-2 mb-2" style={{ fontSize: '9.5pt', marginTop: '2px' }}>
               <div className="col-12 col-sm-4">
                 <span style={{ fontWeight: 700, color: '#000a80' }}>Name :</span>{' '}
                 <span style={{ fontWeight: 700, color: '#111' }}>{admission.patient_name}</span>
               </div>
               <div className="col-12 col-sm-5 text-nowrap">
-                <span style={{ fontWeight: 700, color: '#000a80' }}>UHID / IP No. :</span>{' '}
-                <span style={{ color: '#111' }}>
-                  {[admission.uhid, admission.ip_no].filter(Boolean).join(' / ')}
-                </span>
+                <span style={{ fontWeight: 700, color: '#000a80' }}>UHID:</span>{' '}
+                <span style={{ color: '#111' }}>{admission.uhid || ''}</span>
+                <span style={{ fontWeight: 700, color: '#000a80', margin: '0 6px' }}>|</span>
+                <span style={{ fontWeight: 700, color: '#000a80' }}>IP No:</span>{' '}
+                <span style={{ color: '#111' }}>{admission.ip_no || ''}</span>
               </div>
               <div className="col-6 col-sm-1 text-nowrap">
                 <span style={{ fontWeight: 700, color: '#000a80' }}>Age :</span>{' '}
@@ -1495,27 +1504,43 @@ export default function DocumentPackContent({
               </div>
             </div>
 
-            {/* CONTINUATION LABEL & BOX */}
-            <div
-              style={{
-                fontWeight: 700,
-                fontSize: '9.8pt',
-                color: '#000a80',
-                margin: '0 0 6px 2px',
-              }}
-            >
-              Procedure in Detail Contd........................
-            </div>
+            {/* POSTOPERATIVE ORDERS BOX */}
             <div
               style={{
                 border: '1.4px solid #000a80',
                 borderRadius: '11px',
-                padding: '12px 14px',
-                minHeight: '470px',
-                marginBottom: '16px',
+                padding: '9px 14px',
+                minHeight: '185px',
+                marginBottom: '12px',
               }}
             >
-              &nbsp;
+              <div
+                style={{
+                  fontWeight: 700,
+                  fontSize: '9.6pt',
+                  color: '#000a80',
+                  marginBottom: '6px',
+                }}
+              >
+                Postoperative Orders
+              </div>
+              {otPostopOrderItems.length > 0 && (
+                <ul
+                  style={{
+                    margin: 0,
+                    paddingLeft: '18px',
+                    listStyleType: 'disc',
+                    fontSize: '9.3pt',
+                    color: '#111',
+                  }}
+                >
+                  {otPostopOrderItems.map((orderItem, idx) => (
+                    <li key={idx} style={{ marginBottom: '3px', lineHeight: 1.4 }}>
+                      {orderItem}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
 
             {/* MATERIALS FORWARDED BOX */}
@@ -1523,8 +1548,8 @@ export default function DocumentPackContent({
               style={{
                 border: '1.4px solid #000a80',
                 borderRadius: '11px',
-                padding: '10px 14px',
-                minHeight: '185px',
+                padding: '9px 14px',
+                minHeight: '165px',
                 marginBottom: '12px',
               }}
             >

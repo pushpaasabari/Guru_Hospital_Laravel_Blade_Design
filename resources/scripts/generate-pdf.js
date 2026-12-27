@@ -199,6 +199,7 @@ async function main() {
         // so long operative notes never break onto an extra half-page leaving Page 2 empty.
         const detail1 = document.querySelector('[data-ot-detail="1"]');
         const detail2 = document.querySelector('[data-ot-detail="2"]');
+        const contdWrap = document.querySelector('[data-ot-contd-wrap="2"]');
         const footer1 = document.querySelector('[data-ot-footer="1"]');
         if (!detail1 || !detail2 || !footer1) return;
 
@@ -221,6 +222,10 @@ async function main() {
             detail2.appendChild(last);
           }
           moved.unshift(last);
+        }
+
+        if (moved.length > 0 && contdWrap) {
+          contdWrap.style.display = 'block';
         }
 
         // If moving a whole paragraph left a large blank gap on Page 1, move words back cleanly until Page 1 fills.
@@ -271,6 +276,7 @@ async function main() {
         await page.evaluate(() => {
           const detail1 = document.querySelector('[data-ot-detail="1"]');
           const detail2 = document.querySelector('[data-ot-detail="2"]');
+          const contdWrap = document.querySelector('[data-ot-contd-wrap="2"]');
           const footer1 = document.querySelector('[data-ot-footer="1"]');
           if (!detail1 || !detail2 || !footer1) return;
 
@@ -288,6 +294,7 @@ async function main() {
           if (placeholder) placeholder.remove();
 
           const items = Array.from(detail1.querySelectorAll('.ot-flow-item'));
+          let movedAny = false;
           while (items.length > 0 && footer1.getBoundingClientRect().bottom - detail1.getBoundingClientRect().top > detailAllowance) {
             const last = items.pop();
             if (detail2.firstChild) {
@@ -295,6 +302,10 @@ async function main() {
             } else {
               detail2.appendChild(last);
             }
+            movedAny = true;
+          }
+          if (movedAny && contdWrap) {
+            contdWrap.style.display = 'block';
           }
         });
       }

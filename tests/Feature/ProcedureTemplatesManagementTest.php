@@ -230,4 +230,95 @@ class ProcedureTemplatesManagementTest extends TestCase
             ])
             ->assertSessionHasErrors(['category', 'name', 'procedure_name', 'procedure_note']);
     }
+
+    public function test_procedure_template_schedule_days_persist_and_expose_to_stage_4_and_5(): void
+    {
+        $this->actingAs($this->admin)
+            ->post('/procedure-templates', [
+                'category' => 'Urology & Endourology',
+                'name' => 'URSL With DJ Stent Schedule',
+                'procedure_name' => 'Ureteroscopic Lithotripsy (URSL)',
+                'procedure_done' => 'URSL with DJ Stenting',
+                'procedure_note' => 'Under SA, ureteroscopy performed, calculus fragmented and DJ stent placed.',
+                'has_stent' => false,
+                'follow_up_days' => 14,
+                'review_days' => 7,
+                'suture_removal_days' => 7,
+                'stent_removal_days' => 30,
+                'is_active' => true,
+            ])
+            ->assertRedirect('/procedure-templates');
+
+        $template = ProcedureTemplate::where('name', 'URSL With DJ Stent Schedule')->firstOrFail();
+        $this->assertTrue($template->has_stent);
+        $this->assertSame(14, $template->follow_up_days);
+        $this->assertSame(7, $template->review_days);
+        $this->assertSame(7, $template->suture_removal_days);
+        $this->assertSame(30, $template->stent_removal_days);
+
+        $admission = Admission::create([
+            'patient_name' => 'Mr Schedule Test',
+            'uhid' => 'UHID-SCH-01',
+            'ip_no' => 'IP-SCH-01',
+            'diagnosis' => 'Ureteric Calculus',
+            'admission_at' => '2026-12-27 09:00:00',
+            'procedure_at' => '2026-12-27 11:00:00',
+            'surgery_type' => Admission::WORKFLOW_UROLOGY,
+            'procedure_name' => 'Ureteroscopic Lithotripsy (URSL)',
+            'procedure_done' => 'URSL with DJ Stenting',
+            'status' => 'draft',
+            'created_by' => $this->nurse->id,
+        ]);
+
+        foreach (['admissions.surgery' => 'Admissions/Surgery', 'admissions.discharge' => 'Admissions/Discharge'] as $route => $component) {
+            $this->actingAs($this->nurse)
+                ->get(route($route, $admission))
+                ->assertOk()
+                ->assertInertia(fn (Assert $page) => $page
+                    ->component($component)
+                    ->where('procedureTemplates', fn ($items) => collect($items)->contains(
+                        fn ($item) => $item['id'] === $template->id
+                            && $item['hasStent'] === true
+                            && $item['followUpDays'] === 14
+                            && $item['reviewDays'] === 7
+                            && $item['sutureRemovalDays'] === 7
+                            && $item['stentRemovalDays'] === 30
+                    ))
+                );
+        }
+
+        $this->actingAs($this->nurse)
+            ->put(route('admissions.discharge.update', $admission), [
+                'follow_up' => 'Review on 03.01.2027 (after 7 days) for Suture Removal | Follow-up on 10.01.2027 (after 14 days)',
+                'suture_removal_date' => '2027-01-03',
+                'stent_removal_date' => '2027-01-26',
+                'next_step' => 'stay',
+            ])
+            ->assertRedirect(route('admissions.discharge', $admission));
+
+        $fresh = $admission->fresh();
+        $this->assertSame('2027-01-03', $fresh->suture_removal_date?->format('Y-m-d'));
+        $this->assertSame('2027-01-26', $fresh->stent_removal_date?->format('Y-m-d'));
+
+        $medical = Admission::create([
+            'patient_name' => 'Medical Schedule Case',
+            'uhid' => 'UHID-MED-SCH-01',
+            'ip_no' => 'IP-MED-SCH-01',
+            'diagnosis' => 'Fever',
+            'admission_at' => '2026-12-27 09:00:00',
+            'surgery_type' => Admission::WORKFLOW_MEDICAL,
+            'status' => 'draft',
+            'created_by' => $this->nurse->id,
+        ]);
+
+        $this->actingAs($this->nurse)
+            ->put(route('admissions.discharge.update', $medical), [
+                'suture_removal_date' => '2027-01-03',
+                'stent_removal_date' => '2027-01-26',
+                'next_step' => 'stay',
+            ])
+            ->assertRedirect(route('admissions.discharge', $medical));
+
+        $this->assertNull($medical->fresh()->stent_removal_date);
+    }
 }
