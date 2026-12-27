@@ -23,6 +23,7 @@ export interface BroadcastSummary {
   delay_ms: number;
   status: 'scheduled' | 'running' | 'paused' | 'completed' | 'cancelled';
   scheduled_at?: string | null;
+  is_due?: boolean;
   total_recipients: number;
   sent_count: number;
   failed_count: number;
@@ -102,6 +103,7 @@ interface Props {
   whatsappTemplates?: WhatsappTemplateItem[];
   initialReminderSettings?: WhatsappReminderSettingsData | null;
   initialTomorrowRemindersPreview?: TomorrowRemindersPreviewData | null;
+  schedulerActive?: boolean;
   onLogRecorded: (log: any) => void;
   onPreviewImage?: (url: string, name: string) => void;
 }
@@ -236,6 +238,7 @@ export default function WhatsappBulkGreetingsTab({
   whatsappTemplates = [],
   initialReminderSettings = null,
   initialTomorrowRemindersPreview = null,
+  schedulerActive = false,
   onLogRecorded,
   onPreviewImage,
 }: Props) {
@@ -273,6 +276,8 @@ export default function WhatsappBulkGreetingsTab({
   const [showReminderSample, setShowReminderSample] = useState<boolean>(false);
   const [reminderNotice, setReminderNotice] = useState<string>('');
   const [reminderError, setReminderError] = useState<string>('');
+  const autoPromoteAttemptedRef = useRef<Set<number>>(new Set());
+  const autoReminderAttemptedRef = useRef<boolean>(false);
 
   const [title, setTitle] = useState<string>(GREETING_PRESETS[0].title);
   const [headline, setHeadline] = useState<string>(GREETING_PRESETS[0].headline);
@@ -410,6 +415,68 @@ export default function WhatsappBulkGreetingsTab({
       window.clearTimeout(timer);
     };
   }, [scope, workflow, consultant, fromDate, toDate, customNumbers]);
+
+  // Auto-promote due scheduled campaigns when the WhatsApp Hub is open (fallback when server cron is absent)
+  useEffect(() => {
+    if (!isConnected || isRunningOrPaused) return;
+
+    const checkDueScheduled = async () => {
+      const nowMs = Date.now();
+      const dueItem = recentBroadcasts.find((b) => {
+        if (b.status !== 'scheduled' || autoPromoteAttemptedRef.current.has(b.id)) return false;
+        if (b.is_due) return true;
+        if (!b.scheduled_at) return false;
+        const ts = Date.parse(b.scheduled_at);
+        return Number.isFinite(ts) && ts <= nowMs;
+      });
+
+      if (!dueItem) return;
+      autoPromoteAttemptedRef.current.add(dueItem.id);
+
+      try {
+        const res = await fetch(`/whatsapp/broadcast/${dueItem.id}/send-now`, {
+          method: 'POST',
+          headers: readCsrfHeaders(true),
+          credentials: 'same-origin',
+        });
+        const data = await res.json().catch(() => null);
+        if (res.ok && data?.broadcast && data.broadcast.status === 'running') {
+          upsertRecent(data.broadcast);
+          setActiveBroadcast(data.broadcast);
+          setActionNotice(`Scheduled message "${data.broadcast.title}" is now sending automatically.`);
+        }
+      } catch {
+        autoPromoteAttemptedRef.current.delete(dueItem.id);
+      }
+    };
+
+    checkDueScheduled();
+    const timer = window.setInterval(checkDueScheduled, 15000);
+    return () => window.clearInterval(timer);
+  }, [isConnected, isRunningOrPaused, recentBroadcasts]);
+
+  // Auto-run due day-prior reminders once when admin opens this tab if server cron has not run them yet
+  useEffect(() => {
+    if (!isConnected || autoReminderAttemptedRef.current || !reminderSettings.enabled) return;
+    if ((reminderPreview?.pending_count ?? 0) === 0) return;
+
+    const tz = reminderSettings.timezone || 'Asia/Kolkata';
+    let todayIso = '';
+    let hhmm = '';
+    try {
+      const nowDate = new Date();
+      todayIso = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(nowDate);
+      hhmm = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: false }).format(nowDate);
+    } catch {
+      return;
+    }
+
+    if (reminderSettings.last_run_date === todayIso) return;
+    if (hhmm < (reminderSettings.send_time || '09:00')) return;
+
+    autoReminderAttemptedRef.current = true;
+    handleRunRemindersNow();
+  }, [isConnected, reminderSettings.enabled, reminderSettings.last_run_date, reminderSettings.send_time, reminderPreview?.pending_count]);
 
   // Paced 1-by-1 dispatch loop while a campaign is running
   useEffect(() => {
@@ -709,9 +776,26 @@ export default function WhatsappBulkGreetingsTab({
       <div className="bg-white rounded-3 border shadow-sm p-3 p-md-4">
         <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3">
           <div>
-            <h6 className="fw-bold text-dark mb-1">
-              <i className="bi bi-alarm-fill text-primary me-2"></i>
-              Automatic Day-Prior Reminders (Review, Suture &amp; Stent Removal)
+            <h6 className="fw-bold text-dark mb-1 d-flex flex-wrap align-items-center gap-2">
+              <span>
+                <i className="bi bi-alarm-fill text-primary me-2"></i>
+                Automatic Day-Prior Reminders (Review, Suture &amp; Stent Removal)
+              </span>
+              <span
+                className={`badge rounded-pill border ${
+                  schedulerActive
+                    ? 'bg-success-subtle text-success border-success-subtle'
+                    : 'bg-warning-subtle text-warning-emphasis border-warning-subtle'
+                }`}
+                style={{ fontSize: '0.68rem', fontWeight: 600 }}
+                title={
+                  schedulerActive
+                    ? 'Server cron scheduler is actively ticking.'
+                    : 'Server cron not detected yet — scheduled messages auto-send while this page is open. Enable `php artisan schedule:run` every minute on the server for unattended sending.'
+                }
+              >
+                {schedulerActive ? 'Server Cron Active' : 'Cron Inactive (Keep Tab Open or Set Up Cron)'}
+              </span>
             </h6>
             <p className="text-muted small mb-0">
               Automatically sends WhatsApp reminders 1 day before scheduled appointments using Extra Safe pacing
@@ -1678,25 +1762,32 @@ export default function WhatsappBulkGreetingsTab({
                         {b.status}
                       </span>
                       {b.status === 'scheduled' && (
-                        <div className="d-flex gap-1 mt-1">
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-outline-success py-0 px-2"
-                            style={{ fontSize: '0.7rem' }}
-                            disabled={!isConnected || Boolean(isRunningOrPaused)}
-                            onClick={() => handleScheduledAction(b.id, 'send-now')}
-                          >
-                            Send Now
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-outline-danger py-0 px-2"
-                            style={{ fontSize: '0.7rem' }}
-                            onClick={() => handleScheduledAction(b.id, 'cancel')}
-                          >
-                            Cancel
-                          </button>
-                        </div>
+                        <>
+                          {(b.is_due || (b.scheduled_at && Date.parse(b.scheduled_at) <= Date.now())) && !isConnected && (
+                            <div className="text-danger mt-1" style={{ fontSize: '0.68rem' }}>
+                              Overdue — connect QR to send
+                            </div>
+                          )}
+                          <div className="d-flex gap-1 mt-1">
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-outline-success py-0 px-2"
+                              style={{ fontSize: '0.7rem' }}
+                              disabled={!isConnected || Boolean(isRunningOrPaused)}
+                              onClick={() => handleScheduledAction(b.id, 'send-now')}
+                            >
+                              Send Now
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-outline-danger py-0 px-2"
+                              style={{ fontSize: '0.7rem' }}
+                              onClick={() => handleScheduledAction(b.id, 'cancel')}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </>
                       )}
                     </td>
                     <td className="small text-muted">

@@ -8,6 +8,7 @@ use App\Models\WhatsappReminderDispatch;
 use App\Models\WhatsappReminderSetting;
 use App\Support\SecurityInputSanitizer;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Cache;
 
 class WhatsappAutoReminderService
 {
@@ -330,8 +331,17 @@ class WhatsappAutoReminderService
             return ['ok' => true, 'skipped' => true, 'reason' => "Scheduled for {$sendTime} {$tz}."];
         }
 
-        $tomorrowIso = $now->copy()->addDay()->toDateString();
+        $lock = Cache::lock('guru:wa_reminders_due_lock', 300);
+        if (!$lock->get()) {
+            return ['ok' => true, 'skipped' => true, 'reason' => 'Reminder dispatch already running.'];
+        }
 
-        return $this->dispatchRemindersForDate($tomorrowIso, $bridge, null, true, $sleepBetween);
+        try {
+            $tomorrowIso = $now->copy()->addDay()->toDateString();
+
+            return $this->dispatchRemindersForDate($tomorrowIso, $bridge, null, true, $sleepBetween);
+        } finally {
+            $lock->release();
+        }
     }
 }

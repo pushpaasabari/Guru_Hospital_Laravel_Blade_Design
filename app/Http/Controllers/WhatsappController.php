@@ -9,6 +9,7 @@ use App\Models\WhatsappMessageLog;
 use App\Models\WhatsappReminderSetting;
 use App\Models\WhatsappTemplate;
 use App\Services\AuditService;
+use App\Services\DatabaseBackupService;
 use App\Services\DocumentPackPdfService;
 use App\Services\WhatsappAutoReminderService;
 use App\Services\WhatsappBridgeService;
@@ -85,8 +86,17 @@ class WhatsappController extends Controller
         $broadcastConsultants = [];
         $reminderSettings = null;
         $tomorrowRemindersPreview = null;
+        $schedulerActive = false;
 
         if ($isAdmin) {
+            $heartbeat = DatabaseBackupService::lastSchedulerHeartbeatAt();
+            if ($heartbeat) {
+                try {
+                    $schedulerActive = Carbon::parse($heartbeat)->gte(now()->subMinutes(15));
+                } catch (\Throwable) {
+                    $schedulerActive = false;
+                }
+            }
             $activeModel = WhatsappBroadcast::query()
                 ->with('user:id,name')
                 ->whereIn('status', [WhatsappBroadcast::STATUS_RUNNING, WhatsappBroadcast::STATUS_PAUSED])
@@ -138,6 +148,7 @@ class WhatsappController extends Controller
             'whatsappTemplates' => $whatsappTemplates,
             'reminderSettings' => $reminderSettings,
             'tomorrowRemindersPreview' => $tomorrowRemindersPreview,
+            'schedulerActive' => $schedulerActive,
         ]);
     }
 
@@ -774,12 +785,13 @@ class WhatsappController extends Controller
     ): JsonResponse {
         $this->ensureAdmin($request);
 
-        if ($broadcast->status === WhatsappBroadcast::STATUS_SCHEDULED) {
-            $broadcast->update([
+        WhatsappBroadcast::query()
+            ->whereKey($broadcast->id)
+            ->where('status', WhatsappBroadcast::STATUS_SCHEDULED)
+            ->update([
                 'status' => WhatsappBroadcast::STATUS_RUNNING,
                 'started_at' => now(),
             ]);
-        }
 
         return response()->json([
             'ok' => true,

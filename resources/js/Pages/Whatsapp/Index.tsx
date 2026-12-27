@@ -117,6 +117,7 @@ interface Props {
   whatsappTemplates?: WhatsappTemplateItem[];
   reminderSettings?: WhatsappReminderSettingsData | null;
   tomorrowRemindersPreview?: TomorrowRemindersPreviewData | null;
+  schedulerActive?: boolean;
 }
 
 const CATEGORY_BADGE: Record<string, { label: string; badgeClass: string }> = {
@@ -163,6 +164,7 @@ export default function Index({
   whatsappTemplates = [],
   reminderSettings = null,
   tomorrowRemindersPreview = null,
+  schedulerActive = false,
 }: Props) {
   const [bridgeStatus, setBridgeStatus] = useState<BridgeStatus>(initialBridgeStatus);
   const [connectingBridge, setConnectingBridge] = useState(false);
@@ -748,6 +750,7 @@ export default function Index({
             whatsappTemplates={whatsappTemplates}
             initialReminderSettings={reminderSettings}
             initialTomorrowRemindersPreview={tomorrowRemindersPreview}
+            schedulerActive={schedulerActive}
             onLogRecorded={recordLogLocally}
             onPreviewImage={(url, name) => setLightboxImage({ url, name })}
           />

@@ -673,6 +673,15 @@ class WhatsappBroadcastService
             ->orderBy('id')
             ->get();
 
+        if ($due->isEmpty()) {
+            return [
+                'promoted' => 0,
+                'sent' => 0,
+                'failed' => 0,
+                'paused' => 0,
+            ];
+        }
+
         foreach ($due as $broadcast) {
             $claimed = WhatsappBroadcast::query()
                 ->whereKey($broadcast->id)
@@ -760,6 +769,9 @@ class WhatsappBroadcastService
             'delay_ms' => $broadcast->delay_ms,
             'status' => $broadcast->status,
             'scheduled_at' => $broadcast->scheduled_at?->toIso8601String(),
+            'is_due' => $broadcast->status === WhatsappBroadcast::STATUS_SCHEDULED
+                && $broadcast->scheduled_at !== null
+                && $broadcast->scheduled_at->lte(now()),
             'total_recipients' => $broadcast->total_recipients,
             'sent_count' => $broadcast->sent_count,
             'failed_count' => $broadcast->failed_count,
