@@ -283,6 +283,7 @@ export default function WhatsappBulkGreetingsTab({
   const [headline, setHeadline] = useState<string>(GREETING_PRESETS[0].headline);
   const [messageText, setMessageText] = useState<string>(GREETING_PRESETS[0].message);
   const [footerText, setFooterText] = useState<string>(GREETING_PRESETS[0].footer);
+  const [includeFooter, setIncludeFooter] = useState<boolean>(true);
   const [ctaLabel, setCtaLabel] = useState<string>('Explore More');
   const [ctaUrl, setCtaUrl] = useState<string>('');
   const [contactNumber, setContactNumber] = useState<string>(DEFAULT_HOSPITAL_CONTACT);
@@ -554,7 +555,14 @@ export default function WhatsappBulkGreetingsTab({
       if (scope === 'custom_numbers') {
         form.append('custom_numbers', customNumbers);
       }
-      const composedMessage = composeCardMessage(headline, messageText, footerText, ctaLabel, ctaUrl, contactNumber);
+      const composedMessage = composeCardMessage(
+        headline,
+        messageText,
+        includeFooter ? footerText : '',
+        ctaLabel,
+        ctaUrl,
+        contactNumber
+      );
       form.append('message_text', composedMessage);
       form.append('delay_ms', String(delayMs));
       if (scheduledAt.trim()) {
@@ -624,9 +632,11 @@ export default function WhatsappBulkGreetingsTab({
     }
   };
 
+  const activeFooter = includeFooter ? footerText : '';
+
   const composedTemplate = useMemo(
-    () => composeCardMessage(headline, messageText, footerText, ctaLabel, ctaUrl, contactNumber),
-    [headline, messageText, footerText, ctaLabel, ctaUrl, contactNumber]
+    () => composeCardMessage(headline, messageText, activeFooter, ctaLabel, ctaUrl, contactNumber),
+    [headline, messageText, activeFooter, ctaLabel, ctaUrl, contactNumber]
   );
 
   const renderedPreview = useMemo(
@@ -643,8 +653,8 @@ export default function WhatsappBulkGreetingsTab({
     [messageText, preview.sample]
   );
   const renderedFooter = useMemo(
-    () => renderSamplePreview(footerText.trim(), preview.sample[0]),
-    [footerText, preview.sample]
+    () => renderSamplePreview(activeFooter.trim(), preview.sample[0]),
+    [activeFooter, preview.sample]
   );
   const hasValidCtaUrl = Boolean(ctaUrl.trim() && /^https?:\/\//i.test(ctaUrl.trim()));
 
@@ -1475,14 +1485,36 @@ export default function WhatsappBulkGreetingsTab({
 
             <div className="row g-2 mb-2">
               <div className="col-12 col-sm-6">
-                <label className="form-label small fw-semibold mb-1">Footer / Unsubscribe Line</label>
+                <div className="d-flex justify-content-between align-items-center mb-1">
+                  <label htmlFor="wa-footer-text" className="form-label small fw-semibold mb-0">
+                    Footer / Unsubscribe Line
+                  </label>
+                  <div className="form-check mb-0 d-flex align-items-center gap-1">
+                    <input
+                      id="wa-include-footer"
+                      type="checkbox"
+                      className="form-check-input mt-0"
+                      checked={includeFooter}
+                      onChange={(e) => setIncludeFooter(e.target.checked)}
+                    />
+                    <label
+                      htmlFor="wa-include-footer"
+                      className="form-check-label text-muted"
+                      style={{ fontSize: '0.72rem' }}
+                    >
+                      {includeFooter ? 'Enabled' : 'Disabled'}
+                    </label>
+                  </div>
+                </div>
                 <input
+                  id="wa-footer-text"
                   type="text"
                   className="form-control form-control-sm"
                   maxLength={120}
                   value={footerText}
+                  disabled={!includeFooter}
                   onChange={(e) => setFooterText(e.target.value)}
-                  placeholder="e.g. Reply STOP to unsubscribe"
+                  placeholder={includeFooter ? 'e.g. Reply STOP to unsubscribe' : 'Footer disabled'}
                 />
               </div>
               <div className="col-12 col-sm-6">
