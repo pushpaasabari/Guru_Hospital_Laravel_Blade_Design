@@ -416,6 +416,9 @@ export default function WhatsappBulkGreetingsTab({
     };
   }, [scope, workflow, consultant, fromDate, toDate, customNumbers]);
 
+  const isRunningOrPaused =
+    activeBroadcast && (activeBroadcast.status === 'running' || activeBroadcast.status === 'paused');
+
   // Auto-promote due scheduled campaigns when the WhatsApp Hub is open (fallback when server cron is absent)
   useEffect(() => {
     if (!isConnected || isRunningOrPaused) return;
@@ -454,29 +457,6 @@ export default function WhatsappBulkGreetingsTab({
     const timer = window.setInterval(checkDueScheduled, 15000);
     return () => window.clearInterval(timer);
   }, [isConnected, isRunningOrPaused, recentBroadcasts]);
-
-  // Auto-run due day-prior reminders once when admin opens this tab if server cron has not run them yet
-  useEffect(() => {
-    if (!isConnected || autoReminderAttemptedRef.current || !reminderSettings.enabled) return;
-    if ((reminderPreview?.pending_count ?? 0) === 0) return;
-
-    const tz = reminderSettings.timezone || 'Asia/Kolkata';
-    let todayIso = '';
-    let hhmm = '';
-    try {
-      const nowDate = new Date();
-      todayIso = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(nowDate);
-      hhmm = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: false }).format(nowDate);
-    } catch {
-      return;
-    }
-
-    if (reminderSettings.last_run_date === todayIso) return;
-    if (hhmm < (reminderSettings.send_time || '09:00')) return;
-
-    autoReminderAttemptedRef.current = true;
-    handleRunRemindersNow();
-  }, [isConnected, reminderSettings.enabled, reminderSettings.last_run_date, reminderSettings.send_time, reminderPreview?.pending_count]);
 
   // Paced 1-by-1 dispatch loop while a campaign is running
   useEffect(() => {
@@ -668,9 +648,6 @@ export default function WhatsappBulkGreetingsTab({
   );
   const hasValidCtaUrl = Boolean(ctaUrl.trim() && /^https?:\/\//i.test(ctaUrl.trim()));
 
-  const isRunningOrPaused =
-    activeBroadcast && (activeBroadcast.status === 'running' || activeBroadcast.status === 'paused');
-
   const progressPercent = activeBroadcast && activeBroadcast.total_recipients > 0
     ? Math.min(
         100,
@@ -769,6 +746,29 @@ export default function WhatsappBulkGreetingsTab({
       setRunningReminders(false);
     }
   };
+
+  // Auto-run due day-prior reminders once when admin opens this tab if server cron has not run them yet
+  useEffect(() => {
+    if (!isConnected || autoReminderAttemptedRef.current || !reminderSettings.enabled) return;
+    if ((reminderPreview?.pending_count ?? 0) === 0) return;
+
+    const tz = reminderSettings.timezone || 'Asia/Kolkata';
+    let todayIso = '';
+    let hhmm = '';
+    try {
+      const nowDate = new Date();
+      todayIso = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(nowDate);
+      hhmm = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: false }).format(nowDate);
+    } catch {
+      return;
+    }
+
+    if (reminderSettings.last_run_date === todayIso) return;
+    if (hhmm < (reminderSettings.send_time || '09:00')) return;
+
+    autoReminderAttemptedRef.current = true;
+    handleRunRemindersNow();
+  }, [isConnected, reminderSettings.enabled, reminderSettings.last_run_date, reminderSettings.send_time, reminderPreview?.pending_count]);
 
   return (
     <div className="d-flex flex-column gap-3">
