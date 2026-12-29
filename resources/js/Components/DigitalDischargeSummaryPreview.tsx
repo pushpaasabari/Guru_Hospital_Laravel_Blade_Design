@@ -12,6 +12,7 @@ import {
   getClinicalWorkflowOption,
   getDischargeSummaryTitle,
   groupInvestigationsForMatrix,
+  splitPostoperativeOrderLines,
 } from '../utils/dischargeFormatter';
 import { resolveMrdNo } from '../utils/inputNormalizers';
 import { isNaturalDeliveryCase } from '../utils/deliveryMode';
@@ -135,8 +136,7 @@ const addCalendarDaysFormatted = (dateStr?: string | null, days = 30): string =>
 
 const parsePostOpFallback = (raw?: string | null) => {
   if (!raw || !raw.trim()) return [];
-  const lines = raw
-    .split(/\r?\n/)
+  const lines = splitPostoperativeOrderLines(raw)
     .map((l) => l.trim().replace(/^[*•-]+/, '').trim())
     .filter(Boolean);
   let sno = 1;

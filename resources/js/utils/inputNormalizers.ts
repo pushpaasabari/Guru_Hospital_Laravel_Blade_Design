@@ -304,6 +304,38 @@ export function sanitizeTextInput(
   return shouldTrim ? cleaned.trim() : cleaned;
 }
 
+export const ADMISSION_MULTILINE_KEYS: ReadonlySet<string> = new Set([
+  'address',
+  'diagnosis',
+  'clinical_history',
+  'examination',
+  'investigations',
+  'treatment_course',
+  'discharge_condition',
+  'medication_orders',
+  'discharge_advice',
+  'follow_up',
+  'procedure_note',
+  'incision',
+  'findings',
+  'complications',
+  'specimen',
+  'drain',
+  'postoperative_orders',
+  'post_operative_diagnosis',
+  'neonatal_care',
+  'notes',
+]);
+
+export const PROCEDURE_TEMPLATE_MULTILINE_KEYS: ReadonlySet<string> = new Set([
+  'incision',
+  'findings',
+  'complications',
+  'specimen',
+  'drain',
+  'procedure_note',
+]);
+
 /**
  * Recursively sanitize and trim string values inside a form payload before Inertia submission.
  * Leaves passwords, Dates, Files, numbers, booleans, and nulls untouched.

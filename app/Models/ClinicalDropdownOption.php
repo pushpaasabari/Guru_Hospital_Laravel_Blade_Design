@@ -422,7 +422,7 @@ class ClinicalDropdownOption extends Model
             )));
         }
 
-        $lines = preg_split('/\r\n|\r|\n/', $trimmed) ?: [];
+        $lines = DischargeSummaryFormatter::splitMedicationLines($trimmed);
         $names = [];
 
         foreach ($lines as $line) {
@@ -463,7 +463,7 @@ class ClinicalDropdownOption extends Model
             return [];
         }
 
-        $lines = preg_split('/\r\n|\r|\n/', trim($rawText)) ?: [];
+        $lines = DischargeSummaryFormatter::splitPostoperativeOrderLines($rawText);
         $orders = [];
 
         foreach ($lines as $line) {

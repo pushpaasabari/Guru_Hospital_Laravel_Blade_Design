@@ -3,7 +3,7 @@ import { Head, Link, router, useForm } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import { COMMON_ICD10_QUICK_LIST } from '../../constants/commonIcd10Codes';
 import { INCISION_PRESETS } from '../../utils/operativeNotesPresets';
-import { sanitizePayloadDeep } from '../../utils/inputNormalizers';
+import { PROCEDURE_TEMPLATE_MULTILINE_KEYS, sanitizePayloadDeep } from '../../utils/inputNormalizers';
 
 export interface ProcedureTemplateRecord {
   id: number;
@@ -146,7 +146,7 @@ export default function Index({ procedureTemplates, categories, anesthesiaTypes 
     transform((current) =>
       sanitizePayloadDeep(
         current,
-        new Set(['findings', 'procedure_note'])
+        PROCEDURE_TEMPLATE_MULTILINE_KEYS
       )
     );
     if (editingTemplate) {

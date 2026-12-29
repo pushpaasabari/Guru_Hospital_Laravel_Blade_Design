@@ -10,8 +10,12 @@ import {
   FREQUENT_LAB_TESTS,
   LabCatalogItem,
 } from '../../constants/labCatalog';
-import { formatInvestigations, groupInvestigationsForGrid } from '../../utils/dischargeFormatter';
-import { sanitizePayloadDeep } from '../../utils/inputNormalizers';
+import {
+  formatInvestigations,
+  groupInvestigationsForGrid,
+  splitInvestigationLines,
+} from '../../utils/dischargeFormatter';
+import { ADMISSION_MULTILINE_KEYS, sanitizePayloadDeep } from '../../utils/inputNormalizers';
 
 interface AdmissionData {
   id: number;
@@ -73,14 +77,16 @@ const parseInvestigations = (raw: string): { core: LabValues; extra: ExtraTest[]
     return { core, extra };
   }
 
-  const cleanRaw = raw.replace(/\t+/g, '\n').replace(/\|/g, '\n');
-  const lines = cleanRaw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const lines = splitInvestigationLines(raw, true);
 
   for (const line of lines) {
-    const m = line.match(/^([^:=]+)[:=](.+)$/);
+    const m = line.match(/^([^:=]+)[:=](.*)$/);
     if (m) {
       const rawK = m[1].trim();
       const val = m[2].trim();
+      if (!val) {
+        continue;
+      }
       const k = rawK.toLowerCase().replace(/[^a-z0-9]/g, '');
 
       if (k === 'hb' || k === 'haemoglobin') core.hb = val;
@@ -326,7 +332,7 @@ export default function AdmissionsTestReports({ admission }: Props) {
           vital_spo2: data.vital_spo2,
           next_step: step,
         },
-        new Set(['investigations'])
+        ADMISSION_MULTILINE_KEYS
       )
     );
     put(`/admissions/${admission.id}/test-reports`);

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Admission;
 use App\Models\User;
+use App\Services\DischargeSummaryFormatter;
 use App\Support\AdmissionInputNormalizer;
 use App\Support\CsvSanitizer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -148,5 +149,101 @@ class InputSanitizationAndValidationTest extends TestCase
             'admission_id' => $admission->id,
             'notes_or_correction_reason' => "Ready for review\nPlease check",
         ]);
+    }
+
+    public function test_stage_1_update_preserves_multiline_investigations_medications_and_orders(): void
+    {
+        $admission = Admission::create([
+            'patient_name' => 'MULTILINE PATIENT',
+            'uhid' => 'UHID-ML-01',
+            'ip_no' => 'IP-ML-01',
+            'sex' => 'Female',
+            'diagnosis' => 'DELIVERY CASE',
+            'admission_at' => '2026-12-27 10:00:00',
+            'format' => Admission::FORMAT_GENERAL,
+            'surgery_type' => Admission::WORKFLOW_DELIVERY,
+            'status' => 'draft',
+            'created_by' => $this->nurse->id,
+        ]);
+
+        $investigations = "Hb : 13.8\nBG : A POSITIVE\nRBS : 67.2\nUREA : 19.7\nCREATININE : 0.54\nURIC ACID : 5.26";
+        $medications = "* Tab. Cefixime 200mg (1-0-1) x 7 Days - After food\n* Cap. Cyra-D (1-0-0) x 5 Days - Before food";
+        $postopOrders = "1. NPO for 6 hours\n2. IV Fluids: RL @ 100 ml/hr\n3. Inj - Pan 40mg IV BD";
+
+        $this->actingAs($this->nurse)
+            ->put(route('admissions.update', $admission), [
+                'patient_name' => 'MULTILINE PATIENT',
+                'uhid' => 'UHID-ML-01',
+                'ip_no' => 'IP-ML-01',
+                'sex' => 'Female',
+                'admission_at' => '2026-12-27 10:00:00',
+                'format' => Admission::FORMAT_GENERAL,
+                'surgery_type' => Admission::WORKFLOW_DELIVERY,
+                'diagnosis' => "G2P1L1\nAT TERM",
+                'clinical_history' => "COMPLAINTS LINE 1\nHPI LINE 2",
+                'examination' => "O/E: NO PALLOR\nP/A: TERM UTERUS",
+                'investigations' => $investigations,
+                'medication_orders' => $medications,
+                'postoperative_orders' => $postopOrders,
+                'procedure_note' => "Step 1\nStep 2",
+                'findings' => "Finding 1\nFinding 2",
+                'discharge_advice' => "Advice 1\nAdvice 2",
+                'newborns' => [
+                    [
+                        'sex' => 'Female',
+                        'neonatal_care' => "Line 1\nLine 2",
+                        'notes' => "Note 1\nNote 2",
+                    ],
+                ],
+                'next_step' => 'stay',
+            ])
+            ->assertRedirect(route('admissions.edit', $admission));
+
+        $admission->refresh()->load('newborns');
+
+        $this->assertSame($investigations, $admission->investigations);
+        $this->assertSame($medications, $admission->medication_orders);
+        $this->assertSame($postopOrders, $admission->postoperative_orders);
+        $this->assertSame("COMPLAINTS LINE 1\nHPI LINE 2", $admission->clinical_history);
+        $this->assertSame("O/E: NO PALLOR\nP/A: TERM UTERUS", $admission->examination);
+        $this->assertSame("Step 1\nStep 2", $admission->procedure_note);
+        $this->assertSame("Finding 1\nFinding 2", $admission->findings);
+        $this->assertSame("Advice 1\nAdvice 2", $admission->discharge_advice);
+        $this->assertSame("Line 1\nLine 2", $admission->newborns->first()->neonatal_care);
+        $this->assertSame("Note 1\nNote 2", $admission->newborns->first()->notes);
+    }
+
+    public function test_discharge_summary_formatter_recovers_flattened_investigations_medications_and_postop_orders(): void
+    {
+        $flattenedInv = 'Hb : 13.8 BG : A POSITIVE RBS : 67.2 Blood Urea : 19.7 Serum Creatinine : 0.54 URIC ACID : 5.26 ECG : NSR';
+        $formattedInv = DischargeSummaryFormatter::formatInvestigations($flattenedInv);
+        $invMap = collect($formattedInv)->pluck('value', 'label')->all();
+
+        $this->assertSame('13.8', $invMap['HB'] ?? null);
+        $this->assertSame('A POSITIVE', $invMap['BLOOD GROUP'] ?? null);
+        $this->assertSame('67.2', $invMap['RBS'] ?? null);
+        $this->assertSame('19.7', $invMap['UREA'] ?? null);
+        $this->assertSame('0.54', $invMap['CREATININE'] ?? null);
+        $this->assertSame('5.26', $invMap['URIC ACID'] ?? null);
+        $this->assertSame('NSR', $invMap['ECG'] ?? null);
+
+        $flattenedMeds = '* Tab. Cefixime 200mg (1-0-1) x 7 Days - After food * Cap. Cyra-D (1-0-0) x 5 Days - Before food * Tab. Lasix 40mg (1-0-0) x 5 Days - After food';
+        $formattedMeds = DischargeSummaryFormatter::formatMedications($flattenedMeds);
+        $this->assertCount(3, $formattedMeds);
+        $this->assertSame('Tab. Cefixime 200mg', $formattedMeds[0]['medicine']);
+        $this->assertSame('Cap. Cyra-D', $formattedMeds[1]['medicine']);
+        $this->assertSame('Tab. Lasix 40mg', $formattedMeds[2]['medicine']);
+
+        $surgicalDrugs = DischargeSummaryFormatter::formatSurgicalDrugs("* Tab. Atarax 10mg (0-0-1) 5 nos\n* Tab. Cefixime 200mg (1-0-1) 10 nos");
+        $this->assertCount(2, $surgicalDrugs);
+        $this->assertSame('Tab. Atarax 10mg', $surgicalDrugs[0]['drug']);
+        $this->assertSame('Tab. Cefixime 200mg', $surgicalDrugs[1]['drug']);
+
+        $flattenedOrders = '1. NPO for 6 hours 2. IV Fluids: RL @ 100 ml/hr 3. Inj - Pan 40mg IV BD';
+        $formattedOrders = DischargeSummaryFormatter::formatPostoperativeOrders($flattenedOrders);
+        $this->assertCount(3, $formattedOrders);
+        $this->assertSame('NPO for 6 hours', $formattedOrders[0]['order']);
+        $this->assertSame('IV Fluids: RL @ 100 ml/hr', $formattedOrders[1]['order']);
+        $this->assertSame('Inj - Pan 40mg IV BD', $formattedOrders[2]['order']);
     }
 }

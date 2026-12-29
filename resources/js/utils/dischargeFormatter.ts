@@ -481,7 +481,9 @@ export function normalizeInvestigationKey(rawLabel: string): string {
 
 export function formatTreatmentCourse(text?: string | null): FormattedTreatmentRow[] {
   if (!text) return [];
-  const lines = text.split(/\r?\n/).map((l) => l.trim().replace(/^[*•-]\s*/, '')).filter(Boolean);
+  const lines = splitMedicationLines(text)
+    .map((l) => l.replace(/^[*•-]\s*/, '').trim())
+    .filter(Boolean);
   const rows: FormattedTreatmentRow[] = [];
 
   for (const line of lines) {
@@ -509,6 +511,238 @@ export function formatTreatmentCourse(text?: string | null): FormattedTreatmentR
   return rows;
 }
 
+const KNOWN_INVESTIGATION_KEY_PATTERN = [
+  'Haemoglobin',
+  'Hb',
+  'Blood Grouping',
+  'Blood Group',
+  'BG',
+  'Blood Pressure',
+  'BP',
+  'Pulse Rate',
+  'Heart Rate',
+  'Pulse',
+  'Oxygen Saturation',
+  'SpO2',
+  'SaO2',
+  'HBsAg',
+  'HCV',
+  'HIV',
+  'VDRL',
+  'Random Blood Sugar',
+  'Blood Sugar',
+  'RBS',
+  'Blood Urea',
+  'Urea',
+  'Serum Creatinine',
+  'Creatinine',
+  'Creatine',
+  'Serum Uric Acid',
+  'Uric Acid',
+  'Electrocardiogram',
+  'ECG',
+  'EKG',
+  'Complete Blood Count',
+  'CBC',
+  'Erythrocyte Sedimentation Rate',
+  'ESR',
+  'BT,\\s*CT',
+  'PT\\s*-\\s*INR',
+  'APTT',
+  'Peripheral Smear',
+  'Smear for MP\\/MF',
+  'Total Iron',
+  'Serum Iron',
+  'TIBC',
+  'Serum Ferritin',
+  'Chest X-Ray \\(PA\\)',
+  'X-Ray Chest(?: PA View)?',
+  'Chest X-Ray',
+  'X-Ray KUB',
+  'Troponin-T',
+  'CK-MB',
+  'Sputum AFB',
+  'Gen-Xpert \\(MTB\\)',
+  'Semen Analysis',
+  'Semen C\\/S',
+  'Semen-Xpert',
+  'OGCT',
+  'Fasting \\(FBS\\)',
+  'FBS',
+  'PPBS',
+  'HbA1c',
+  'RFT',
+  'LFT',
+  'Sr\\. Bilirubin',
+  'Total Bilirubin',
+  'Serum Bilirubin',
+  'Serum Electrolytes',
+  'Serum Calcium',
+  'Serum Amylase',
+  'Serum Lipase',
+  'Urine Routine',
+  'Urinalysis',
+  'Spot PCR',
+  'Spot Microalbumin',
+  'Spot Sodium',
+  'Total Cholesterol',
+  'Cholesterol',
+  'Triglycerides',
+  'HDL',
+  'LDL',
+  'VLDL',
+  'CA 125',
+  'Free\\s*PSA',
+  'FPSA',
+  'Serum\\s+PSA',
+  'S\\s*PSA',
+  'CRP',
+  'Widal',
+  'RA Factor',
+  'ASO Titer',
+  'Dengue Serology',
+  'Scrub Typhus',
+  'Urine C\\/S',
+  'Sputum C\\/S',
+  'Pus C\\/S',
+  'Blood C\\/S',
+  'TSH',
+  'TFT',
+  'Testosterone',
+  'Estradiol',
+  'AMH',
+  'ANA',
+  'Prolactin',
+  'LH,\\s*FSH',
+  'D-Dimer',
+  'Beta HCG',
+  'Package\\s*-\\s*[123]',
+  'USG Abdomen',
+  'USG Pelvis',
+  'USG KUB',
+  '2D Echo',
+  'ECHO',
+  'CT KUB',
+  'CT Scan',
+  'MRI',
+].join('|');
+
+const INLINE_INV_NEXT_KEY_SOURCE = `\\s+(?:${KNOWN_INVESTIGATION_KEY_PATTERN})\\s*[:=](?:\\s|$)`;
+
+/**
+ * Split investigation text into individual `KEY : VALUE` lines, recovering flattened inline entries.
+ */
+export function splitInvestigationLines(text?: string | null, normalizePipes = false): string[] {
+  if (!text || !text.trim()) return [];
+  const baseText = normalizePipes ? text.replace(/\t+/g, '\n').replace(/\|/g, '\n') : text;
+  const rawLines = baseText
+    .split(/\r?\n/)
+    .map((l) => l.trim().replace(/^[*•-]\s*/, ''))
+    .filter(Boolean);
+
+  const result: string[] = [];
+  for (const line of rawLines) {
+    if (/^(?:rft|renal\s*function(?:\s*test)?|lft|liver\s*function(?:\s*test)?|urine\s*routine|serum\s*electrolytes)\s*[:=]/i.test(line)) {
+      result.push(line);
+      continue;
+    }
+
+    const firstKeyMatch = line.match(/^[^:=]+[:=]/);
+    if (!firstKeyMatch) {
+      result.push(line);
+      continue;
+    }
+
+    // Scan left-to-right starting after the first key's delimiter so multi-word labels stay intact.
+    const scanStart = firstKeyMatch[0].length;
+    const matcher = new RegExp(INLINE_INV_NEXT_KEY_SOURCE, 'gi');
+    matcher.lastIndex = scanStart;
+
+    const splitPoints: number[] = [];
+    let nextMatch: RegExpExecArray | null;
+    while ((nextMatch = matcher.exec(line)) !== null) {
+      splitPoints.push(nextMatch.index);
+    }
+
+    if (splitPoints.length === 0) {
+      result.push(line);
+    } else {
+      let prev = 0;
+      for (const idx of splitPoints) {
+        const chunk = line.slice(prev, idx).trim();
+        if (chunk) result.push(chunk);
+        prev = idx;
+      }
+      const tail = line.slice(prev).trim();
+      if (tail) result.push(tail);
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Split medication order text into lines, recovering entries flattened with `* ` markers onto one line.
+ */
+export function splitMedicationLines(text?: string | null): string[] {
+  if (!text || !text.trim()) return [];
+  const rawLines = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const result: string[] = [];
+  for (const line of rawLines) {
+    if (/\s+\*\s+[A-Za-z0-9(]/.test(line)) {
+      const parts = line
+        .split(/\s+(?=\*\s+[A-Za-z0-9(])/)
+        .map((part) => part.trim())
+        .filter(Boolean);
+      result.push(...parts);
+    } else {
+      result.push(line);
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Split postoperative order lines, recovering sequentially numbered `1. ... 2. ...` lists collapsed onto one line.
+ */
+export function splitPostoperativeOrderLines(text?: string | null): string[] {
+  if (!text || !text.trim()) return [];
+  const rawLines = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const result: string[] = [];
+  for (const line of rawLines) {
+    if (/^\s*1\.\s+.*\s+2\.\s+/.test(line)) {
+      let remaining = line;
+      let expected = 2;
+      const parts: string[] = [];
+      while (true) {
+        const markerRe = new RegExp(`\\s+${expected}\\.\\s+`);
+        const match = markerRe.exec(remaining);
+        if (!match) {
+          parts.push(remaining.trim());
+          break;
+        }
+        parts.push(remaining.slice(0, match.index).trim());
+        remaining = remaining.slice(match.index).trim();
+        expected++;
+      }
+      result.push(...parts.filter(Boolean));
+    } else {
+      result.push(line);
+    }
+  }
+
+  return result;
+}
+
 export function formatInvestigations(
   text?: string | null,
   admission?: {
@@ -522,13 +756,16 @@ export function formatInvestigations(
 ): FormattedInvestigation[] {
   const items: FormattedInvestigation[] = [];
   if (text) {
-    const lines = text.split(/\r?\n/).map((l) => l.trim().replace(/^[*•-]\s*/, '')).filter(Boolean);
+    const lines = splitInvestigationLines(text);
 
     for (const line of lines) {
-      const match = line.match(/^([^:=]+)[:=](.+)$/);
+      const match = line.match(/^([^:=]+)[:=](.*)$/);
       if (match) {
         const rawLabel = match[1].trim();
         const rawVal = match[2].trim();
+        if (!rawVal) {
+          continue;
+        }
         const label = normalizeInvestigationKey(rawLabel);
 
         const std = INVESTIGATION_STANDARDS[label] || { unit: '', normal_range: '', reference: '' };
@@ -742,7 +979,9 @@ export function formatMedications(text?: string | any[] | null): FormattedMedica
     }
   }
 
-  const lines = (typeof text === 'string' ? text : '').split(/\r?\n/).map((l) => l.trim().replace(/^[*•-]\s*/, '')).filter(Boolean);
+  const lines = splitMedicationLines(typeof text === 'string' ? text : '')
+    .map((l) => l.replace(/^[*•-]\s*/, '').trim())
+    .filter(Boolean);
   const rows: FormattedMedication[] = [];
 
   for (let line of lines) {
@@ -1035,7 +1274,7 @@ export interface FormattedSurgicalInvestigations {
 
 export function formatSurgicalInvestigations(admission: any): FormattedSurgicalInvestigations {
   const text = admission.investigations || '';
-  const lines = text.split(/\r?\n/).map((l: string) => l.trim().replace(/^[*•-]\s*/, '')).filter(Boolean);
+  const lines = splitInvestigationLines(text);
 
   const group1: Record<string, string> = {
     Hb: '—',
@@ -1168,7 +1407,9 @@ export function formatSurgicalDrugs(text?: string | null): FormattedSurgicalDrug
     return [];
   }
 
-  const lines = text.split(/\r?\n/).map((l) => l.trim().replace(/^[*•-]\s*/, '')).filter(Boolean);
+  const lines = splitMedicationLines(text)
+    .map((l) => l.replace(/^[*•-]\s*/, '').trim())
+    .filter(Boolean);
   const rows: FormattedSurgicalDrug[] = [];
 
   for (let line of lines) {
@@ -1197,7 +1438,13 @@ export function formatSurgicalDrugs(text?: string | null): FormattedSurgicalDrug
     }
 
     line = line.replace(/[-–]?\s*(After\s+food|Before\s+food|With\s+food)/i, '');
-    const drug = line.replace(/[-–x\s]+$/, '').replace(/\s+/g, ' ').trim();
+    const drug = line
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/(?:\s*[-–:]+\s*)+$/, '')
+      .replace(/\s+x$/i, '')
+      .replace(/(?:\s*[-–:]+\s*)+$/, '')
+      .trim();
 
     rows.push({ drug, dosage, no });
   }

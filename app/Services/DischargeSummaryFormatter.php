@@ -553,6 +553,164 @@ class DischargeSummaryFormatter
     }
 
     /**
+     * Split investigation text into individual `KEY : VALUE` lines, recovering flattened inline entries.
+     *
+     * @return array<int, string>
+     */
+    public static function splitInvestigationLines(?string $text): array
+    {
+        $trimmed = trim((string) $text);
+        if ($trimmed === '') {
+            return [];
+        }
+
+        $knownKeys = implode('|', [
+            'Haemoglobin', 'Hb', 'Blood\s+Grouping', 'Blood\s+Group', 'BG',
+            'Blood\s+Pressure', 'BP', 'Pulse\s+Rate', 'Heart\s+Rate', 'Pulse',
+            'Oxygen\s+Saturation', 'SpO2', 'SaO2', 'HBsAg', 'HCV', 'HIV', 'VDRL',
+            'Random\s+Blood\s+Sugar', 'Blood\s+Sugar', 'RBS',
+            'Blood\s+Urea', 'Urea', 'Serum\s+Creatinine', 'Creatinine', 'Creatine',
+            'Serum\s+Uric\s+Acid', 'Uric\s+Acid',
+            'Electrocardiogram', 'ECG', 'EKG',
+            'Complete\s+Blood\s+Count', 'CBC', 'Erythrocyte\s+Sedimentation\s+Rate', 'ESR',
+            'BT,\s*CT', 'PT\s*-\s*INR', 'APTT', 'Peripheral\s+Smear', 'Smear\s+for\s+MP\/MF',
+            'Total\s+Iron', 'Serum\s+Iron', 'TIBC', 'Serum\s+Ferritin',
+            'Chest\s+X-Ray\s*\(PA\)', 'X-Ray\s+Chest(?:\s+PA\s+View)?', 'Chest\s+X-Ray', 'X-Ray\s+KUB',
+            'Troponin-T', 'CK-MB', 'Sputum\s+AFB', 'Gen-Xpert\s*\(MTB\)',
+            'Semen\s+Analysis', 'Semen\s+C\/S', 'Semen-Xpert',
+            'OGCT', 'Fasting\s*\(FBS\)', 'FBS', 'PPBS', 'HbA1c', 'RFT', 'LFT',
+            'Sr\.\s*Bilirubin', 'Total\s+Bilirubin', 'Serum\s+Bilirubin',
+            'Serum\s+Electrolytes', 'Serum\s+Calcium', 'Serum\s+Amylase', 'Serum\s+Lipase',
+            'Urine\s+Routine', 'Urinalysis', 'Spot\s+PCR', 'Spot\s+Microalbumin', 'Spot\s+Sodium',
+            'Total\s+Cholesterol', 'Cholesterol', 'Triglycerides', 'HDL', 'LDL', 'VLDL',
+            'CA\s+125', 'Free\s*PSA', 'FPSA', 'Serum\s+PSA', 'S\s*PSA', 'CRP', 'Widal', 'RA\s+Factor', 'ASO\s+Titer',
+            'Dengue\s+Serology', 'Scrub\s+Typhus', 'Urine\s+C\/S', 'Sputum\s+C\/S', 'Pus\s+C\/S', 'Blood\s+C\/S',
+            'TSH', 'TFT', 'Testosterone', 'Estradiol', 'AMH', 'ANA', 'Prolactin', 'LH,\s*FSH',
+            'D-Dimer', 'Beta\s+HCG', 'Package\s*-\s*[123]',
+            'USG\s+Abdomen', 'USG\s+Pelvis', 'USG\s+KUB', '2D\s+Echo', 'ECHO', 'CT\s+KUB', 'CT\s+Scan', 'MRI',
+        ]);
+        $nextKeyRegex = '/\s+(?:' . $knownKeys . ')\s*[:=](?:\s|$)/i';
+
+        $rawLines = preg_split('/\r\n|\r|\n/', $trimmed) ?: [];
+        $lines = [];
+
+        foreach ($rawLines as $line) {
+            $line = trim((string) $line);
+            if ($line === '') {
+                continue;
+            }
+            if (preg_match('/^(?:rft|renal\s*function(?:\s*test)?|lft|liver\s*function(?:\s*test)?|urine\s*routine|serum\s*electrolytes)\s*[:=]/i', $line)) {
+                $lines[] = $line;
+                continue;
+            }
+            if (!preg_match('/^[^:=]+[:=]/', $line, $firstKeyMatch)) {
+                $lines[] = $line;
+                continue;
+            }
+
+            $scanStart = strlen($firstKeyMatch[0]);
+            if (preg_match_all($nextKeyRegex, $line, $matches, PREG_OFFSET_CAPTURE, $scanStart)) {
+                $prev = 0;
+                foreach ($matches[0] as $match) {
+                    $offset = $match[1];
+                    $chunk = trim(substr($line, $prev, $offset - $prev));
+                    if ($chunk !== '') {
+                        $lines[] = $chunk;
+                    }
+                    $prev = $offset;
+                }
+                $tail = trim(substr($line, $prev));
+                if ($tail !== '') {
+                    $lines[] = $tail;
+                }
+            } else {
+                $lines[] = $line;
+            }
+        }
+
+        return $lines;
+    }
+
+    /**
+     * Split medication orders into lines, recovering entries flattened with `* ` markers onto one line.
+     *
+     * @return array<int, string>
+     */
+    public static function splitMedicationLines(?string $text): array
+    {
+        $trimmed = trim((string) $text);
+        if ($trimmed === '') {
+            return [];
+        }
+
+        $rawLines = preg_split('/\r\n|\r|\n/', $trimmed) ?: [];
+        $lines = [];
+
+        foreach ($rawLines as $line) {
+            $line = trim((string) $line);
+            if ($line === '') {
+                continue;
+            }
+            if (preg_match('/\s+\*\s+[A-Za-z0-9(]/', $line)) {
+                $parts = preg_split('/\s+(?=\*\s+[A-Za-z0-9(])/', $line) ?: [];
+                foreach ($parts as $part) {
+                    $part = trim((string) $part);
+                    if ($part !== '') {
+                        $lines[] = $part;
+                    }
+                }
+            } else {
+                $lines[] = $line;
+            }
+        }
+
+        return $lines;
+    }
+
+    /**
+     * Split postoperative orders into lines, recovering flattened `1. ... 2. ...` lists.
+     *
+     * @return array<int, string>
+     */
+    public static function splitPostoperativeOrderLines(?string $text): array
+    {
+        $trimmed = trim((string) $text);
+        if ($trimmed === '') {
+            return [];
+        }
+
+        $rawLines = preg_split('/\r\n|\r|\n/', $trimmed) ?: [];
+        $lines = [];
+
+        foreach ($rawLines as $line) {
+            $line = trim((string) $line);
+            if ($line === '') {
+                continue;
+            }
+            if (preg_match('/^\s*1\.\s+.*\s+2\.\s+/s', $line)) {
+                $remaining = $line;
+                $expected = 2;
+                while (preg_match('/\s+' . $expected . '\.\s+/', $remaining, $m, PREG_OFFSET_CAPTURE)) {
+                    $offset = $m[0][1];
+                    $chunk = trim(substr($remaining, 0, $offset));
+                    if ($chunk !== '') {
+                        $lines[] = $chunk;
+                    }
+                    $remaining = trim(substr($remaining, $offset));
+                    $expected++;
+                }
+                if ($remaining !== '') {
+                    $lines[] = $remaining;
+                }
+            } else {
+                $lines[] = $line;
+            }
+        }
+
+        return $lines;
+    }
+
+    /**
      * Format immediate postoperative orders into structured rows (Order #, Item/Instruction, Route/Timing).
      *
      * @param string|null $text
@@ -564,7 +722,7 @@ class DischargeSummaryFormatter
             return [];
         }
 
-        $lines = preg_split('/\r\n|\r|\n/', trim($text));
+        $lines = self::splitPostoperativeOrderLines($text);
         $rows = [];
         $index = 1;
 
@@ -727,16 +885,19 @@ class DischargeSummaryFormatter
                     ];
                 }
             } else {
-                $lines = preg_split('/\r\n|\r|\n/', trim($investigations));
+                $lines = self::splitInvestigationLines($investigations);
                 foreach ($lines as $line) {
                     $line = trim($line, " \t\n\r\0\x0B*•-");
                     if (!$line) {
                         continue;
                     }
 
-                    if (preg_match('/^([^:=]+)[:=](.+)$/', $line, $m)) {
+                    if (preg_match('/^([^:=]+)[:=](.*)$/', $line, $m)) {
                         $rawLabel = trim($m[1]);
                         $rawVal = trim($m[2]);
+                        if ($rawVal === '') {
+                            continue;
+                        }
                         $label = self::normalizeInvestigationKey($rawLabel);
 
                         if ($label === 'BLOOD GROUP' || str_contains($label, 'BLOOD')) {
@@ -1041,7 +1202,7 @@ class DischargeSummaryFormatter
             }
         }
 
-        $lines = preg_split('/\r\n|\r|\n/', trim($text));
+        $lines = self::splitMedicationLines($text);
         $rows = [];
 
         foreach ($lines as $line) {
@@ -1457,7 +1618,7 @@ class DischargeSummaryFormatter
     public static function formatSurgicalInvestigations(Admission $admission): array
     {
         $text = $admission->investigations ?? '';
-        $lines = preg_split('/\r?\n/', trim($text));
+        $lines = self::splitInvestigationLines($text);
 
         $group1 = [
             'Hb' => '—',
@@ -1594,7 +1755,7 @@ class DischargeSummaryFormatter
             return [];
         }
 
-        $lines = preg_split('/\r?\n/', trim($text));
+        $lines = self::splitMedicationLines($text);
         $rows = [];
 
         foreach ($lines as $line) {
@@ -1629,7 +1790,9 @@ class DischargeSummaryFormatter
                 $line = str_replace($tm[0], '', $line);
             }
 
-            $drug = trim(preg_replace('/[-–x\s]+$/', '', trim($line)));
+            $drug = trim((string) preg_replace('/(?:\s*[-–:]+\s*)+$/u', '', trim($line)));
+            $drug = trim((string) preg_replace('/\s+x$/i', '', $drug));
+            $drug = trim((string) preg_replace('/(?:\s*[-–:]+\s*)+$/u', '', $drug));
             $drug = preg_replace('/\s+/', ' ', $drug);
 
             $rows[] = [

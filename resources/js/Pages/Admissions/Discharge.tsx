@@ -10,8 +10,14 @@ import QuickAddDropdownModal, {
   QuickAddDropdownConfig,
   SavedDropdownOption,
 } from '../../Components/QuickAddDropdownModal';
-import { defaultMrdFromIp, resolveMrdNo, sanitizePayloadDeep, toUpperCaseValue } from '../../utils/inputNormalizers';
-import { isNonSurgicalWorkflow } from '../../utils/dischargeFormatter';
+import {
+  ADMISSION_MULTILINE_KEYS,
+  defaultMrdFromIp,
+  resolveMrdNo,
+  sanitizePayloadDeep,
+  toUpperCaseValue,
+} from '../../utils/inputNormalizers';
+import { isNonSurgicalWorkflow, splitMedicationLines } from '../../utils/dischargeFormatter';
 import { openDocumentPreview } from '../../utils/documentPreviewModal';
 import { formatDate } from '../../utils/dateFormatter';
 import {
@@ -162,7 +168,7 @@ const parseMedications = (raw?: string | null): MedicationRow[] => {
     }
   }
 
-  const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const lines = splitMedicationLines(raw);
   const rows: MedicationRow[] = [];
 
   for (let line of lines) {
@@ -191,7 +197,13 @@ const parseMedications = (raw?: string | null): MedicationRow[] => {
       line = line.replace(dm[0], ' ');
     }
 
-    let med = line.replace(/[-–x\(\)]+/g, ' ').replace(/\s+/g, ' ').trim();
+    let med = line
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/(?:\s*[-–:]+\s*)+$/, '')
+      .replace(/\s+x$/i, '')
+      .replace(/(?:\s*[-–:]+\s*)+$/, '')
+      .trim();
     if (med) {
       rows.push({
         medicine: med,
@@ -406,7 +418,7 @@ export default function AdmissionsDischarge({
           medication_orders: serializeMedications(medRows),
           next_step: step,
         },
-        new Set(['clinical_history', 'examination', 'treatment_course', 'discharge_condition', 'medication_orders', 'discharge_advice', 'follow_up'])
+        ADMISSION_MULTILINE_KEYS
       )
     );
     put(`/admissions/${admission.id}/discharge`);

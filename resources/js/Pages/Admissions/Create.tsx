@@ -3,6 +3,7 @@ import { Head, Link, useForm } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import StaffSelect, { ClinicalStaffMember } from '../../Components/StaffSelect';
 import {
+  ADMISSION_MULTILINE_KEYS,
   defaultMrdFromIp,
   digitsOnlyValue,
   handleClinicalDelimitedInputChange,
@@ -79,7 +80,7 @@ export default function AdmissionsCreate({ clinicalStaff = [] }: Props) {
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    transform((current) => sanitizePayloadDeep(current, new Set(['address', 'diagnosis'])));
+    transform((current) => sanitizePayloadDeep(current, ADMISSION_MULTILINE_KEYS));
     post('/admissions');
   };
 

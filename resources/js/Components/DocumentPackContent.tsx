@@ -15,6 +15,7 @@ import {
   formatPaymentSummary,
   formatSummaryFormatShortLabel,
   getClinicalWorkflowOption,
+  splitPostoperativeOrderLines,
 } from '../utils/dischargeFormatter';
 import { isNaturalDeliveryCase } from '../utils/deliveryMode';
 import {
@@ -202,9 +203,7 @@ export default function DocumentPackContent({
       [(admission.specimen || '').trim(), otExtractedMaterials].filter(Boolean)
     )
   ).join('\n');
-  const otPostopOrderItems = (admission.postoperative_orders || '')
-    .trim()
-    .split(/\r\n|\r|\n/)
+  const otPostopOrderItems = splitPostoperativeOrderLines(admission.postoperative_orders)
     .map((line) =>
       line
         .trim()

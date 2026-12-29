@@ -2,10 +2,10 @@ import React, { useRef, useState } from 'react';
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import StaffSelect, { ClinicalStaffMember } from '../../Components/StaffSelect';
-import { parseBoundedInt, sanitizePayloadDeep, toUpperCaseValue } from '../../utils/inputNormalizers';
+import { ADMISSION_MULTILINE_KEYS, parseBoundedInt, sanitizePayloadDeep, toUpperCaseValue } from '../../utils/inputNormalizers';
 import { joinMultiValues, parseMultiValues } from '../../utils/multiSelect';
 import { getClinicalTeamLabels, isNaturalDeliveryCase } from '../../utils/deliveryMode';
-import { isNonSurgicalWorkflow } from '../../utils/dischargeFormatter';
+import { isNonSurgicalWorkflow, splitPostoperativeOrderLines } from '../../utils/dischargeFormatter';
 import AnesthesiaSelect, { AnesthesiaTypeItem } from '../../Components/AnesthesiaSelect';
 import QuickAddTeamModal, { QuickAddModalConfig } from '../../Components/QuickAddTeamModal';
 import QuickAddDropdownModal, {
@@ -293,8 +293,7 @@ export default function AdmissionsSurgery({
     if (!raw || !raw.trim()) {
       return [''];
     }
-    const lines = raw
-      .split(/\r?\n/)
+    const lines = splitPostoperativeOrderLines(raw)
       .map((s) => s.replace(/^[-*•\d+.\s]+/, '').trim())
       .filter(Boolean);
     if (lines.length === 0) {
@@ -760,7 +759,7 @@ export default function AdmissionsSurgery({
           postoperative_orders: serializeOrders(orderRows),
           next_step: step,
         },
-        new Set(['procedure_note', 'incision', 'findings', 'complications', 'specimen', 'drain', 'postoperative_orders', 'post_operative_diagnosis'])
+        ADMISSION_MULTILINE_KEYS
       )
     );
     put(`/admissions/${admission.id}/surgery`);

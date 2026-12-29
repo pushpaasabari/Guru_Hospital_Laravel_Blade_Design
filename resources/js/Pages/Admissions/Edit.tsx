@@ -3,6 +3,7 @@ import { Head, Link, useForm } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import StaffSelect, { ClinicalStaffMember } from '../../Components/StaffSelect';
 import {
+  ADMISSION_MULTILINE_KEYS,
   defaultMrdFromIp,
   digitsOnlyValue,
   handleClinicalDelimitedInputChange,
@@ -202,7 +203,7 @@ export default function AdmissionsEdit({ admission, clinicalStaff = [] }: Props)
       return;
     }
     transform((current) => ({
-      ...sanitizePayloadDeep(current, new Set(['address', 'diagnosis'])),
+      ...sanitizePayloadDeep(current, ADMISSION_MULTILINE_KEYS),
       next_step: step,
     }));
     put(`/admissions/${admission.id}`);

@@ -6,7 +6,12 @@ import ActionDropdown from '@/Components/ActionDropdown';
 import QuickPanelToggle, { useQuickPanelVisibility } from '@/Components/QuickPanelToggle';
 import { isNonSurgicalWorkflow } from '@/utils/dischargeFormatter';
 import { openDocumentPreview } from '@/utils/documentPreviewModal';
-import { handleClinicalDelimitedInputChange, sanitizePayloadDeep, toUpperCaseValue } from '@/utils/inputNormalizers';
+import {
+  ADMISSION_MULTILINE_KEYS,
+  handleClinicalDelimitedInputChange,
+  sanitizePayloadDeep,
+  toUpperCaseValue,
+} from '@/utils/inputNormalizers';
 import {
   CLINICAL_EXAM_PRESET_GROUPS,
   ExamBundleType,
@@ -125,7 +130,7 @@ export default function AdmissionsClinical({ admission }: Props) {
           ...current,
           clinical_history: combinedHistory,
         },
-        new Set(['clinical_history', 'examination'])
+        ADMISSION_MULTILINE_KEYS
       ),
       next_step: step,
     }));
