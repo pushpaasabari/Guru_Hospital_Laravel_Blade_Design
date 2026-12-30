@@ -280,5 +280,32 @@ class CompleteReportTest extends TestCase
         $response->assertStatus(200);
         $this->assertSame('application/pdf', $response->headers->get('Content-Type'));
         $this->assertStringStartsWith('%PDF-', $response->getContent());
+
+        // Rendered PDF Blade view includes embedded logo watermark; PNG mode omits fixed watermark
+        $reportData = app(\App\Services\CompleteReportService::class)->build(collect([$adm]));
+        $pdfHtml = view('pdf.complete-report-image', [
+            'metrics' => $reportData['metrics'],
+            'abstract' => $reportData['abstract'],
+            'records' => collect([$adm]),
+            'viewMode' => 'both',
+            'section' => 'all',
+            'filters' => [],
+            'periodLabel' => '01.12.2026 to 31.12.2026',
+            'isPdf' => true,
+        ])->render();
+        $this->assertStringContainsString('pdf-watermark', $pdfHtml);
+        $this->assertStringContainsString('data:image/png;base64,', $pdfHtml);
+
+        $pngHtml = view('pdf.complete-report-image', [
+            'metrics' => $reportData['metrics'],
+            'abstract' => $reportData['abstract'],
+            'records' => collect([$adm]),
+            'viewMode' => 'both',
+            'section' => 'all',
+            'filters' => [],
+            'periodLabel' => '01.12.2026 to 31.12.2026',
+            'isPdf' => false,
+        ])->render();
+        $this->assertStringNotContainsString('<div class="pdf-watermark"', $pngHtml);
     }
 }

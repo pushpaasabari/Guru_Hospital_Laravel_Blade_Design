@@ -36,6 +36,11 @@
     $deliveryRows = $abstract['delivery_rows'] ?? [];
     $birthRows = $abstract['birth_rows'] ?? [];
     $trends = $abstract['trends'] ?? ['label' => 'Admission Trend', 'rows' => []];
+
+    $watermarkPath = public_path('images/guru-logo-emblem.png');
+    $watermarkDataUri = !empty($isPdf) && is_file($watermarkPath)
+        ? 'data:image/png;base64,' . base64_encode((string) file_get_contents($watermarkPath))
+        : null;
 @endphp
 <!DOCTYPE html>
 <html lang="en">
@@ -257,9 +262,33 @@
             font-size: {{ !empty($isPdf) ? '7.2pt' : '10.2px' }};
             color: #64748b;
         }
+        .pdf-watermark {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 115mm;
+            height: 115mm;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            pointer-events: none;
+            z-index: 9999;
+            opacity: 0.08;
+        }
+        .pdf-watermark img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
     </style>
 </head>
 <body>
+@if(!empty($watermarkDataUri))
+    <div class="pdf-watermark" aria-hidden="true">
+        <img src="{{ $watermarkDataUri }}" alt="" />
+    </div>
+@endif
 <div class="report-sheet">
     <div class="header-band">
         <div class="header-left">
