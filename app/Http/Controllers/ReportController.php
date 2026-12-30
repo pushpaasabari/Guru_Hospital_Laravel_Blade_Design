@@ -125,10 +125,12 @@ class ReportController extends Controller
             $section = 'all';
         }
 
+        $sortDir = strtolower(trim((string) $request->input('sort_dir', 'asc'))) === 'desc' ? 'desc' : 'asc';
+
         $query = Admission::query()
             ->with('newborns')
-            ->latest('admission_at')
-            ->latest('id');
+            ->orderBy('admission_at', $sortDir)
+            ->orderBy('id', $sortDir);
 
         $this->applyDateBounds($query, 'admission_at', $dateFrom, $dateTo);
         $this->applyCommonRegisterFilters($query, $request);
@@ -218,6 +220,7 @@ class ReportController extends Controller
             'all_dates' => $allDates,
             'view' => $viewMode,
             'section' => $section,
+            'sort_dir' => $sortDir,
             'per_page' => $perPage,
         ];
 

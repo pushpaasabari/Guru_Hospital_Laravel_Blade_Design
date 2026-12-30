@@ -152,6 +152,24 @@ class CompleteReportTest extends TestCase
                 ->where('abstract.delivery_rows.0.delivery_mode_label', 'LSCS')
                 ->has('abstract.birth_rows', 2)
                 ->has('records.data', 3)
+                ->where('records.data.0.ip_no', 'IP-C-01')
+                ->where('records.data.1.ip_no', 'IP-C-02')
+                ->where('records.data.2.ip_no', 'IP-C-03')
+                ->where('filters.sort_dir', 'asc')
+            );
+
+        // Descending sort_dir reverses Detailed Case Register order
+        $this->actingAs($this->admin)
+            ->get(route('reports.complete', [
+                'date_from' => '2026-12-01',
+                'date_to' => '2026-12-31',
+                'sort_dir' => 'desc',
+            ]))
+            ->assertStatus(200)
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.sort_dir', 'desc')
+                ->where('records.data.0.ip_no', 'IP-C-03')
+                ->where('records.data.2.ip_no', 'IP-C-01')
             );
 
         // Slice filter returns only Cancelled cases in Detailed section while Abstract stays full cohort

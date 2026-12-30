@@ -231,6 +231,7 @@ interface Props {
     payment_mode?: string;
     view?: 'both' | 'abstract' | 'detailed';
     section?: string;
+    sort_dir?: 'asc' | 'desc';
     per_page?: number;
   };
   clinicalStaff: Array<{ id: number; name: string; category?: string }>;
@@ -267,6 +268,7 @@ export default function CompleteReport({
   const [paymentMode, setPaymentMode] = useState(filters.payment_mode || '');
   const [viewMode, setViewMode] = useState<'both' | 'abstract' | 'detailed'>(filters.view || 'both');
   const [section, setSection] = useState(filters.section || 'all');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>(filters.sort_dir === 'desc' ? 'desc' : 'asc');
   const [downloading, setDownloading] = useState<'pdf' | 'image' | 'csv' | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
 
@@ -281,6 +283,7 @@ export default function CompleteReport({
     setPaymentMode(filters.payment_mode || '');
     setViewMode(filters.view || 'both');
     setSection(filters.section || 'all');
+    setSortDir(filters.sort_dir === 'desc' ? 'desc' : 'asc');
   }, [filters]);
 
   const toLocalIso = (d: Date) =>
@@ -297,6 +300,7 @@ export default function CompleteReport({
     payment_mode: paymentMode,
     view: viewMode,
     section,
+    sort_dir: sortDir,
     ...overrides,
   });
 
@@ -1048,7 +1052,21 @@ export default function CompleteReport({
             <h2 className="h6 fw-bold text-uppercase text-primary mb-0" style={{ letterSpacing: '0.04em' }}>
               <i className="bi bi-table me-2"></i>Part B — Detailed Case Register ({records.total} records)
             </h2>
-            <div className="d-flex flex-wrap gap-1">
+            <div className="d-flex flex-wrap align-items-center gap-1">
+              <button
+                type="button"
+                className="btn btn-sm btn-light border py-0 px-2 me-1"
+                style={{ fontSize: '0.74rem' }}
+                onClick={() => {
+                  const next = sortDir === 'asc' ? 'desc' : 'asc';
+                  setSortDir(next);
+                  navigate({ sort_dir: next, page: '1' });
+                }}
+                title="Toggle Admission Time Sort Order"
+              >
+                <i className={`bi ${sortDir === 'asc' ? 'bi-sort-numeric-down' : 'bi-sort-numeric-up'} me-1`}></i>
+                Admission Time: {sortDir === 'asc' ? 'Oldest First' : 'Newest First'}
+              </button>
               {SECTION_TABS.map((tab) => (
                 <button
                   key={tab.key}
