@@ -88,6 +88,16 @@ interface Props {
       active: number;
       cancelled: number;
     }>;
+    procedures: Array<{
+      name: string;
+      surgery_type: string;
+      surgery_type_label: string;
+      total: number;
+      pct: number;
+      discharged: number;
+      active: number;
+      cancelled: number;
+    }>;
     formats: Array<{ key: string; label: string; total: number; pct: number }>;
     payments: Array<{ key: string; label: string; total: number; pct: number }>;
     statuses: Array<{ key: string; label: string; total: number; pct: number }>;
@@ -96,6 +106,7 @@ interface Props {
       total: number;
       delivery: number;
       surgical: number;
+      urology: number;
       medical: number;
       observation: number;
       discharged: number;
@@ -433,13 +444,13 @@ export default function CompleteReport({
               />
             </div>
             <div className="col-12 col-md-2">
-              <label className="form-label small fw-semibold mb-1">Workflow</label>
+              <label className="form-label small fw-semibold mb-1">Surgery Type / Workflow</label>
               <select
                 className="form-select form-select-sm"
                 value={surgeryType}
                 onChange={(e) => setSurgeryType(e.target.value)}
               >
-                <option value="">All Workflows</option>
+                <option value="">All Surgery Types</option>
                 {workflowOptions.map((opt) => (
                   <option key={opt.value} value={opt.value}>
                     {opt.shortLabel}
@@ -584,13 +595,13 @@ export default function CompleteReport({
             <div className="col-12 col-lg-6">
               <div className="card border-0 shadow-sm h-100">
                 <div className="card-header bg-white py-2 fw-bold small text-dark">
-                  1. Clinical Workflow Breakdown
+                  1. Surgery Type / Clinical Workflow Breakdown
                 </div>
                 <div className="table-responsive">
                   <table className="table table-sm align-middle mb-0 small">
                     <thead className="table-light">
                       <tr>
-                        <th>Workflow</th>
+                        <th>Surgery Type / Workflow</th>
                         <th className="text-end">Total</th>
                         <th className="text-end">Share</th>
                         <th className="text-end">Disch.</th>
@@ -742,17 +753,18 @@ export default function CompleteReport({
                         <th className="text-end">Total</th>
                         <th className="text-end">Del.</th>
                         <th className="text-end">Surg.</th>
+                        <th className="text-end">Uro.</th>
                         <th className="text-end">Med.</th>
                         <th className="text-end">Obs.</th>
                         <th className="text-end">Disch.</th>
                         <th className="text-end">Act.</th>
-                        <th className="text-end">Can.</th>
+                        <th class="text-end">Can.</th>
                       </tr>
                     </thead>
                     <tbody>
                       {abstract.consultants.length === 0 ? (
                         <tr>
-                          <td colSpan={9} className="text-center text-muted py-3">
+                          <td colSpan={10} className="text-center text-muted py-3">
                             No records for the selected period.
                           </td>
                         </tr>
@@ -763,6 +775,7 @@ export default function CompleteReport({
                             <td className="text-end fw-bold">{doc.total}</td>
                             <td className="text-end">{doc.delivery}</td>
                             <td className="text-end">{doc.surgical}</td>
+                            <td className="text-end">{doc.urology ?? 0}</td>
                             <td className="text-end">{doc.medical}</td>
                             <td className="text-end">{doc.observation}</td>
                             <td className="text-end text-primary">{doc.discharged}</td>
@@ -826,6 +839,68 @@ export default function CompleteReport({
                 </div>
               </div>
             </div>
+
+            {/* 7. Procedure / Surgery Type Summary */}
+            <div className="col-12">
+              <div className="card border-0 shadow-sm">
+                <div className="card-header bg-white py-2 fw-bold small text-dark d-flex justify-content-between align-items-center">
+                  <span>7. Procedure / Surgery Type Summary</span>
+                  <span className="text-muted fw-normal">{(abstract.procedures || []).length} distinct procedures</span>
+                </div>
+                <div className="table-responsive">
+                  <table className="table table-sm table-hover align-middle mb-0 small">
+                    <thead className="table-light">
+                      <tr>
+                        <th>Procedure / Surgery Done</th>
+                        <th>Surgery Type / Workflow</th>
+                        <th style={{ width: '20%' }}>Distribution</th>
+                        <th className="text-end">Total</th>
+                        <th className="text-end">% Share</th>
+                        <th className="text-end">Disch.</th>
+                        <th className="text-end">Active</th>
+                        <th className="text-end">Cancel</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(abstract.procedures || []).length === 0 ? (
+                        <tr>
+                          <td colSpan={8} className="text-center text-muted py-3">
+                            No procedures recorded for the selected period.
+                          </td>
+                        </tr>
+                      ) : (
+                        abstract.procedures.map((proc) => {
+                          const wfMeta = getClinicalWorkflowOption(proc.surgery_type);
+                          return (
+                            <tr key={`${proc.surgery_type}-${proc.name}`}>
+                              <td className="fw-semibold">{proc.name}</td>
+                              <td>
+                                <span className={`badge ${wfMeta?.badgeClass || 'bg-light text-dark border'}`}>
+                                  {proc.surgery_type_label}
+                                </span>
+                              </td>
+                              <td>
+                                <div className="progress" style={{ height: 6 }}>
+                                  <div
+                                    className="progress-bar bg-primary"
+                                    style={{ width: `${Math.min(100, proc.pct)}%` }}
+                                  />
+                                </div>
+                              </td>
+                              <td className="text-end fw-bold">{proc.total}</td>
+                              <td className="text-end text-muted">{proc.pct}%</td>
+                              <td className="text-end text-primary">{proc.discharged}</td>
+                              <td className="text-end text-success">{proc.active}</td>
+                              <td className="text-end text-danger">{proc.cancelled}</td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
           </div>
         </section>
       )}
@@ -867,7 +942,7 @@ export default function CompleteReport({
                     <th>Patient / Identifiers</th>
                     <th>Admission / Stay</th>
                     <th>Consultant / Dept</th>
-                    <th>Workflow / Format / Pay</th>
+                    <th>Surgery Type / Format / Pay</th>
                     <th>Diagnosis / Procedure</th>
                     <th>Babies / Vitals</th>
                     <th>Follow-Up</th>

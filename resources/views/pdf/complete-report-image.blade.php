@@ -18,7 +18,7 @@
 
     $activeScopeTags = array_values(array_filter([
         !empty($filters['consultant']) ? 'Doctor: ' . $filters['consultant'] : null,
-        !empty($filters['surgery_type']) ? 'Workflow: ' . strtoupper((string) $filters['surgery_type']) : null,
+        !empty($filters['surgery_type']) ? 'Surgery Type: ' . strtoupper(\App\Services\CompleteReportService::workflowLabel((string) $filters['surgery_type'])) : null,
         !empty($filters['format']) ? 'Format: ' . strtoupper(\App\Models\Admission::formatDisplayLabel($filters['format'])) : null,
         !empty($filters['payment_mode']) ? 'Payment: ' . ucfirst((string) $filters['payment_mode']) : null,
         !empty($filters['search']) ? 'Search: ' . $filters['search'] : null,
@@ -26,6 +26,7 @@
     ]));
 
     $workflows = $abstract['workflows'] ?? [];
+    $procedures = $abstract['procedures'] ?? [];
     $formats = $abstract['formats'] ?? [];
     $payments = $abstract['payments'] ?? [];
     $statuses = $abstract['statuses'] ?? [];
@@ -319,11 +320,11 @@
 
         <div class="abstract-grid-2">
             <div class="summary-box">
-                <div class="summary-box-title">1. Clinical Workflow Breakdown</div>
+                <div class="summary-box-title">1. Surgery Type / Clinical Workflow Breakdown</div>
                 <table class="sum-table">
                     <thead>
                         <tr>
-                            <th>Workflow</th>
+                            <th>Surgery Type / Workflow</th>
                             <th class="num">Total</th>
                             <th class="num">%</th>
                             <th class="num">Disch.</th>
@@ -434,6 +435,7 @@
                             <th class="num">Total</th>
                             <th class="num">Del.</th>
                             <th class="num">Surg.</th>
+                            <th class="num">Uro.</th>
                             <th class="num">Med.</th>
                             <th class="num">Obs.</th>
                             <th class="num">Act.</th>
@@ -447,13 +449,14 @@
                                 <td class="num">{{ $doc['total'] }}</td>
                                 <td class="num">{{ $doc['delivery'] }}</td>
                                 <td class="num">{{ $doc['surgical'] }}</td>
+                                <td class="num">{{ $doc['urology'] ?? 0 }}</td>
                                 <td class="num">{{ $doc['medical'] }}</td>
                                 <td class="num">{{ $doc['observation'] }}</td>
                                 <td class="num">{{ $doc['active'] }}</td>
                                 <td class="num">{{ $doc['cancelled'] }}</td>
                             </tr>
                         @empty
-                            <tr><td colspan="8" style="text-align:center;color:#64748b;">No records for selected period.</td></tr>
+                            <tr><td colspan="9" style="text-align:center;color:#64748b;">No records for selected period.</td></tr>
                         @endforelse
                     </tbody>
                 </table>
@@ -491,6 +494,38 @@
                 </table>
             </div>
         </div>
+
+        <div class="summary-box" style="margin-bottom:10px;">
+            <div class="summary-box-title">7. Procedure / Surgery Type Summary ({{ count($procedures) }} Distinct)</div>
+            <table class="sum-table">
+                <thead>
+                    <tr>
+                        <th>Procedure / Surgery Done</th>
+                        <th>Surgery Type / Workflow</th>
+                        <th class="num">Total</th>
+                        <th class="num">% Share</th>
+                        <th class="num">Disch.</th>
+                        <th class="num">Active</th>
+                        <th class="num">Cancel</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse($procedures as $proc)
+                        <tr>
+                            <td><strong>{{ $proc['name'] }}</strong></td>
+                            <td>{{ $proc['surgery_type_label'] }}</td>
+                            <td class="num"><strong>{{ $proc['total'] }}</strong></td>
+                            <td class="num">{{ $proc['pct'] }}%</td>
+                            <td class="num">{{ $proc['discharged'] }}</td>
+                            <td class="num">{{ $proc['active'] }}</td>
+                            <td class="num">{{ $proc['cancelled'] }}</td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="7" style="text-align:center;color:#64748b;">No procedures recorded for selected period.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
     @endif
 
     @if($showDetailed)
@@ -504,7 +539,7 @@
                         <th style="width:14%;">Patient / Identifiers</th>
                         <th style="width:12%;">Admission / Discharge</th>
                         <th style="width:13%;">Consultant / Dept</th>
-                        <th style="width:12%;">Workflow / Format / Pay</th>
+                        <th style="width:12%;">Surgery Type / Format / Pay</th>
                         <th style="width:18%;">Diagnosis / ICD / Procedure</th>
                         <th style="width:12%;">Babies / Vitals</th>
                         <th style="width:8%;">Follow-Up</th>
@@ -563,7 +598,7 @@
                                 @endif
                             </td>
                             <td>
-                                <span class="badge badge-neutral">{{ $adm->surgery_type }}</span>
+                                <span class="badge badge-neutral">{{ \App\Services\CompleteReportService::workflowLabel((string) $adm->surgery_type) }}</span>
                                 <span class="badge {{ $isCancel ? 'badge-cancel' : 'badge-disch' }}">{{ \App\Models\Admission::formatDisplayLabel($adm->format) }}</span>
                                 @if($adm->payment_summary && $adm->payment_summary !== '—')
                                     <div class="meta-line">{{ $adm->payment_summary }}</div>

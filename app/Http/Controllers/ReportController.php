@@ -284,9 +284,18 @@ class ReportController extends Controller
                 fputcsv($handle, CsvSanitizer::row(['MRD Signed / ICD Coded', "{$m['mrd_signed_count']} / {$m['icd_coded_count']}"]));
                 fputcsv($handle, []);
 
-                fputcsv($handle, CsvSanitizer::row(['WORKFLOW BREAKDOWN', 'Total', '% Share', 'Discharged', 'Active', 'Cancelled']));
+                fputcsv($handle, CsvSanitizer::row(['SURGERY TYPE / WORKFLOW BREAKDOWN', 'Total', '% Share', 'Discharged', 'Active', 'Cancelled']));
                 foreach ($abs['workflows'] as $row) {
                     fputcsv($handle, CsvSanitizer::row([$row['label'], $row['total'], $row['pct'] . '%', $row['discharged'], $row['active'], $row['cancelled']]));
+                }
+                fputcsv($handle, []);
+
+                fputcsv($handle, CsvSanitizer::row(['PROCEDURE / SURGERY DONE SUMMARY', 'Surgery Type / Workflow', 'Total', '% Share', 'Discharged', 'Active', 'Cancelled']));
+                foreach ($abs['procedures'] ?? [] as $row) {
+                    fputcsv($handle, CsvSanitizer::row([
+                        $row['name'], $row['surgery_type_label'], $row['total'], $row['pct'] . '%',
+                        $row['discharged'], $row['active'], $row['cancelled'],
+                    ]));
                 }
                 fputcsv($handle, []);
 
@@ -308,10 +317,10 @@ class ReportController extends Controller
                 }
                 fputcsv($handle, []);
 
-                fputcsv($handle, CsvSanitizer::row(['CONSULTANT / DOCTOR WORKLOAD', 'Total', 'Delivery', 'Surgical/Urology', 'Medical', 'Observation', 'Discharged', 'Active', 'Cancelled']));
+                fputcsv($handle, CsvSanitizer::row(['CONSULTANT / DOCTOR WORKLOAD', 'Total', 'Delivery', 'Surgical', 'Urology', 'Medical', 'Observation', 'Discharged', 'Active', 'Cancelled']));
                 foreach ($abs['consultants'] as $row) {
                     fputcsv($handle, CsvSanitizer::row([
-                        $row['name'], $row['total'], $row['delivery'], $row['surgical'],
+                        $row['name'], $row['total'], $row['delivery'], $row['surgical'], $row['urology'] ?? 0,
                         $row['medical'], $row['observation'], $row['discharged'], $row['active'], $row['cancelled'],
                     ]));
                 }
@@ -332,7 +341,7 @@ class ReportController extends Controller
                 fputcsv($handle, CsvSanitizer::row([
                     'S.No', 'Patient Name', 'Age', 'Sex', 'Contact', 'UHID', 'IP No', 'MRD No',
                     'Admission Date', 'Discharge Date', 'Stay Status', 'Stay Days',
-                    'Consultant', 'Department', 'Ward / Bed', 'Workflow', 'Format', 'Payment / Insurance',
+                    'Consultant', 'Department', 'Ward / Bed', 'Surgery Type / Workflow', 'Format', 'Payment / Insurance',
                     'Diagnosis', 'ICD Code', 'Procedure', 'Newborns',
                     'Admit Vitals', 'Discharge Vitals', 'Follow-Up / Review', 'MRD Incharge', 'Doc Status',
                 ]));
@@ -369,7 +378,7 @@ class ReportController extends Controller
                         $adm->consultant,
                         $adm->department,
                         $adm->ward_room_no,
-                        $adm->surgery_type,
+                        CompleteReportService::workflowLabel((string) $adm->surgery_type),
                         Admission::formatDisplayLabel($adm->format),
                         $adm->payment_summary,
                         $adm->diagnosis,

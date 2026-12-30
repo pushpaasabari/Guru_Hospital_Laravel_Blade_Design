@@ -48,6 +48,7 @@ class CompleteReportTest extends TestCase
             'department' => 'OBG',
             'format' => 'cmchistn',
             'surgery_type' => 'delivery',
+            'procedure_done' => 'LSCS',
             'payment_mode' => 'Insurance',
             'insurance_type' => 'CMCHISTN Govt Scheme',
             'mrd_incharge_name' => 'MRD Staff',
@@ -82,6 +83,7 @@ class CompleteReportTest extends TestCase
             'department' => 'Urology',
             'format' => 'private',
             'surgery_type' => 'urology',
+            'procedure_done' => 'URSL',
             'payment_mode' => 'Insurance',
             'status' => 'draft',
             'created_by' => $this->admin->id,
@@ -133,6 +135,7 @@ class CompleteReportTest extends TestCase
                 ->where('metrics.icd_coded_count', 1)
                 ->where('sectionCounts.active', 1)
                 ->where('sectionCounts.cancelled', 1)
+                ->has('abstract.procedures', 2)
                 ->has('records.data', 3)
             );
 
@@ -176,6 +179,8 @@ class CompleteReportTest extends TestCase
         $content = $both->streamedContent();
         $this->assertStringStartsWith("\xEF\xBB\xBF", $content);
         $this->assertStringContainsString('PART A: EXECUTIVE ABSTRACT', $content);
+        $this->assertStringContainsString('PROCEDURE / SURGERY DONE SUMMARY', $content);
+        $this->assertStringContainsString('Medical Case', $content);
         $this->assertStringContainsString('PART B: DETAILED CASE REGISTER', $content);
         $this->assertStringContainsString('MRS. DEVI', $content);
 

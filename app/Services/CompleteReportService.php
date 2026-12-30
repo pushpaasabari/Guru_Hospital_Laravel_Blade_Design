@@ -87,6 +87,7 @@ class CompleteReportService
         }
 
         $consultantMap = [];
+        $procedureMap = [];
         $trendBuckets = [];
 
         // Determine daily vs monthly trend granularity
@@ -186,6 +187,32 @@ class CompleteReportService
                 }
             }
 
+            // Procedure / Surgery Type summary (uses procedure_done, falling back to procedure_name)
+            $rawProcedure = trim((string) ($adm->procedure_done ?: $adm->procedure_name));
+            if ($rawProcedure !== '') {
+                $normProcedure = strtoupper(preg_replace('/\s+/', ' ', $rawProcedure) ?: $rawProcedure);
+                $procKey = $wfKey . '|' . $normProcedure;
+                if (!isset($procedureMap[$procKey])) {
+                    $procedureMap[$procKey] = [
+                        'name' => $normProcedure,
+                        'surgery_type' => $wfKey,
+                        'surgery_type_label' => self::workflowLabel($wfKey),
+                        'total' => 0,
+                        'discharged' => 0,
+                        'active' => 0,
+                        'cancelled' => 0,
+                    ];
+                }
+                $procedureMap[$procKey]['total']++;
+                if ($isCancelled) {
+                    $procedureMap[$procKey]['cancelled']++;
+                } elseif ($isDischarged) {
+                    $procedureMap[$procKey]['discharged']++;
+                } else {
+                    $procedureMap[$procKey]['active']++;
+                }
+            }
+
             // Consultant workload breakdown
             $docName = trim((string) ($adm->consultant ?: $adm->surgeon ?: 'Unassigned'));
             if ($docName === '') {
@@ -197,6 +224,7 @@ class CompleteReportService
                     'total' => 0,
                     'delivery' => 0,
                     'surgical' => 0,
+                    'urology' => 0,
                     'medical' => 0,
                     'observation' => 0,
                     'discharged' => 0,
@@ -207,7 +235,9 @@ class CompleteReportService
             $consultantMap[$docName]['total']++;
             if ($wfKey === Admission::WORKFLOW_DELIVERY) {
                 $consultantMap[$docName]['delivery']++;
-            } elseif (in_array($wfKey, Admission::SURGICAL_WORKFLOWS, true)) {
+            } elseif ($wfKey === Admission::WORKFLOW_UROLOGY) {
+                $consultantMap[$docName]['urology']++;
+            } elseif ($wfKey === Admission::WORKFLOW_SURGICAL) {
                 $consultantMap[$docName]['surgical']++;
             } elseif ($wfKey === Admission::WORKFLOW_MEDICAL) {
                 $consultantMap[$docName]['medical']++;
@@ -288,6 +318,12 @@ class CompleteReportService
 
         usort($consultantMap, fn (array $a, array $b) => $b['total'] <=> $a['total'] ?: strcmp($a['name'], $b['name']));
 
+        usort($procedureMap, fn (array $a, array $b) => $b['total'] <=> $a['total'] ?: strcmp($a['name'], $b['name']));
+        $procedures = array_values(array_map(
+            fn (array $row) => array_merge($row, ['pct' => $this->percentage($row['total'], $totalCases)]),
+            $procedureMap
+        ));
+
         $avgStayDays = $stayDaysCount > 0 ? round($stayDaysSum / $stayDaysCount, 1) : 0.0;
         $avgBirthWeight = count($birthWeights) > 0
             ? round(array_sum($birthWeights) / count($birthWeights), 2)
@@ -323,6 +359,7 @@ class CompleteReportService
             ],
             'abstract' => [
                 'workflows' => $workflows,
+                'procedures' => $procedures,
                 'formats' => $formats,
                 'payments' => $payments,
                 'statuses' => $statuses,
@@ -392,7 +429,7 @@ class CompleteReportService
         return $min->diffInDays($max) <= 62 ? 'day' : 'month';
     }
 
-    protected function workflowLabel(string $workflow): string
+    public static function workflowLabel(string $workflow): string
     {
         return match ($workflow) {
             Admission::WORKFLOW_DELIVERY => 'Delivery / Obstetric',
