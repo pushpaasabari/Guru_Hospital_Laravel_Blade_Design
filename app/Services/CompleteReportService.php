@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Admission;
+use App\Models\Newborn;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 
@@ -90,6 +91,26 @@ class CompleteReportService
         $procedureMap = [];
         $trendBuckets = [];
 
+        $deliveryService = app(DeliveryReportService::class);
+        $deliveryCategories = [];
+        foreach (['primi', 'g2', 'g3', 'g4', 'g5', 'mtp', 'other'] as $catKey) {
+            $deliveryCategories[$catKey] = [
+                'key' => $catKey,
+                'label' => DeliveryReportService::CATEGORY_LABELS[$catKey] ?? ucfirst($catKey),
+                'total' => 0,
+                'lscs' => 0,
+                'normal' => 0,
+                'mtp' => 0,
+                'other_mode' => 0,
+                'twins' => 0,
+                'babies' => 0,
+            ];
+        }
+        $deliveryModes = ['lscs' => 0, 'normal' => 0, 'mtp' => 0, 'other' => 0];
+        $deliveryTwinsCount = 0;
+        $deliveryRows = [];
+        $birthRows = [];
+
         // Determine daily vs monthly trend granularity
         $granularity = $this->resolveTrendGranularity($records, $dateFrom, $dateTo, $allDates, $tz);
 
@@ -164,27 +185,118 @@ class CompleteReportService
             }
             $statusCounts[$stKey]['total']++;
 
-            // Obstetric & newborn abstract
+            // Obstetric & newborn abstract + Delivery Report & Birth Register rows
+            $newborns = $adm->relationLoaded('newborns') ? $adm->newborns : collect();
+            $isObstetricCase = $wfKey === Admission::WORKFLOW_DELIVERY || $newborns->isNotEmpty();
             if ($wfKey === Admission::WORKFLOW_DELIVERY) {
                 $deliveryCount++;
             }
-            $newborns = $adm->relationLoaded('newborns') ? $adm->newborns : collect();
             if ($newborns->count() >= 2) {
                 $multipleBirthsCount++;
             }
+
+            $deliveryClass = null;
+            if ($isObstetricCase) {
+                $deliveryClass = $deliveryService->classifyAdmission($adm);
+                $catKey = isset($deliveryCategories[$deliveryClass['category']])
+                    ? $deliveryClass['category']
+                    : 'other';
+                $modeKey = isset($deliveryModes[$deliveryClass['delivery_mode']])
+                    ? $deliveryClass['delivery_mode']
+                    : 'other';
+
+                $deliveryCategories[$catKey]['total']++;
+                $deliveryModes[$modeKey]++;
+                if ($modeKey === 'lscs') {
+                    $deliveryCategories[$catKey]['lscs']++;
+                } elseif ($modeKey === 'normal') {
+                    $deliveryCategories[$catKey]['normal']++;
+                } elseif ($modeKey === 'mtp') {
+                    $deliveryCategories[$catKey]['mtp']++;
+                } else {
+                    $deliveryCategories[$catKey]['other_mode']++;
+                }
+                if ($deliveryClass['is_twins']) {
+                    $deliveryCategories[$catKey]['twins']++;
+                    $deliveryTwinsCount++;
+                }
+                $deliveryCategories[$catKey]['babies'] += $newborns->count();
+
+                $deliveryDt = $adm->procedure_at ?: $adm->admission_at;
+                $deliveryRows[] = [
+                    'admission_id' => $adm->id,
+                    'patient_name' => $adm->patient_name ?: '—',
+                    'age' => $adm->age,
+                    'uhid' => $adm->uhid ?: '',
+                    'ip_no' => $adm->ip_no ?: '',
+                    'mrd_no' => $adm->resolved_mrd_no ?: '',
+                    'contact' => $adm->contact ?: '',
+                    'admission_at' => $adm->admission_at?->toIso8601String(),
+                    'delivery_at' => $deliveryDt?->toIso8601String(),
+                    'discharge_at' => $adm->discharge_at?->toIso8601String(),
+                    'category' => $deliveryClass['category'],
+                    'category_label' => $deliveryClass['category_label'],
+                    'delivery_mode' => $deliveryClass['delivery_mode'],
+                    'delivery_mode_label' => $deliveryClass['delivery_mode_label'],
+                    'is_twins' => (bool) $deliveryClass['is_twins'],
+                    'is_mtp' => (bool) $deliveryClass['is_mtp'],
+                    'diagnosis' => $adm->diagnosis ?: '',
+                    'procedure_done' => $adm->procedure_done ?: ($adm->procedure_name ?: ''),
+                    'doctor' => $adm->surgeon ?: ($adm->consultant ?: '—'),
+                    'pediatrician' => $adm->pediatrician_name ?: '',
+                    'babies_count' => $newborns->count(),
+                    'status' => $adm->status ?: 'draft',
+                    'cancelled' => $isCancelled,
+                ];
+            }
+
             foreach ($newborns as $baby) {
                 $babiesTotal++;
                 $sex = strtolower(trim((string) $baby->sex));
                 if (in_array($sex, ['male', 'm', 'boy'], true)) {
                     $babiesMale++;
+                    $sexLabel = 'Boy';
                 } elseif (in_array($sex, ['female', 'f', 'girl'], true)) {
                     $babiesFemale++;
+                    $sexLabel = 'Girl';
                 } else {
                     $babiesOther++;
+                    $sexLabel = trim((string) ($baby->sex ?? '')) ?: 'Not Recorded';
                 }
                 if ($baby->birth_weight_kg !== null && (float) $baby->birth_weight_kg > 0) {
                     $birthWeights[] = (float) $baby->birth_weight_kg;
                 }
+
+                $birthRows[] = [
+                    'baby_id' => $baby->id,
+                    'admission_id' => $adm->id,
+                    'mother_name' => $adm->patient_name ?: '—',
+                    'mother_age' => $adm->age,
+                    'uhid' => $adm->uhid ?: '',
+                    'ip_no' => $adm->ip_no ?: '',
+                    'mrd_no' => $adm->resolved_mrd_no ?: '',
+                    'contact' => $adm->contact ?: '',
+                    'category_label' => $deliveryClass['category_label'] ?? 'Delivery',
+                    'delivery_mode_label' => $deliveryClass['delivery_mode_label'] ?? 'Delivery',
+                    'is_twins' => (bool) ($deliveryClass['is_twins'] ?? ($newborns->count() >= 2)),
+                    'sex' => $baby->sex ?: '',
+                    'sex_label' => $sexLabel,
+                    'birth_at' => $baby->birth_at?->toIso8601String(),
+                    'birth_weight_kg' => $baby->birth_weight_kg,
+                    'discharge_weight_kg' => $baby->discharge_weight_kg,
+                    'apgar_1_min' => $baby->apgar_1_min,
+                    'apgar_5_min' => $baby->apgar_5_min,
+                    'birth_vaccines_text' => Newborn::formatBirthVaccinesText(
+                        $baby->birth_vaccines,
+                        $baby->vaccine_dates,
+                        $baby->vaccine_date
+                    ),
+                    'neonatal_care' => $baby->neonatal_care ?: '',
+                    'notes' => $baby->notes ?: '',
+                    'doctor' => $adm->surgeon ?: ($adm->consultant ?: '—'),
+                    'pediatrician' => $adm->pediatrician_name ?: '',
+                    'status' => $adm->status ?: 'draft',
+                ];
             }
 
             // Procedure / Surgery Type summary (uses procedure_done, falling back to procedure_name)
@@ -329,6 +441,9 @@ class CompleteReportService
             ? round(array_sum($birthWeights) / count($birthWeights), 2)
             : 0.0;
 
+        usort($deliveryRows, fn (array $a, array $b) => strcmp((string) ($b['delivery_at'] ?: $b['admission_at']), (string) ($a['delivery_at'] ?: $a['admission_at'])));
+        usort($birthRows, fn (array $a, array $b) => strcmp((string) ($b['birth_at'] ?? ''), (string) ($a['birth_at'] ?? '')));
+
         $surgicalTotal = $workflowCounts[Admission::WORKFLOW_SURGICAL]['total']
             + $workflowCounts[Admission::WORKFLOW_UROLOGY]['total'];
 
@@ -373,6 +488,19 @@ class CompleteReportService
                     'multiple_births_count' => $multipleBirthsCount,
                     'avg_birth_weight_kg' => $avgBirthWeight,
                 ],
+                'delivery_summary' => [
+                    'total_deliveries' => count($deliveryRows),
+                    'categories' => array_values($deliveryCategories),
+                    'modes' => $deliveryModes,
+                    'twins_count' => $deliveryTwinsCount,
+                    'total_babies' => $babiesTotal,
+                    'male_babies' => $babiesMale,
+                    'female_babies' => $babiesFemale,
+                    'other_babies' => $babiesOther,
+                    'avg_birth_weight_kg' => $avgBirthWeight,
+                ],
+                'delivery_rows' => $deliveryRows,
+                'birth_rows' => $birthRows,
                 'trends' => [
                     'granularity' => $granularity,
                     'label' => $granularity === 'day' ? 'Daily Admission Trend' : 'Monthly Admission Trend',

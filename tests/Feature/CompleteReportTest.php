@@ -62,12 +62,19 @@ class CompleteReportTest extends TestCase
             'sex' => 'Male',
             'birth_at' => '2026-12-05 14:20:00',
             'birth_weight_kg' => 3.10,
+            'discharge_weight_kg' => 3.05,
+            'apgar_1_min' => '8',
+            'apgar_5_min' => '9',
+            'birth_vaccines' => ['Vitamin K', 'BCG'],
+            'vaccine_date' => '2026-12-06',
         ]);
         Newborn::create([
             'admission_id' => $delivery->id,
             'sex' => 'Female',
             'birth_at' => '2026-12-05 14:25:00',
             'birth_weight_kg' => 2.90,
+            'apgar_1_min' => '8',
+            'apgar_5_min' => '9',
         ]);
 
         Admission::create([
@@ -136,6 +143,14 @@ class CompleteReportTest extends TestCase
                 ->where('sectionCounts.active', 1)
                 ->where('sectionCounts.cancelled', 1)
                 ->has('abstract.procedures', 2)
+                ->where('abstract.delivery_summary.total_deliveries', 1)
+                ->where('abstract.delivery_summary.modes.lscs', 1)
+                ->where('abstract.delivery_summary.twins_count', 1)
+                ->where('abstract.delivery_summary.total_babies', 2)
+                ->has('abstract.delivery_rows', 1)
+                ->where('abstract.delivery_rows.0.category_label', 'G2')
+                ->where('abstract.delivery_rows.0.delivery_mode_label', 'LSCS')
+                ->has('abstract.birth_rows', 2)
                 ->has('records.data', 3)
             );
 
@@ -156,16 +171,27 @@ class CompleteReportTest extends TestCase
 
     public function test_complete_report_csv_exports_abstract_and_detailed_sections(): void
     {
-        Admission::create([
+        $adm = Admission::create([
             'patient_name' => 'MRS. DEVI',
             'uhid' => 'GH-CSV-01',
             'ip_no' => 'IP-CSV-01',
             'admission_at' => '2026-12-10 09:00:00',
-            'diagnosis' => 'VIRAL FEVER',
+            'diagnosis' => 'PRIMI | TERM PREGNANCY',
+            'procedure_done' => 'NORMAL DELIVERY',
             'format' => 'general',
-            'surgery_type' => 'medical',
+            'surgery_type' => 'delivery',
             'status' => 'draft',
             'created_by' => $this->admin->id,
+        ]);
+        Newborn::create([
+            'admission_id' => $adm->id,
+            'sex' => 'Female',
+            'birth_at' => '2026-12-10 15:30:00',
+            'birth_weight_kg' => 3.00,
+            'apgar_1_min' => '8',
+            'apgar_5_min' => '9',
+            'birth_vaccines' => ['Vitamin K', 'OPV'],
+            'vaccine_date' => '2026-12-10',
         ]);
 
         // Both mode
@@ -180,8 +206,12 @@ class CompleteReportTest extends TestCase
         $this->assertStringStartsWith("\xEF\xBB\xBF", $content);
         $this->assertStringContainsString('PART A: EXECUTIVE ABSTRACT', $content);
         $this->assertStringContainsString('PROCEDURE / SURGERY DONE SUMMARY', $content);
-        $this->assertStringContainsString('Medical Case', $content);
+        $this->assertStringContainsString('DELIVERY & OBSTETRIC CATEGORY SUMMARY', $content);
+        $this->assertStringContainsString('Delivery / Obstetric', $content);
         $this->assertStringContainsString('PART B: DETAILED CASE REGISTER', $content);
+        $this->assertStringContainsString('PART C: DELIVERY REPORT', $content);
+        $this->assertStringContainsString('PART D: BIRTH DETAILS REGISTER', $content);
+        $this->assertStringContainsString('Vitamin K, OPV', $content);
         $this->assertStringContainsString('MRS. DEVI', $content);
 
         // Abstract only omits Part B

@@ -32,6 +32,9 @@
     $statuses = $abstract['statuses'] ?? [];
     $consultants = $abstract['consultants'] ?? [];
     $obstetric = $abstract['obstetric'] ?? [];
+    $deliverySummary = $abstract['delivery_summary'] ?? [];
+    $deliveryRows = $abstract['delivery_rows'] ?? [];
+    $birthRows = $abstract['birth_rows'] ?? [];
     $trends = $abstract['trends'] ?? ['label' => 'Admission Trend', 'rows' => []];
 @endphp
 <!DOCTYPE html>
@@ -526,6 +529,50 @@
                 </tbody>
             </table>
         </div>
+
+        <div class="summary-box" style="margin-bottom:10px;">
+            <div class="summary-box-title">8. Delivery &amp; Obstetric Report Summary (Primi / G2–G5 / MTP / Twins)</div>
+            <table class="sum-table">
+                <thead>
+                    <tr>
+                        <th>Category</th>
+                        <th class="num">Total</th>
+                        <th class="num">LSCS</th>
+                        <th class="num">Normal</th>
+                        <th class="num">MTP</th>
+                        <th class="num">Other</th>
+                        <th class="num">Twins</th>
+                        <th class="num">Babies</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach($deliverySummary['categories'] ?? [] as $cat)
+                        <tr>
+                            <td><strong>{{ $cat['label'] }}</strong></td>
+                            <td class="num"><strong>{{ $cat['total'] }}</strong></td>
+                            <td class="num">{{ $cat['lscs'] }}</td>
+                            <td class="num">{{ $cat['normal'] }}</td>
+                            <td class="num">{{ $cat['mtp'] }}</td>
+                            <td class="num">{{ $cat['other_mode'] }}</td>
+                            <td class="num">{{ $cat['twins'] }}</td>
+                            <td class="num">{{ $cat['babies'] }}</td>
+                        </tr>
+                    @endforeach
+                    <tr style="background:#fdf2f8;">
+                        <td colspan="8" style="font-size:{{ !empty($isPdf) ? '7pt' : '10px' }}; color:#831843;">
+                            <strong>Totals:</strong>
+                            {{ $deliverySummary['total_deliveries'] ?? 0 }} Deliveries &bull;
+                            LSCS: {{ $deliverySummary['modes']['lscs'] ?? 0 }} &bull;
+                            Normal: {{ $deliverySummary['modes']['normal'] ?? 0 }} &bull;
+                            MTP: {{ $deliverySummary['modes']['mtp'] ?? 0 }} &bull;
+                            Twins: {{ $deliverySummary['twins_count'] ?? 0 }} &bull;
+                            Babies: {{ $deliverySummary['total_babies'] ?? 0 }} (Boy: {{ $deliverySummary['male_babies'] ?? 0 }}, Girl: {{ $deliverySummary['female_babies'] ?? 0 }}) &bull;
+                            Avg Birth Wt: {{ number_format((float) ($deliverySummary['avg_birth_weight_kg'] ?? 0), 2) }} kg
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
     @endif
 
     @if($showDetailed)
@@ -658,6 +705,145 @@
                 </tbody>
             </table>
         </div>
+
+        @if(in_array($section, ['all', 'delivery'], true))
+            <div class="page-break">
+                <div class="part-banner">Part C — Delivery Report ({{ count($deliveryRows) }} {{ count($deliveryRows) === 1 ? 'Delivery' : 'Deliveries' }})</div>
+                <table class="rep-table">
+                    <thead>
+                        <tr>
+                            <th style="width:3%;">#</th>
+                            <th style="width:16%;">Mother / Identifiers</th>
+                            <th style="width:14%;">Admission / Delivery</th>
+                            <th style="width:13%;">Category / Mode</th>
+                            <th style="width:22%;">Diagnosis / Procedure</th>
+                            <th style="width:16%;">Obstetrician / Pediatrician</th>
+                            <th style="width:8%;">Babies</th>
+                            <th style="width:8%;">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($deliveryRows as $idx => $dr)
+                            <tr>
+                                <td>{{ $idx + 1 }}</td>
+                                <td>
+                                    <div class="pt-name">{{ $dr['patient_name'] }}</div>
+                                    <div class="meta-line">{{ $dr['age'] ? $dr['age'] . ' Yrs' : '—' }}@if($dr['contact']) &bull; {{ $dr['contact'] }}@endif</div>
+                                    <div class="meta-line"><span class="mono">{{ $dr['uhid'] }}</span> &bull; <span class="mono">{{ $dr['ip_no'] }}</span></div>
+                                </td>
+                                <td>
+                                    <div class="meta-line"><strong>Del:</strong> {{ $dr['delivery_at'] ? \Carbon\Carbon::parse($dr['delivery_at'])->format('d.m.Y h:i A') : '—' }}</div>
+                                    <div class="meta-line"><strong>Adm:</strong> {{ $dr['admission_at'] ? \Carbon\Carbon::parse($dr['admission_at'])->format('d.m.Y') : '—' }}</div>
+                                    @if($dr['discharge_at'])
+                                        <div class="meta-line"><strong>Disch:</strong> {{ \Carbon\Carbon::parse($dr['discharge_at'])->format('d.m.Y') }}</div>
+                                    @endif
+                                </td>
+                                <td>
+                                    <span class="badge badge-disch">{{ $dr['category_label'] }}</span>
+                                    <span class="badge badge-neutral">{{ $dr['delivery_mode_label'] }}</span>
+                                    @if($dr['is_twins'])
+                                        <span class="badge badge-active">Twins</span>
+                                    @endif
+                                </td>
+                                <td>
+                                    <div>{{ $dr['diagnosis'] ?: '—' }}</div>
+                                    @if($dr['procedure_done'])
+                                        <div class="meta-line"><strong>Proc:</strong> {{ $dr['procedure_done'] }}</div>
+                                    @endif
+                                </td>
+                                <td>
+                                    <div><strong>{{ $dr['doctor'] }}</strong></div>
+                                    @if($dr['pediatrician'])
+                                        <div class="meta-line">Ped: {{ $dr['pediatrician'] }}</div>
+                                    @endif
+                                </td>
+                                <td><strong>{{ $dr['babies_count'] }}</strong></td>
+                                <td>
+                                    @if($dr['cancelled'])
+                                        <span class="badge badge-cancel">Cancelled</span>
+                                    @else
+                                        <span class="badge badge-neutral">{{ str_replace('_', ' ', (string) $dr['status']) }}</span>
+                                    @endif
+                                </td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="8" style="text-align:center; padding:14px; color:#64748b;">No delivery cases for the selected period.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+
+            <div style="margin-top:16px; {{ !empty($isPdf) && count($birthRows) > 0 ? 'page-break-inside: avoid;' : '' }}">
+                <div class="part-banner">Part D — Birth Details Register ({{ count($birthRows) }} {{ count($birthRows) === 1 ? 'Baby' : 'Babies' }})</div>
+                <table class="rep-table">
+                    <thead>
+                        <tr>
+                            <th style="width:3%;">#</th>
+                            <th style="width:12%;">Baby Sex / Weight</th>
+                            <th style="width:13%;">Birth Date &amp; Time</th>
+                            <th style="width:18%;">Mother Details</th>
+                            <th style="width:12%;">Mode / Category</th>
+                            <th style="width:10%;">APGAR (1/5)</th>
+                            <th style="width:16%;">Birth Vaccines / Care</th>
+                            <th style="width:16%;">Obstetrician / Pediatrician</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($birthRows as $idx => $br)
+                            @php
+                                $badgeCls = $br['sex_label'] === 'Boy' ? 'badge-disch' : ($br['sex_label'] === 'Girl' ? 'badge-cancel' : 'badge-neutral');
+                            @endphp
+                            <tr>
+                                <td>{{ $idx + 1 }}</td>
+                                <td>
+                                    <span class="badge {{ $badgeCls }}">{{ $br['sex_label'] }}</span>
+                                    @if($br['is_twins'])
+                                        <span class="badge badge-active">Twins</span>
+                                    @endif
+                                    <div class="meta-line"><strong>Birth:</strong> {{ $br['birth_weight_kg'] !== null ? number_format((float) $br['birth_weight_kg'], 2) . ' kg' : '—' }}</div>
+                                    @if($br['discharge_weight_kg'] !== null)
+                                        <div class="meta-line"><strong>Disch:</strong> {{ number_format((float) $br['discharge_weight_kg'], 2) . ' kg' }}</div>
+                                    @endif
+                                </td>
+                                <td>{{ $br['birth_at'] ? \Carbon\Carbon::parse($br['birth_at'])->format('d.m.Y h:i A') : '—' }}</td>
+                                <td>
+                                    <div class="pt-name">{{ $br['mother_name'] }}</div>
+                                    <div class="meta-line">{{ $br['mother_age'] ? $br['mother_age'] . ' Yrs' : '—' }}@if($br['contact']) &bull; {{ $br['contact'] }}@endif</div>
+                                    <div class="meta-line"><span class="mono">{{ $br['uhid'] }}</span> &bull; <span class="mono">{{ $br['ip_no'] }}</span></div>
+                                </td>
+                                <td>
+                                    <div class="meta-line"><strong>{{ $br['category_label'] }}</strong></div>
+                                    <div class="meta-line">{{ $br['delivery_mode_label'] }}</div>
+                                </td>
+                                <td>{{ ($br['apgar_1_min'] || $br['apgar_5_min']) ? (($br['apgar_1_min'] ?: '—') . ' / ' . ($br['apgar_5_min'] ?: '—')) : '—' }}</td>
+                                <td>
+                                    @if($br['birth_vaccines_text'])
+                                        <div class="meta-line">{{ $br['birth_vaccines_text'] }}</div>
+                                    @endif
+                                    @if($br['neonatal_care'])
+                                        <div class="meta-line">{{ $br['neonatal_care'] }}</div>
+                                    @endif
+                                    @if($br['notes'])
+                                        <div class="meta-line">{{ $br['notes'] }}</div>
+                                    @endif
+                                    @if(!$br['birth_vaccines_text'] && !$br['neonatal_care'] && !$br['notes'])
+                                        <span class="meta-line">—</span>
+                                    @endif
+                                </td>
+                                <td>
+                                    <div><strong>{{ $br['doctor'] }}</strong></div>
+                                    @if($br['pediatrician'])
+                                        <div class="meta-line">Ped: {{ $br['pediatrician'] }}</div>
+                                    @endif
+                                </td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="8" style="text-align:center; padding:14px; color:#64748b;">No newborn birth records for the selected period.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        @endif
     @endif
 
     <div class="footer-bar">

@@ -299,6 +299,16 @@ class ReportController extends Controller
                 }
                 fputcsv($handle, []);
 
+                $delSum = $abs['delivery_summary'] ?? [];
+                fputcsv($handle, CsvSanitizer::row(['DELIVERY & OBSTETRIC CATEGORY SUMMARY', 'Total', 'LSCS', 'Normal', 'MTP', 'Other Mode', 'Twins', 'Babies']));
+                foreach ($delSum['categories'] ?? [] as $row) {
+                    fputcsv($handle, CsvSanitizer::row([
+                        $row['label'], $row['total'], $row['lscs'], $row['normal'],
+                        $row['mtp'], $row['other_mode'], $row['twins'], $row['babies'],
+                    ]));
+                }
+                fputcsv($handle, []);
+
                 fputcsv($handle, CsvSanitizer::row(['DISCHARGE SUMMARY FORMAT BREAKDOWN', 'Total', '% Share']));
                 foreach ($abs['formats'] as $row) {
                     fputcsv($handle, CsvSanitizer::row([$row['label'], $row['total'], $row['pct'] . '%']));
@@ -391,6 +401,78 @@ class ReportController extends Controller
                         $adm->mrd_incharge_name,
                         $adm->status,
                     ]));
+                }
+
+                if (in_array($section, ['all', 'delivery'], true)) {
+                    $abs = $reportData['abstract'];
+                    $deliveryRows = $abs['delivery_rows'] ?? [];
+                    $birthRows = $abs['birth_rows'] ?? [];
+
+                    fputcsv($handle, []);
+                    fputcsv($handle, CsvSanitizer::row(['=== PART C: DELIVERY REPORT (PRIMI / G2-G5 / MTP / TWINS) ===', 'Rows: ' . count($deliveryRows)]));
+                    fputcsv($handle, CsvSanitizer::row([
+                        'S.No', 'Mother Name', 'Age', 'UHID', 'IP No', 'MRD No', 'Contact',
+                        'Admission Date', 'Delivery Date', 'Discharge Date',
+                        'Category', 'Delivery Mode', 'Twins', 'Babies Count',
+                        'Diagnosis', 'Procedure Done', 'Obstetrician', 'Pediatrician', 'Status',
+                    ]));
+                    foreach ($deliveryRows as $idx => $dr) {
+                        fputcsv($handle, CsvSanitizer::row([
+                            $idx + 1,
+                            $dr['patient_name'],
+                            $dr['age'],
+                            $dr['uhid'],
+                            $dr['ip_no'],
+                            $dr['mrd_no'],
+                            $dr['contact'],
+                            $dr['admission_at'] ? Carbon::parse($dr['admission_at'])->format('d.m.Y h:i A') : '',
+                            $dr['delivery_at'] ? Carbon::parse($dr['delivery_at'])->format('d.m.Y h:i A') : '',
+                            $dr['discharge_at'] ? Carbon::parse($dr['discharge_at'])->format('d.m.Y h:i A') : '',
+                            $dr['category_label'],
+                            $dr['delivery_mode_label'],
+                            $dr['is_twins'] ? 'Yes' : 'No',
+                            $dr['babies_count'],
+                            $dr['diagnosis'],
+                            $dr['procedure_done'],
+                            $dr['doctor'],
+                            $dr['pediatrician'],
+                            $dr['cancelled'] ? 'Cancelled' : $dr['status'],
+                        ]));
+                    }
+
+                    fputcsv($handle, []);
+                    fputcsv($handle, CsvSanitizer::row(['=== PART D: BIRTH DETAILS REGISTER (NEWBORN LIST) ===', 'Rows: ' . count($birthRows)]));
+                    fputcsv($handle, CsvSanitizer::row([
+                        'S.No', 'Baby Sex', 'Birth Date & Time', 'Birth Weight (kg)', 'Discharge Weight (kg)',
+                        'APGAR 1 Min', 'APGAR 5 Min', 'Birth Vaccines', 'Neonatal Care', 'Notes',
+                        'Mother Name', 'Mother Age', 'UHID', 'IP No', 'MRD No', 'Contact',
+                        'Category', 'Delivery Mode', 'Twins', 'Obstetrician', 'Pediatrician',
+                    ]));
+                    foreach ($birthRows as $idx => $br) {
+                        fputcsv($handle, CsvSanitizer::row([
+                            $idx + 1,
+                            $br['sex_label'],
+                            $br['birth_at'] ? Carbon::parse($br['birth_at'])->format('d.m.Y h:i A') : '',
+                            $br['birth_weight_kg'] !== null ? number_format((float) $br['birth_weight_kg'], 2) : '',
+                            $br['discharge_weight_kg'] !== null ? number_format((float) $br['discharge_weight_kg'], 2) : '',
+                            $br['apgar_1_min'],
+                            $br['apgar_5_min'],
+                            $br['birth_vaccines_text'],
+                            $br['neonatal_care'],
+                            $br['notes'],
+                            $br['mother_name'],
+                            $br['mother_age'],
+                            $br['uhid'],
+                            $br['ip_no'],
+                            $br['mrd_no'],
+                            $br['contact'],
+                            $br['category_label'],
+                            $br['delivery_mode_label'],
+                            $br['is_twins'] ? 'Yes' : 'No',
+                            $br['doctor'],
+                            $br['pediatrician'],
+                        ]));
+                    }
                 }
             }
 

@@ -122,6 +122,78 @@ interface Props {
       multiple_births_count: number;
       avg_birth_weight_kg: number;
     };
+    delivery_summary: {
+      total_deliveries: number;
+      categories: Array<{
+        key: string;
+        label: string;
+        total: number;
+        lscs: number;
+        normal: number;
+        mtp: number;
+        other_mode: number;
+        twins: number;
+        babies: number;
+      }>;
+      modes: { lscs: number; normal: number; mtp: number; other: number };
+      twins_count: number;
+      total_babies: number;
+      male_babies: number;
+      female_babies: number;
+      other_babies: number;
+      avg_birth_weight_kg: number;
+    };
+    delivery_rows: Array<{
+      admission_id: number;
+      patient_name: string;
+      age?: string | null;
+      uhid: string;
+      ip_no: string;
+      mrd_no: string;
+      contact: string;
+      admission_at?: string | null;
+      delivery_at?: string | null;
+      discharge_at?: string | null;
+      category: string;
+      category_label: string;
+      delivery_mode: string;
+      delivery_mode_label: string;
+      is_twins: boolean;
+      is_mtp: boolean;
+      diagnosis: string;
+      procedure_done: string;
+      doctor: string;
+      pediatrician: string;
+      babies_count: number;
+      status: string;
+      cancelled: boolean;
+    }>;
+    birth_rows: Array<{
+      baby_id: number;
+      admission_id: number;
+      mother_name: string;
+      mother_age?: string | null;
+      uhid: string;
+      ip_no: string;
+      mrd_no: string;
+      contact: string;
+      category_label: string;
+      delivery_mode_label: string;
+      is_twins: boolean;
+      sex: string;
+      sex_label: string;
+      birth_at?: string | null;
+      birth_weight_kg?: number | null;
+      discharge_weight_kg?: number | null;
+      apgar_1_min?: string | number | null;
+      apgar_5_min?: string | number | null;
+      birth_vaccines_text: string;
+      neonatal_care: string;
+      notes: string;
+      doctor: string;
+      pediatrician: string;
+      status: string;
+    }>;
     trends: {
       granularity: 'day' | 'month';
       label: string;
@@ -901,6 +973,70 @@ export default function CompleteReport({
                 </div>
               </div>
             </div>
+
+            {/* 8. Delivery & Obstetric Report Summary */}
+            <div className="col-12">
+              <div className="card border-0 shadow-sm">
+                <div className="card-header bg-white py-2 fw-bold small text-dark d-flex flex-wrap justify-content-between align-items-center gap-2">
+                  <span>8. Delivery &amp; Obstetric Report Summary (Primi / G2–G5 / MTP / Twins)</span>
+                  <div className="d-flex flex-wrap gap-1 fw-normal">
+                    <span className="badge bg-primary-subtle text-primary border border-primary-subtle">
+                      LSCS: {abstract.delivery_summary?.modes?.lscs ?? 0}
+                    </span>
+                    <span className="badge bg-success-subtle text-success border border-success-subtle">
+                      Normal: {abstract.delivery_summary?.modes?.normal ?? 0}
+                    </span>
+                    <span className="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">
+                      MTP: {abstract.delivery_summary?.modes?.mtp ?? 0}
+                    </span>
+                    <span className="badge bg-info-subtle text-info-emphasis border border-info-subtle">
+                      Twins: {abstract.delivery_summary?.twins_count ?? 0}
+                    </span>
+                    <span className="badge bg-light text-dark border">
+                      Babies: {abstract.delivery_summary?.total_babies ?? 0} (
+                      {abstract.delivery_summary?.male_babies ?? 0}M /{' '}
+                      {abstract.delivery_summary?.female_babies ?? 0}F)
+                    </span>
+                  </div>
+                </div>
+                <div className="table-responsive">
+                  <table className="table table-sm table-hover align-middle mb-0 small">
+                    <thead className="table-light">
+                      <tr>
+                        <th>Category</th>
+                        <th className="text-end">Total</th>
+                        <th className="text-end">LSCS</th>
+                        <th className="text-end">Normal</th>
+                        <th className="text-end">MTP</th>
+                        <th className="text-end">Other Mode</th>
+                        <th className="text-end">Twins</th>
+                        <th className="text-end">Babies</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(abstract.delivery_summary?.categories || []).map((cat) => (
+                        <tr key={cat.key}>
+                          <td className="fw-semibold">{cat.label}</td>
+                          <td className="text-end fw-bold">{cat.total}</td>
+                          <td className="text-end">{cat.lscs}</td>
+                          <td className="text-end">{cat.normal}</td>
+                          <td className="text-end">{cat.mtp}</td>
+                          <td className="text-end">{cat.other_mode}</td>
+                          <td className="text-end">{cat.twins}</td>
+                          <td className="text-end">{cat.babies}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="card-footer bg-light-subtle small text-muted py-2">
+                  Average Newborn Birth Weight:{' '}
+                  <strong className="text-dark">
+                    {Number(abstract.delivery_summary?.avg_birth_weight_kg || 0).toFixed(2)} kg
+                  </strong>
+                </div>
+              </div>
+            </div>
           </div>
         </section>
       )}
@@ -1099,6 +1235,249 @@ export default function CompleteReport({
             </div>
             <Pagination links={records.links} />
           </div>
+
+          {(section === 'all' || section === 'delivery') && (
+            <>
+              {/* PART C: DELIVERY REPORT */}
+              <div className="mt-4">
+                <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                  <h2 className="h6 fw-bold text-uppercase text-primary mb-0" style={{ letterSpacing: '0.04em' }}>
+                    <i className="bi bi-clipboard2-heart me-2"></i>Part C — Delivery Report ({(abstract.delivery_rows || []).length}{' '}
+                    {(abstract.delivery_rows || []).length === 1 ? 'delivery' : 'deliveries'})
+                  </h2>
+                </div>
+                <div className="card border-0 shadow-sm overflow-hidden">
+                  <div className="table-responsive">
+                    <table className="table table-hover align-middle mb-0 small">
+                      <thead className="table-light text-muted text-uppercase" style={{ fontSize: '0.7rem' }}>
+                        <tr>
+                          <th className="ps-3">#</th>
+                          <th>Mother / Identifiers</th>
+                          <th>Admission / Delivery</th>
+                          <th>Category / Mode</th>
+                          <th>Diagnosis / Procedure</th>
+                          <th>Obstetrician / Pediatrician</th>
+                          <th className="text-end">Babies</th>
+                          <th>Status</th>
+                          <th className="text-end pe-3">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {(abstract.delivery_rows || []).length === 0 ? (
+                          <tr>
+                            <td colSpan={9} className="text-center py-4 text-muted">
+                              No delivery cases for the selected period.
+                            </td>
+                          </tr>
+                        ) : (
+                          abstract.delivery_rows.map((dr, idx) => (
+                            <tr key={`del-${dr.admission_id}`}>
+                              <td className="ps-3 text-muted">{idx + 1}</td>
+                              <td>
+                                <div className="fw-bold text-dark">{dr.patient_name}</div>
+                                <div className="text-muted" style={{ fontSize: '0.73rem' }}>
+                                  {dr.age ? `${dr.age} Yrs` : '—'}
+                                  {dr.contact ? ` • ${dr.contact}` : ''}
+                                </div>
+                                <div className="font-monospace" style={{ fontSize: '0.72rem' }}>
+                                  {dr.uhid} &bull; {dr.ip_no}
+                                </div>
+                              </td>
+                              <td>
+                                <div>{dr.delivery_at ? formatDateTime(dr.delivery_at) : '—'}</div>
+                                <div className="text-muted" style={{ fontSize: '0.72rem' }}>
+                                  Adm: {dr.admission_at ? formatDate(dr.admission_at) : '—'}
+                                  {dr.discharge_at ? ` • Disch: ${formatDate(dr.discharge_at)}` : ''}
+                                </div>
+                              </td>
+                              <td>
+                                <div className="d-flex flex-wrap gap-1">
+                                  <span className="badge bg-primary-subtle text-primary border border-primary-subtle">
+                                    {dr.category_label}
+                                  </span>
+                                  <span className="badge bg-light text-dark border">
+                                    {dr.delivery_mode_label}
+                                  </span>
+                                  {dr.is_twins && (
+                                    <span className="badge bg-success-subtle text-success border border-success-subtle">
+                                      Twins
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
+                              <td style={{ maxWidth: 260 }}>
+                                <div>{dr.diagnosis || '—'}</div>
+                                {dr.procedure_done && (
+                                  <div className="text-muted" style={{ fontSize: '0.72rem' }}>
+                                    Proc: {dr.procedure_done}
+                                  </div>
+                                )}
+                              </td>
+                              <td>
+                                <div className="fw-semibold">{dr.doctor}</div>
+                                {dr.pediatrician && (
+                                  <div className="text-muted" style={{ fontSize: '0.72rem' }}>
+                                    Ped: {dr.pediatrician}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="text-end fw-bold">{dr.babies_count}</td>
+                              <td>
+                                {dr.cancelled ? (
+                                  <span className="badge bg-danger-subtle text-danger border border-danger-subtle">
+                                    Cancelled
+                                  </span>
+                                ) : (
+                                  <span className="badge bg-light text-dark border text-uppercase" style={{ fontSize: '0.68rem' }}>
+                                    {dr.status.replace(/_/g, ' ')}
+                                  </span>
+                                )}
+                              </td>
+                              <td className="text-end pe-3">
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-outline-primary py-0 px-2"
+                                  onClick={() => openDocumentPreview(dr.admission_id)}
+                                  title="Preview Document Pack"
+                                >
+                                  <i className="bi bi-file-earmark-text"></i>
+                                </button>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+
+              {/* PART D: BIRTH DETAILS REGISTER */}
+              <div className="mt-4">
+                <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                  <h2 className="h6 fw-bold text-uppercase text-primary mb-0" style={{ letterSpacing: '0.04em' }}>
+                    <i className="bi bi-gender-ambiguous me-2"></i>Part D — Birth Details Register ({(abstract.birth_rows || []).length}{' '}
+                    {(abstract.birth_rows || []).length === 1 ? 'baby' : 'babies'})
+                  </h2>
+                </div>
+                <div className="card border-0 shadow-sm overflow-hidden">
+                  <div className="table-responsive">
+                    <table className="table table-hover align-middle mb-0 small">
+                      <thead className="table-light text-muted text-uppercase" style={{ fontSize: '0.7rem' }}>
+                        <tr>
+                          <th className="ps-3">#</th>
+                          <th>Baby Sex / Weight</th>
+                          <th>Birth Date &amp; Time</th>
+                          <th>Mother Details</th>
+                          <th>Category / Mode</th>
+                          <th>APGAR (1/5)</th>
+                          <th>Birth Vaccines / Care</th>
+                          <th>Obstetrician / Pediatrician</th>
+                          <th className="text-end pe-3">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {(abstract.birth_rows || []).length === 0 ? (
+                          <tr>
+                            <td colSpan={9} className="text-center py-4 text-muted">
+                              No newborn birth records for the selected period.
+                            </td>
+                          </tr>
+                        ) : (
+                          abstract.birth_rows.map((br, idx) => (
+                            <tr key={`baby-${br.baby_id}-${idx}`}>
+                              <td className="ps-3 text-muted">{idx + 1}</td>
+                              <td>
+                                <div className="d-flex flex-wrap gap-1 mb-1">
+                                  <span
+                                    className={`badge border ${
+                                      br.sex_label === 'Boy'
+                                        ? 'bg-primary-subtle text-primary border-primary-subtle'
+                                        : br.sex_label === 'Girl'
+                                        ? 'bg-danger-subtle text-danger border-danger-subtle'
+                                        : 'bg-light text-dark'
+                                    }`}
+                                  >
+                                    {br.sex_label}
+                                  </span>
+                                  {br.is_twins && (
+                                    <span className="badge bg-success-subtle text-success border border-success-subtle">
+                                      Twins
+                                    </span>
+                                  )}
+                                </div>
+                                <div style={{ fontSize: '0.73rem' }}>
+                                  Birth:{' '}
+                                  <strong>
+                                    {br.birth_weight_kg != null
+                                      ? `${Number(br.birth_weight_kg).toFixed(2)} kg`
+                                      : '—'}
+                                  </strong>
+                                </div>
+                                {br.discharge_weight_kg != null && (
+                                  <div className="text-muted" style={{ fontSize: '0.72rem' }}>
+                                    Disch: {Number(br.discharge_weight_kg).toFixed(2)} kg
+                                  </div>
+                                )}
+                              </td>
+                              <td>{br.birth_at ? formatDateTime(br.birth_at) : '—'}</td>
+                              <td>
+                                <div className="fw-bold text-dark">{br.mother_name}</div>
+                                <div className="text-muted" style={{ fontSize: '0.73rem' }}>
+                                  {br.mother_age ? `${br.mother_age} Yrs` : '—'}
+                                  {br.contact ? ` • ${br.contact}` : ''}
+                                </div>
+                                <div className="font-monospace" style={{ fontSize: '0.72rem' }}>
+                                  {br.uhid} &bull; {br.ip_no}
+                                </div>
+                              </td>
+                              <td>
+                                <div className="fw-semibold">{br.category_label}</div>
+                                <div className="text-muted" style={{ fontSize: '0.72rem' }}>
+                                  {br.delivery_mode_label}
+                                </div>
+                              </td>
+                              <td>
+                                {br.apgar_1_min || br.apgar_5_min
+                                  ? `${br.apgar_1_min || '—'} / ${br.apgar_5_min || '—'}`
+                                  : '—'}
+                              </td>
+                              <td style={{ maxWidth: 220, fontSize: '0.73rem' }}>
+                                {br.birth_vaccines_text && <div>{br.birth_vaccines_text}</div>}
+                                {br.neonatal_care && <div className="text-muted">{br.neonatal_care}</div>}
+                                {br.notes && <div className="text-muted">{br.notes}</div>}
+                                {!br.birth_vaccines_text && !br.neonatal_care && !br.notes && (
+                                  <span className="text-muted">—</span>
+                                )}
+                              </td>
+                              <td>
+                                <div className="fw-semibold">{br.doctor}</div>
+                                {br.pediatrician && (
+                                  <div className="text-muted" style={{ fontSize: '0.72rem' }}>
+                                    Ped: {br.pediatrician}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="text-end pe-3">
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-outline-primary py-0 px-2"
+                                  onClick={() => openDocumentPreview(br.admission_id)}
+                                  title="Preview Document Pack"
+                                >
+                                  <i className="bi bi-file-earmark-text"></i>
+                                </button>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
         </section>
       )}
     </AppLayout>
