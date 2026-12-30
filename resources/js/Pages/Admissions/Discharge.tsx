@@ -17,7 +17,7 @@ import {
   sanitizePayloadDeep,
   toUpperCaseValue,
 } from '../../utils/inputNormalizers';
-import { isNonSurgicalWorkflow, splitMedicationLines } from '../../utils/dischargeFormatter';
+import { isCancelledFormat, isNonSurgicalWorkflow, splitMedicationLines } from '../../utils/dischargeFormatter';
 import { openDocumentPreview } from '../../utils/documentPreviewModal';
 import { formatDate } from '../../utils/dateFormatter';
 import {
@@ -253,6 +253,7 @@ export default function AdmissionsDischarge({
   const knownMedicationKeys = new Set(savedMedications.map((m) => m.trim().toLowerCase()));
 
   const isMedicalCase = isNonSurgicalWorkflow(admission.surgery_type);
+  const isCancelled = isCancelledFormat(admission.format);
   const matchedTemplate = matchProcedureTemplate(
     procedureTemplates,
     admission.procedure_done,
@@ -482,14 +483,17 @@ export default function AdmissionsDischarge({
           <div className="card-body">
             <div className="row g-3">
               <div className="col-md-3">
-                <label className="form-label required">Discharge Date &amp; Time</label>
+                <label className={`form-label ${isCancelled ? '' : 'required'}`}>
+                  Discharge Date &amp; Time{' '}
+                  {isCancelled && <span className="text-muted fw-normal">(Optional)</span>}
+                </label>
                 <input
                   type="datetime-local"
                   min={admission.admission_at ? admission.admission_at.slice(0, 16) : undefined}
                   className={`form-control ${errors.discharge_at ? 'is-invalid' : ''}`}
                   value={data.discharge_at}
                   onChange={(e) => setData('discharge_at', e.target.value)}
-                  required
+                  required={!isCancelled}
                 />
                 {errors.discharge_at && <div className="invalid-feedback">{errors.discharge_at}</div>}
               </div>

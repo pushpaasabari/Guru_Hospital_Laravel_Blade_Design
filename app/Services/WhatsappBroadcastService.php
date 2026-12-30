@@ -74,7 +74,11 @@ class WhatsappBroadcastService
                 $q->whereBetween('admission_at', [$start, $end]);
             })
             ->when($scope === 'discharged', fn ($q) => $q->whereNotNull('discharge_at'))
-            ->when($scope === 'inpatients', fn ($q) => $q->whereNull('discharge_at'))
+            ->when($scope === 'inpatients', fn ($q) => $q->whereNull('discharge_at')
+                ->where(function ($sub) {
+                    $sub->whereNull('format')
+                        ->orWhere('format', '!=', Admission::FORMAT_CANCELLED);
+                }))
             ->when($scope === 'custom_dates' && ($fromDate !== '' || $toDate !== ''), function ($q) use ($fromDate, $toDate, $tz) {
                 if ($fromDate !== '') {
                     $q->where('admission_at', '>=', Carbon::parse($fromDate, $tz)->startOfDay());

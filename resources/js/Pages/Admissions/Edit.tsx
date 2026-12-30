@@ -18,6 +18,7 @@ import PaymentInsuranceFields, { normalizePaymentMode } from '../../Components/P
 import { openDocumentPreview } from '../../utils/documentPreviewModal';
 import {
   DISCHARGE_SUMMARY_FORMAT_OPTIONS,
+  isCancelledFormat,
 } from '../../utils/dischargeFormatter';
 import { useClinicalWorkflowOptions } from '../../hooks/useClinicalWorkflowOptions';
 
@@ -176,6 +177,7 @@ export default function AdmissionsEdit({ admission, clinicalStaff = [] }: Props)
   });
 
   const isFemale = data.sex?.toLowerCase() === 'female';
+  const isCancelled = isCancelledFormat(data.format);
 
   const handleSexChange = (newSex: string) => {
     const isNewFemale = newSex?.toLowerCase() === 'female';
@@ -196,7 +198,7 @@ export default function AdmissionsEdit({ admission, clinicalStaff = [] }: Props)
     }
   };
 
-  const submitWithStep = (step: 'stay' | 'clinical' | 'test-reports', e: React.FormEvent) => {
+  const submitWithStep = (step: 'stay' | 'index' | 'clinical' | 'test-reports', e: React.FormEvent) => {
     e.preventDefault();
     const formEl = document.getElementById('admissionForm') as HTMLFormElement | null;
     if (formEl && !formEl.reportValidity()) {
@@ -211,7 +213,7 @@ export default function AdmissionsEdit({ admission, clinicalStaff = [] }: Props)
 
   const handleSaveOnly = (e: React.FormEvent) => submitWithStep('stay', e);
 
-  const handleSaveAndNext = (e: React.FormEvent) => submitWithStep('clinical', e);
+  const handleSaveAndNext = (e: React.FormEvent) => submitWithStep(isCancelled ? 'index' : 'clinical', e);
 
   return (
     <AppLayout>
@@ -618,8 +620,18 @@ export default function AdmissionsEdit({ admission, clinicalStaff = [] }: Props)
                   ))}
                 </select>
                 <div className="form-text text-muted small">
-                  Determines the header style and layout for all generated documents.
+                  {isCancelled
+                    ? 'Cancelled cases (denied / not willing) do not require a discharge date or Stages 2–5.'
+                    : 'Determines the header style and layout for all generated documents.'}
                 </div>
+                {isCancelled && (
+                  <div className="alert alert-warning py-2 px-3 small mb-0 mt-2 d-flex align-items-center gap-2">
+                    <i className="bi bi-info-circle-fill flex-shrink-0"></i>
+                    <span>
+                      Discharge date, clinical assessment, test reports, surgery notes, and discharge summary are not required for cancelled admissions.
+                    </span>
+                  </div>
+                )}
               </div>
 
               <div className="col-12">
@@ -665,10 +677,19 @@ export default function AdmissionsEdit({ admission, clinicalStaff = [] }: Props)
               type="button"
               onClick={handleSaveAndNext}
               disabled={processing}
-              className="btn btn-primary px-4 py-2 fw-semibold d-inline-flex align-items-center gap-2"
+              className={`btn ${isCancelled ? 'btn-secondary' : 'btn-primary'} px-4 py-2 fw-semibold d-inline-flex align-items-center gap-2`}
             >
-              <span>Save &amp; Next: Stage 2 (Clinical Assessment)</span>
-              <i className="bi bi-arrow-right"></i>
+              {isCancelled ? (
+                <>
+                  <i className="bi bi-check-circle"></i>
+                  <span>Save &amp; Back to Archive</span>
+                </>
+              ) : (
+                <>
+                  <span>Save &amp; Next: Stage 2 (Clinical Assessment)</span>
+                  <i className="bi bi-arrow-right"></i>
+                </>
+              )}
             </button>
           </div>
         </div>

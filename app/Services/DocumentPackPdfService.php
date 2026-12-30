@@ -51,7 +51,9 @@ class DocumentPackPdfService
             'summary',
             '1',
         ], true)) {
-            $dsTitle = $admission->isDischargeAtRequest() ? 'Discharge Summary - At Request' : 'Discharge Summary';
+            $dsTitle = $admission->isDischargeAtRequest()
+                ? 'Discharge Summary - At Request'
+                : ($admission->isCancelled() ? 'Discharge Summary - Cancelled' : 'Discharge Summary');
 
             return [
                 'type' => self::TYPE_DISCHARGE_SUMMARY_A4,

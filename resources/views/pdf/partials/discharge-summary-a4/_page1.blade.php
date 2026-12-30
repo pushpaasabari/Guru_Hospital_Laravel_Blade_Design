@@ -4,6 +4,7 @@
     $treatmentRows = $admission->formatted_treatment_course;
     $pastHist = $sections['past_history'];
     $isAtRequest = $admission->isDischargeAtRequest();
+    $isCompactTitle = $isAtRequest || $admission->isCancelled();
     $docTitle = $admission->discharge_summary_title;
     $deptSubtitle = $admission->department ?: '';
 @endphp
@@ -15,7 +16,7 @@
         @endif
 
         {{-- 1. Document Header: Centered Uppercase Title & Clean Hairline Border (No Background) --}}
-        <div class="a4-header-band {{ $isAtRequest ? 'a4-header-band--at-request' : '' }}">
+        <div class="a4-header-band {{ $isCompactTitle ? 'a4-header-band--at-request' : '' }}">
             <table class="a4-header-table">
                 <tr>
                     <td class="a4-header-left">
@@ -25,7 +26,7 @@
                         </div>
                     </td>
                     <td class="a4-header-center">
-                        <h1 class="a4-doc-title {{ $isAtRequest ? 'a4-doc-title--at-request' : '' }}">{{ $docTitle }}</h1>
+                        <h1 class="a4-doc-title {{ $isCompactTitle ? 'a4-doc-title--at-request' : '' }}">{{ $docTitle }}</h1>
                         @if($deptSubtitle)
                             <div class="a4-doc-subtitle">{{ $deptSubtitle }}</div>
                         @endif

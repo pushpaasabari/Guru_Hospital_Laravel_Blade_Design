@@ -223,6 +223,10 @@ class ReportController extends Controller
 
         $inpatientsQuery = Admission::query()
             ->with('newborns')
+            ->where(function ($q) {
+                $q->whereNull('format')
+                    ->orWhere('format', '!=', Admission::FORMAT_CANCELLED);
+            })
             ->latest('admission_at')
             ->latest('id');
         $applyCommonFilters($inpatientsQuery);
@@ -1776,7 +1780,11 @@ class ReportController extends Controller
         $this->applyCommonRegisterFilters($query, $request);
 
         if ($stayStatus === 'in_admission') {
-            $query->whereNull('discharge_at');
+            $query->whereNull('discharge_at')
+                ->where(function ($q) {
+                    $q->whereNull('format')
+                        ->orWhere('format', '!=', Admission::FORMAT_CANCELLED);
+                });
         } elseif ($stayStatus === 'discharged') {
             $query->whereNotNull('discharge_at');
         }
@@ -1796,7 +1804,7 @@ class ReportController extends Controller
 
         $metrics = [
             'total_inpatients' => $allMatches->count(),
-            'active_in_ward' => $allMatches->filter(fn ($a) => empty($a->discharge_at))->count(),
+            'active_in_ward' => $allMatches->filter(fn ($a) => empty($a->discharge_at) && !$a->isCancelled())->count(),
             'discharged_count' => $allMatches->filter(fn ($a) => !empty($a->discharge_at))->count(),
             'avg_stay_days' => $stayAvg !== null ? round((float) $stayAvg, 1) : 0,
             'insurance_count' => $insuranceCount,
@@ -2046,7 +2054,9 @@ class ReportController extends Controller
             ]));
 
             foreach ($admissions->values() as $idx => $adm) {
-                $stayStatus = empty($adm->discharge_at) ? 'In Admission (Active)' : 'Discharged';
+                $stayStatus = $adm->isCancelled()
+                    ? 'Cancelled'
+                    : (empty($adm->discharge_at) ? 'In Admission (Active)' : 'Discharged');
                 $diag = implode(' | ', array_filter([
                     $adm->diagnosis,
                     $adm->icd_code ? 'ICD: ' . $adm->icd_code : null,

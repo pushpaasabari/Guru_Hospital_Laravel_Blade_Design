@@ -13,6 +13,7 @@ import {
   DISCHARGE_SUMMARY_FORMAT_OPTIONS,
   formatSummaryFormatShortLabel,
   getClinicalWorkflowOption,
+  isCancelledFormat,
 } from '../utils/dischargeFormatter';
 import { useClinicalWorkflowOptions } from '../hooks/useClinicalWorkflowOptions';
 import {
@@ -552,7 +553,7 @@ export default function AdmissionsDataTable({
         case 'generated': generated += 1; break;
         case 'superseded': superseded += 1; break;
       }
-      if (!item.discharge_at || String(item.discharge_at).trim() === '') {
+      if ((!item.discharge_at || String(item.discharge_at).trim() === '') && !isCancelledFormat(item.format)) {
         in_admission += 1;
       }
     }
@@ -577,7 +578,7 @@ export default function AdmissionsDataTable({
 
     return sourceRows.filter((item) => {
       if (statusFilter === 'in_admission') {
-        if (item.discharge_at && String(item.discharge_at).trim() !== '') return false;
+        if ((item.discharge_at && String(item.discharge_at).trim() !== '') || isCancelledFormat(item.format)) return false;
       } else if (statusFilter !== 'all' && item.status !== statusFilter) {
         return false;
       }
@@ -649,7 +650,10 @@ export default function AdmissionsDataTable({
     : tableAdmissions.data;
 
   const inAdmissionCount =
-    displayCounts.in_admission ?? sourceRows.filter((item) => !item.discharge_at || String(item.discharge_at).trim() === '').length;
+    displayCounts.in_admission ??
+    sourceRows.filter(
+      (item) => (!item.discharge_at || String(item.discharge_at).trim() === '') && !isCancelledFormat(item.format)
+    ).length;
 
   const consultantOptions = useMemo(() => {
     if (!useClientDataset || cachedRows === null) {
@@ -1690,12 +1694,18 @@ export default function AdmissionsDataTable({
                         <span>{item.admission_at ? formatDate(item.admission_at) : '—'}</span>
                       </div>
                       <div className="d-flex align-items-center gap-1 text-muted small mt-1 flex-wrap" style={{ fontSize: '11.5px' }}>
-                        <i className="bi bi-box-arrow-right text-muted" style={{ fontSize: '12px' }}></i>
-                        <span>to {item.discharge_at ? formatDate(item.discharge_at) : '—'}</span>
-                        {stayDuration && (
-                          <span className="badge bg-light text-secondary border ms-1" style={{ fontSize: '9.5px' }}>
-                            {stayDuration}
-                          </span>
+                        {isCancelledFormat(item.format) && !item.discharge_at ? (
+                          <span className="text-danger fw-medium">Cancelled</span>
+                        ) : (
+                          <>
+                            <i className="bi bi-box-arrow-right text-muted" style={{ fontSize: '12px' }}></i>
+                            <span>to {item.discharge_at ? formatDate(item.discharge_at) : '—'}</span>
+                            {stayDuration && (
+                              <span className="badge bg-light text-secondary border ms-1" style={{ fontSize: '9.5px' }}>
+                                {stayDuration}
+                              </span>
+                            )}
+                          </>
                         )}
                       </div>
                     </td>
@@ -1717,7 +1727,14 @@ export default function AdmissionsDataTable({
                     {/* Format & Workflow */}
                     <td>
                       <div className="d-flex flex-wrap align-items-center gap-1">
-                        <span className="badge bg-light text-dark border text-uppercase" style={{ fontSize: '9.5px' }}>
+                        <span
+                          className={`badge border text-uppercase ${
+                            isCancelledFormat(item.format)
+                              ? 'bg-danger-subtle text-danger border-danger-subtle'
+                              : 'bg-light text-dark'
+                          }`}
+                          style={{ fontSize: '9.5px' }}
+                        >
                           {formatSummaryFormatShortLabel(item.format)}
                         </span>
                         <span

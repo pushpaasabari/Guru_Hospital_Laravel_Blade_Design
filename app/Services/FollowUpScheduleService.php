@@ -304,6 +304,10 @@ class FollowUpScheduleService
 
         $admissionDoctors = Admission::query()
             ->where('status', '!=', 'superseded')
+            ->where(function ($q) {
+                $q->whereNull('format')
+                    ->orWhere('format', '!=', Admission::FORMAT_CANCELLED);
+            })
             ->select(['consultant', 'surgeon'])
             ->get();
 
@@ -447,6 +451,10 @@ class FollowUpScheduleService
                 'format', 'surgery_type', 'status',
             ])
             ->where('status', '!=', 'superseded')
+            ->where(function ($q) {
+                $q->whereNull('format')
+                    ->orWhere('format', '!=', Admission::FORMAT_CANCELLED);
+            })
             ->where(function ($q) use ($startStr, $endStr, $dischargeLookbackStart, $dischargeLookbackEnd) {
                 $q->whereBetween('stent_removal_date', [$startStr, $endStr])
                     ->orWhereBetween('suture_removal_date', [$startStr, $endStr])

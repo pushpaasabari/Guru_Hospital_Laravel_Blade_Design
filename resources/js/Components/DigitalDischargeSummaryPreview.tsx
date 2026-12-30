@@ -203,6 +203,7 @@ export default function DigitalDischargeSummaryPreview({
   formatDateTime,
 }: Props) {
   const isAtRequest = (admission.format || '').trim().toLowerCase() === 'discharge_at_request';
+  const isCompactTitle = isAtRequest || (admission.format || '').trim().toLowerCase() === 'cancelled';
   const docTitle = getDischargeSummaryTitle(admission.format);
   const formatDisplayLabel = formatSummaryFormatShortLabel(admission.format).toUpperCase();
 
@@ -448,7 +449,7 @@ export default function DigitalDischargeSummaryPreview({
         )}
 
         {/* 1. Document Header */}
-        <div className={`a4-header-band ${isAtRequest ? 'a4-header-band--at-request' : ''}`}>
+        <div className={`a4-header-band ${isCompactTitle ? 'a4-header-band--at-request' : ''}`}>
           <table className="a4-header-table">
             <tbody>
               <tr>
@@ -457,7 +458,7 @@ export default function DigitalDischargeSummaryPreview({
                   <span className="a4-meta-val">{mrdNo}</span>
                 </td>
                 <td className="a4-header-center">
-                  <h1 className={`a4-doc-title ${isAtRequest ? 'a4-doc-title--at-request' : ''}`}>
+                  <h1 className={`a4-doc-title ${isCompactTitle ? 'a4-doc-title--at-request' : ''}`}>
                     {docTitle}
                   </h1>
                   {deptSubtitle && <div className="a4-doc-subtitle">{deptSubtitle}</div>}

@@ -78,6 +78,8 @@ export default function PaymentInsuranceFields({
   const mode = normalizePaymentMode(data.payment_mode);
   const isInsurance = mode === 'Insurance';
 
+  const preserveFormat = data.format === 'discharge_at_request' || data.format === 'cancelled';
+
   const handleModeChange = (nextMode: 'Cash' | 'Insurance' | '') => {
     if (!nextMode) {
       const patch: Partial<PaymentInsuranceData> = {
@@ -92,7 +94,7 @@ export default function PaymentInsuranceFields({
         policy_holder_relation: '',
         policy_validity: '',
       };
-      if (syncFormat && data.format !== 'discharge_at_request') {
+      if (syncFormat && !preserveFormat) {
         patch.format = 'general';
       }
       onPatch(patch);
@@ -112,7 +114,7 @@ export default function PaymentInsuranceFields({
         policy_holder_relation: '',
         policy_validity: '',
       };
-      if (syncFormat && data.format !== 'discharge_at_request') {
+      if (syncFormat && !preserveFormat) {
         patch.format = 'general';
       }
       onPatch(patch);
@@ -132,7 +134,7 @@ export default function PaymentInsuranceFields({
       insurance_type: inferredType,
       pre_auth_status: data.pre_auth_status || 'Pending',
     };
-    if (syncFormat && data.format !== 'discharge_at_request') {
+    if (syncFormat && !preserveFormat) {
       patch.format = mapInsuranceTypeToFormat(inferredType);
     }
     onPatch(patch);
@@ -142,7 +144,7 @@ export default function PaymentInsuranceFields({
     const patch: Partial<PaymentInsuranceData> = {
       insurance_type: nextType,
     };
-    if (syncFormat && nextType && data.format !== 'discharge_at_request') {
+    if (syncFormat && nextType && !preserveFormat) {
       patch.format = mapInsuranceTypeToFormat(nextType);
     }
     onPatch(patch);

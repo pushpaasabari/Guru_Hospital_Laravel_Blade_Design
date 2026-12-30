@@ -17,6 +17,7 @@ class Admission extends Model
     public const FORMAT_PRIVATE = 'private';
     public const FORMAT_EMPLOYEE = 'employee';
     public const FORMAT_AT_REQUEST = 'discharge_at_request';
+    public const FORMAT_CANCELLED = 'cancelled';
 
     /**
      * Supported Discharge Summary formats.
@@ -29,6 +30,7 @@ class Admission extends Model
         self::FORMAT_PRIVATE,
         self::FORMAT_EMPLOYEE,
         self::FORMAT_AT_REQUEST,
+        self::FORMAT_CANCELLED,
     ];
 
     public const WORKFLOW_DELIVERY = 'delivery';
@@ -193,7 +195,11 @@ class Admission extends Model
 
         if ($status = $request->input('status')) {
             if ($status === 'in_admission') {
-                $query->whereNull('discharge_at');
+                $query->whereNull('discharge_at')
+                    ->where(function (Builder $q) {
+                        $q->whereNull('format')
+                            ->orWhere('format', '!=', self::FORMAT_CANCELLED);
+                    });
             } elseif ($status !== 'all') {
                 $query->where('status', $status);
             }
@@ -384,7 +390,7 @@ class Admission extends Model
                 SUM(CASE WHEN status = 'approved' THEN 1 ELSE 0 END) as approved_count,
                 SUM(CASE WHEN status = 'generated' THEN 1 ELSE 0 END) as generated_count,
                 SUM(CASE WHEN status = 'superseded' THEN 1 ELSE 0 END) as superseded_count,
-                SUM(CASE WHEN discharge_at IS NULL THEN 1 ELSE 0 END) as in_admission_count
+                SUM(CASE WHEN discharge_at IS NULL AND (format IS NULL OR format != 'cancelled') THEN 1 ELSE 0 END) as in_admission_count
             ")
             ->first();
 
@@ -1035,13 +1041,26 @@ class Admission extends Model
     }
 
     /**
+     * Determine whether this admission was cancelled (denied / not willing).
+     */
+    public function isCancelled(): bool
+    {
+        return strtolower(trim((string) $this->format)) === self::FORMAT_CANCELLED;
+    }
+
+    /**
      * Resolve the main heading rendered on page 1 of the Discharge Summary.
      */
     public function getDischargeSummaryTitleAttribute(): string
     {
-        return $this->isDischargeAtRequest()
-            ? 'DISCHARGE SUMMARY - AT REQUEST'
-            : 'DISCHARGE SUMMARY';
+        if ($this->isDischargeAtRequest()) {
+            return 'DISCHARGE SUMMARY - AT REQUEST';
+        }
+        if ($this->isCancelled()) {
+            return 'DISCHARGE SUMMARY - CANCELLED';
+        }
+
+        return 'DISCHARGE SUMMARY';
     }
 
     /**
@@ -1054,6 +1073,7 @@ class Admission extends Model
             self::FORMAT_PRIVATE => 'Private',
             self::FORMAT_EMPLOYEE => 'Employee',
             self::FORMAT_AT_REQUEST => 'Discharge At Request',
+            self::FORMAT_CANCELLED => 'Cancelled',
             default => 'General',
         };
     }
@@ -1068,6 +1088,7 @@ class Admission extends Model
             self::FORMAT_PRIVATE => 'Private Insurance / TPA Scheme',
             self::FORMAT_EMPLOYEE => 'Hospital Employee Healthcare Scheme',
             self::FORMAT_AT_REQUEST => 'Patient Requested Discharge Record',
+            self::FORMAT_CANCELLED => 'Cancelled / Not Willing Record',
             default => 'General Discharge Record',
         };
     }

@@ -3,6 +3,7 @@ import { Link } from '@inertiajs/react';
 import {
   formatSummaryFormatShortLabel,
   getClinicalWorkflowOption,
+  isCancelledFormat,
   isNonSurgicalWorkflow,
 } from '../utils/dischargeFormatter';
 import { getPatientNameInitial } from '../utils/inputNormalizers';
@@ -34,6 +35,7 @@ export interface AdmissionStageNavProps {
 export default function AdmissionStageNav({ currentStage, admission }: AdmissionStageNavProps) {
   const isNonSurgical = isNonSurgicalWorkflow(admission?.surgery_type);
   const isObservation = admission?.surgery_type === 'observation';
+  const isCancelled = isCancelledFormat(admission?.format);
   const workflowMeta = getClinicalWorkflowOption(admission?.surgery_type);
 
   const stages = [
@@ -49,7 +51,7 @@ export default function AdmissionStageNav({ currentStage, admission }: Admission
       id: 'clinical',
       step: 2,
       name: 'Clinical Assessment',
-      subtitle: 'History & Examination',
+      subtitle: isCancelled ? 'Not required (Cancelled)' : 'History & Examination',
       href: admission ? `/admissions/${admission.id}/clinical` : undefined,
       isCompleted: Boolean(admission?.clinical_history || admission?.examination),
     },
@@ -57,7 +59,7 @@ export default function AdmissionStageNav({ currentStage, admission }: Admission
       id: 'test-reports',
       step: 3,
       name: 'Test Reports',
-      subtitle: 'Vitals & Lab Tests',
+      subtitle: isCancelled ? 'Not required (Cancelled)' : 'Vitals & Lab Tests',
       href: admission ? `/admissions/${admission.id}/test-reports` : undefined,
       isCompleted: Boolean(admission?.investigations && admission.investigations.trim().length > 0),
     },
@@ -65,7 +67,13 @@ export default function AdmissionStageNav({ currentStage, admission }: Admission
       id: 'surgery',
       step: 4,
       name: isNonSurgical ? 'Clinical Notes' : 'Labour / Surgery',
-      subtitle: isObservation ? 'Observation & Monitoring' : isNonSurgical ? 'Bedside & Treatment' : 'OT Team & Notes',
+      subtitle: isCancelled
+        ? 'Not required (Cancelled)'
+        : isObservation
+          ? 'Observation & Monitoring'
+          : isNonSurgical
+            ? 'Bedside & Treatment'
+            : 'OT Team & Notes',
       href: admission ? `/admissions/${admission.id}/surgery` : undefined,
       isCompleted: Boolean(
         admission?.procedure_name ||
@@ -77,7 +85,7 @@ export default function AdmissionStageNav({ currentStage, admission }: Admission
       id: 'discharge',
       step: 5,
       name: 'Discharge',
-      subtitle: 'Summary, Advice & MRD',
+      subtitle: isCancelled ? 'Not required (Cancelled)' : 'Summary, Advice & MRD',
       href: admission ? `/admissions/${admission.id}/discharge` : undefined,
       isCompleted: Boolean(admission?.discharge_at),
     },
@@ -138,7 +146,13 @@ export default function AdmissionStageNav({ currentStage, admission }: Admission
                     </>
                   )}
                   <span>&bull;</span>
-                  <span className="badge bg-secondary-subtle text-secondary text-uppercase">
+                  <span
+                    className={`badge text-uppercase ${
+                      isCancelled
+                        ? 'bg-danger-subtle text-danger border border-danger-subtle'
+                        : 'bg-secondary-subtle text-secondary'
+                    }`}
+                  >
                     {formatSummaryFormatShortLabel(admission.format)}
                   </span>
                   <span className="badge bg-info-subtle text-info text-uppercase">

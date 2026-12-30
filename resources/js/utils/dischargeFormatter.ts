@@ -1529,7 +1529,8 @@ export type DischargeSummaryFormat =
   | 'cmchistn'
   | 'private'
   | 'employee'
-  | 'discharge_at_request';
+  | 'discharge_at_request'
+  | 'cancelled';
 
 export interface DischargeSummaryFormatOption {
   value: DischargeSummaryFormat;
@@ -1569,16 +1570,31 @@ export const DISCHARGE_SUMMARY_FORMAT_OPTIONS: ReadonlyArray<DischargeSummaryFor
     shortLabel: 'Discharge At Request',
     schemeLabel: 'Patient Requested Discharge Record',
   },
+  {
+    value: 'cancelled',
+    label: 'Cancelled (Denied / Not Willing)',
+    shortLabel: 'Cancelled',
+    schemeLabel: 'Cancelled / Not Willing Record',
+  },
 ];
+
+export function isCancelledFormat(format?: string | null): boolean {
+  return (format || '').trim().toLowerCase() === 'cancelled';
+}
 
 const FORMAT_OPTION_BY_VALUE: Record<string, DischargeSummaryFormatOption> = Object.fromEntries(
   DISCHARGE_SUMMARY_FORMAT_OPTIONS.map((option) => [option.value, option])
 );
 
 export function getDischargeSummaryTitle(format?: string | null): string {
-  return (format || '').trim().toLowerCase() === 'discharge_at_request'
-    ? 'DISCHARGE SUMMARY - AT REQUEST'
-    : 'DISCHARGE SUMMARY';
+  const key = (format || '').trim().toLowerCase();
+  if (key === 'discharge_at_request') {
+    return 'DISCHARGE SUMMARY - AT REQUEST';
+  }
+  if (key === 'cancelled') {
+    return 'DISCHARGE SUMMARY - CANCELLED';
+  }
+  return 'DISCHARGE SUMMARY';
 }
 
 export function getDischargeSummarySchemeLabel(format?: string | null): string {

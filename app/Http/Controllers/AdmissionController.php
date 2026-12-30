@@ -84,7 +84,22 @@ class AdmissionController extends Controller
             return $admission;
         });
 
-        $redirectTo = $request->input('redirect_to', $request->input('next_step', 'clinical'));
+        $defaultRedirect = $admission->isCancelled() ? 'index' : 'clinical';
+        $redirectTo = $request->input('redirect_to', $request->input('next_step', $defaultRedirect));
+        if ($redirectTo === 'index') {
+            $statusMsg = $admission->isCancelled()
+                ? 'Cancelled admission saved. Discharge date and further stages are not required.'
+                : 'Admission details saved successfully.';
+
+            return redirect()->route('admissions.index')
+                ->with('status', $statusMsg);
+        }
+        if ($redirectTo === 'stay') {
+            return redirect()->route('admissions.edit', $admission)
+                ->with('status', $admission->isCancelled()
+                    ? 'Cancelled admission saved. Discharge date and further stages are not required.'
+                    : 'Admission details saved successfully.');
+        }
         if ($redirectTo === 'preview') {
             return redirect()->route('documents.preview', $admission)
                 ->with('status', 'Draft admission saved successfully.');
@@ -141,7 +156,13 @@ class AdmissionController extends Controller
             );
         });
 
-        $nextStep = $request->input('next_step', 'clinical');
+        $nextStep = $request->input('next_step', $admission->isCancelled() ? 'index' : 'clinical');
+        if ($nextStep === 'index') {
+            return redirect()->route('admissions.index')
+                ->with('status', $admission->isCancelled()
+                    ? 'Cancelled admission updated. Discharge date and further stages are not required.'
+                    : 'Admission details updated successfully.');
+        }
         if ($nextStep === 'stay') {
             return redirect()->route('admissions.edit', $admission)
                 ->with('status', 'Admission details updated successfully.');

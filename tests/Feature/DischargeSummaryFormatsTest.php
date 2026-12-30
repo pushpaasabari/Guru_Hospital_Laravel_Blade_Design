@@ -752,4 +752,88 @@ class DischargeSummaryFormatsTest extends TestCase
         $this->assertEqualsWithDelta(223.0, ((float) ($boxMatch[1] ?? 0)) * 25.4 / 72, 0.5);
         $this->assertEqualsWithDelta(304.0, ((float) ($boxMatch[2] ?? 0)) * 25.4 / 72, 0.5);
     }
+
+    public function test_cancelled_format_requires_no_discharge_date_and_is_excluded_from_active_inpatients(): void
+    {
+        // 1. Create admission with Cancelled format and NO discharge_at (no further stages required)
+        $storeResponse = $this->actingAs($this->doctor)->post(route('admissions.store'), [
+            'patient_name' => 'Not Willing Patient',
+            'uhid' => 'GH-CAN-01',
+            'ip_no' => 'IP-CAN-01',
+            'age' => '42',
+            'sex' => 'Male',
+            'admission_at' => '2026-12-20 10:00:00',
+            'diagnosis' => 'Patient not willing for admission',
+            'department' => 'General Surgery',
+            'consultant' => 'Dr. N. Jayaprakash',
+            'format' => 'cancelled',
+            'surgery_type' => 'medical',
+            'payment_mode' => 'Cash',
+        ]);
+
+        $admission = Admission::where('ip_no', 'IP-CAN-01')->firstOrFail();
+        $storeResponse->assertRedirect(route('admissions.index'));
+        $this->assertSame('cancelled', $admission->format);
+        $this->assertNull($admission->discharge_at);
+        $this->assertTrue($admission->isCancelled());
+        $this->assertSame('Cancelled', Admission::formatDisplayLabel($admission->format));
+        $this->assertSame('DISCHARGE SUMMARY - CANCELLED', $admission->discharge_summary_title);
+
+        // 2. Updating a cancelled admission defaults back to admissions archive
+        $updateResponse = $this->actingAs($this->doctor)->put(route('admissions.update', $admission), [
+            'patient_name' => 'Not Willing Patient',
+            'uhid' => 'GH-CAN-01',
+            'ip_no' => 'IP-CAN-01',
+            'age' => '42',
+            'sex' => 'Male',
+            'admission_at' => '2026-12-20 10:00:00',
+            'diagnosis' => 'Denied admission',
+            'department' => 'General Surgery',
+            'consultant' => 'Dr. N. Jayaprakash',
+            'format' => 'cancelled',
+            'surgery_type' => 'medical',
+            'payment_mode' => 'Cash',
+        ]);
+        $updateResponse->assertRedirect(route('admissions.index'));
+
+        // 3. Stage 5 discharge update also succeeds with null discharge_at
+        $this->actingAs($this->doctor)
+            ->put(route('admissions.discharge.update', $admission), [
+                'discharge_at' => null,
+                'next_step' => 'preview',
+            ])
+            ->assertRedirect(route('documents.preview', $admission));
+
+        // 4. Filterable by format=cancelled, excluded from status=in_admission and counts.in_admission
+        $this->actingAs($this->doctor)
+            ->get(route('admissions.index', ['format' => 'cancelled']))
+            ->assertStatus(200)
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.format', 'cancelled')
+                ->where('admissions.data.0.ip_no', 'IP-CAN-01')
+                ->where('counts.in_admission', 0)
+            );
+
+        $this->actingAs($this->doctor)
+            ->get(route('admissions.index', ['status' => 'in_admission']))
+            ->assertStatus(200)
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('admissions.data', 0)
+            );
+
+        // 5. Excluded from WhatsApp inpatients broadcast scope
+        $broadcastAudience = app(\App\Services\WhatsappBroadcastService::class)->resolveAudience([
+            'scope' => 'inpatients',
+        ]);
+        $this->assertSame(0, $broadcastAudience['total_matched']);
+
+        // 6. Metadata and Blade HTML reflect Cancelled title cleanly
+        $meta = app(\App\Services\DocumentPackPdfService::class)
+            ->resolveDocumentMetadata('discharge_summary', $admission);
+        $this->assertSame('Discharge Summary - Cancelled', $meta['title']);
+
+        $dsHtml = view('pdf.discharge-summary-a4', ['admission' => $admission])->render();
+        $this->assertStringContainsString('DISCHARGE SUMMARY - CANCELLED', $dsHtml);
+        $this->assertStringContainsString('a4-doc-title--at-request', $dsHtml);
+    }
 }
