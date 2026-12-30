@@ -62,7 +62,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapse }: Sidebar
   ];
   const isAnyAdminActive = adminPaths.some((p) => isLinkActive(p));
 
-  const reportPaths = ['/reports/day', '/reports/inpatient', '/reports/discharge', '/reports/mrd', '/reports/birth', '/reports/delivery', '/reports/surgery', '/reports/medical', '/reports/month-wise', '/reports'];
+  const reportPaths = ['/reports/complete', '/reports/day', '/reports/inpatient', '/reports/discharge', '/reports/mrd', '/reports/birth', '/reports/delivery', '/reports/surgery', '/reports/medical', '/reports/month-wise', '/reports'];
   const isAnyReportActive = reportPaths.some((p) => isLinkActive(p));
 
   const [adminMenuOpen, setAdminMenuOpen] = useState<boolean>(() => {
@@ -377,6 +377,17 @@ export default function Sidebar({ collapsed = false, onToggleCollapse }: Sidebar
                 {/* Submenu with Report Items */}
                 {reportMenuOpen && (
                   <div className="fg-sidebar-submenu" aria-label="Report Submenu">
+                    <Link
+                      href="/reports/complete"
+                      prefetch
+                      className={`fg-sidebar-sublink ${isLinkActive('/reports/complete') ? 'active' : ''}`}
+                      onClick={closeMobile}
+                      title="Complete Report (Abstract & Detailed)"
+                    >
+                      <i className="bi bi-file-earmark-bar-graph text-primary"></i>
+                      <span>Complete Report</span>
+                    </Link>
+
                     <Link
                       href="/reports/day"
                       prefetch

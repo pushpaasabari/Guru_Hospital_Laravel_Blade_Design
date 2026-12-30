@@ -106,6 +106,7 @@ Route::middleware('auth')->group(function () {
 
     // Clinical Reports
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
+    Route::get('/reports/complete', [ReportController::class, 'complete'])->name('reports.complete');
     Route::get('/reports/day', [ReportController::class, 'day'])->name('reports.day');
     Route::get('/reports/inpatient', [ReportController::class, 'inpatient'])->name('reports.inpatient');
     Route::get('/reports/discharge', [ReportController::class, 'discharge'])->name('reports.discharge');

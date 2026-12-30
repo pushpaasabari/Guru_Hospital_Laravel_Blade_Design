@@ -1,0 +1,231 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Admission;
+use App\Models\Newborn;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\TestCase;
+
+class CompleteReportTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $admin;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->admin = User::create([
+            'name' => 'Dr. Karthik MS',
+            'email' => 'admin-complete@guruhospital.local',
+            'password' => bcrypt('Secret123!'),
+            'role' => 'admin',
+            'is_active' => true,
+        ]);
+    }
+
+    public function test_guest_is_redirected_to_login(): void
+    {
+        $this->get(route('reports.complete'))->assertRedirect(route('login'));
+    }
+
+    public function test_complete_report_computes_abstract_and_detailed_register_accurately(): void
+    {
+        $delivery = Admission::create([
+            'patient_name' => 'MRS. KAVITHA',
+            'uhid' => 'GH-C-01',
+            'ip_no' => 'IP-C-01',
+            'age' => '27',
+            'sex' => 'Female',
+            'admission_at' => '2026-12-05 09:00:00',
+            'discharge_at' => '2026-12-08 11:00:00',
+            'diagnosis' => 'G2P1L1 | TERM PREGNANCY',
+            'consultant' => 'Dr. K. Ambika',
+            'department' => 'OBG',
+            'format' => 'cmchistn',
+            'surgery_type' => 'delivery',
+            'payment_mode' => 'Insurance',
+            'insurance_type' => 'CMCHISTN Govt Scheme',
+            'mrd_incharge_name' => 'MRD Staff',
+            'icd_code' => 'O80',
+            'status' => 'approved',
+            'created_by' => $this->admin->id,
+        ]);
+
+        Newborn::create([
+            'admission_id' => $delivery->id,
+            'sex' => 'Male',
+            'birth_at' => '2026-12-05 14:20:00',
+            'birth_weight_kg' => 3.10,
+        ]);
+        Newborn::create([
+            'admission_id' => $delivery->id,
+            'sex' => 'Female',
+            'birth_at' => '2026-12-05 14:25:00',
+            'birth_weight_kg' => 2.90,
+        ]);
+
+        Admission::create([
+            'patient_name' => 'MR. SURESH',
+            'uhid' => 'GH-C-02',
+            'ip_no' => 'IP-C-02',
+            'age' => '45',
+            'sex' => 'Male',
+            'admission_at' => '2026-12-06 10:00:00',
+            'discharge_at' => null,
+            'diagnosis' => 'RENAL CALCULUS',
+            'consultant' => 'Dr. N. Jayaprakash',
+            'department' => 'Urology',
+            'format' => 'private',
+            'surgery_type' => 'urology',
+            'payment_mode' => 'Insurance',
+            'status' => 'draft',
+            'created_by' => $this->admin->id,
+        ]);
+
+        Admission::create([
+            'patient_name' => 'MR. CANCELLED',
+            'uhid' => 'GH-C-03',
+            'ip_no' => 'IP-C-03',
+            'age' => '38',
+            'sex' => 'Male',
+            'admission_at' => '2026-12-07 08:00:00',
+            'discharge_at' => null,
+            'diagnosis' => 'DENIED ADMISSION',
+            'consultant' => 'Dr. N. Jayaprakash',
+            'department' => 'General Surgery',
+            'format' => 'cancelled',
+            'surgery_type' => 'medical',
+            'payment_mode' => 'Cash',
+            'status' => 'draft',
+            'created_by' => $this->admin->id,
+        ]);
+
+        $this->actingAs($this->admin)
+            ->get(route('reports.complete', [
+                'date_from' => '2026-12-01',
+                'date_to' => '2026-12-31',
+                'view' => 'both',
+            ]))
+            ->assertStatus(200)
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Reports/CompleteReport')
+                ->where('metrics.total_cases', 3)
+                ->where('metrics.discharged_count', 1)
+                ->where('metrics.active_in_ward', 1)
+                ->where('metrics.cancelled_count', 1)
+                ->where('metrics.delivery_count', 1)
+                ->where('metrics.urology_count', 1)
+                ->where('metrics.surgical_count', 1)
+                ->where('metrics.medical_count', 1)
+                ->where('metrics.babies_total', 2)
+                ->where('metrics.babies_male', 1)
+                ->where('metrics.babies_female', 1)
+                ->where('metrics.multiple_births_count', 1)
+                ->where('metrics.avg_birth_weight_kg', 3)
+                ->where('metrics.insurance_count', 2)
+                ->where('metrics.cash_count', 1)
+                ->where('metrics.mrd_signed_count', 1)
+                ->where('metrics.icd_coded_count', 1)
+                ->where('sectionCounts.active', 1)
+                ->where('sectionCounts.cancelled', 1)
+                ->has('records.data', 3)
+            );
+
+        // Slice filter returns only Cancelled cases in Detailed section while Abstract stays full cohort
+        $this->actingAs($this->admin)
+            ->get(route('reports.complete', [
+                'date_from' => '2026-12-01',
+                'date_to' => '2026-12-31',
+                'section' => 'cancelled',
+            ]))
+            ->assertStatus(200)
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('metrics.total_cases', 3)
+                ->has('records.data', 1)
+                ->where('records.data.0.ip_no', 'IP-C-03')
+            );
+    }
+
+    public function test_complete_report_csv_exports_abstract_and_detailed_sections(): void
+    {
+        Admission::create([
+            'patient_name' => 'MRS. DEVI',
+            'uhid' => 'GH-CSV-01',
+            'ip_no' => 'IP-CSV-01',
+            'admission_at' => '2026-12-10 09:00:00',
+            'diagnosis' => 'VIRAL FEVER',
+            'format' => 'general',
+            'surgery_type' => 'medical',
+            'status' => 'draft',
+            'created_by' => $this->admin->id,
+        ]);
+
+        // Both mode
+        $both = $this->actingAs($this->admin)->get(route('reports.complete', [
+            'date_from' => '2026-12-01',
+            'date_to' => '2026-12-31',
+            'view' => 'both',
+            'export' => 'csv',
+        ]));
+        $both->assertStatus(200);
+        $content = $both->streamedContent();
+        $this->assertStringStartsWith("\xEF\xBB\xBF", $content);
+        $this->assertStringContainsString('PART A: EXECUTIVE ABSTRACT', $content);
+        $this->assertStringContainsString('PART B: DETAILED CASE REGISTER', $content);
+        $this->assertStringContainsString('MRS. DEVI', $content);
+
+        // Abstract only omits Part B
+        $abstract = $this->actingAs($this->admin)->get(route('reports.complete', [
+            'date_from' => '2026-12-01',
+            'date_to' => '2026-12-31',
+            'view' => 'abstract',
+            'export' => 'csv',
+        ]));
+        $absContent = $abstract->streamedContent();
+        $this->assertStringContainsString('PART A: EXECUTIVE ABSTRACT', $absContent);
+        $this->assertStringNotContainsString('PART B: DETAILED CASE REGISTER', $absContent);
+
+        // Detailed only omits Part A
+        $detailed = $this->actingAs($this->admin)->get(route('reports.complete', [
+            'date_from' => '2026-12-01',
+            'date_to' => '2026-12-31',
+            'view' => 'detailed',
+            'export' => 'csv',
+        ]));
+        $detContent = $detailed->streamedContent();
+        $this->assertStringNotContainsString('PART A: EXECUTIVE ABSTRACT', $detContent);
+        $this->assertStringContainsString('PART B: DETAILED CASE REGISTER', $detContent);
+    }
+
+    public function test_complete_report_pdf_template_and_playwright_export_work(): void
+    {
+        $adm = Admission::create([
+            'patient_name' => 'MR. TEST COMPLETE',
+            'uhid' => 'GH-PDF-01',
+            'ip_no' => 'IP-PDF-01',
+            'admission_at' => '2026-12-12 10:00:00',
+            'discharge_at' => '2026-12-14 12:00:00',
+            'diagnosis' => 'HERNIA',
+            'consultant' => 'Dr. N. Jayaprakash',
+            'format' => 'general',
+            'surgery_type' => 'other',
+            'status' => 'approved',
+            'created_by' => $this->admin->id,
+        ]);
+
+        $response = $this->actingAs($this->admin)->get(route('reports.complete', [
+            'date_from' => '2026-12-01',
+            'date_to' => '2026-12-31',
+            'view' => 'both',
+            'export' => 'pdf',
+        ]));
+        $response->assertStatus(200);
+        $this->assertSame('application/pdf', $response->headers->get('Content-Type'));
+        $this->assertStringStartsWith('%PDF-', $response->getContent());
+    }
+}

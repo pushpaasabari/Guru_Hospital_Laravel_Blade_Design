@@ -1,0 +1,437 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Admission;
+use Carbon\Carbon;
+use Illuminate\Support\Collection;
+
+class CompleteReportService
+{
+    /**
+     * Build Executive Abstract metrics, breakdowns, trends, and obstetric summary
+     * for a collection of Admission records (with `newborns` loaded).
+     *
+     * @param  Collection<int, Admission>  $records
+     * @return array{metrics: array<string, mixed>, abstract: array<string, mixed>}
+     */
+    public function build(
+        Collection $records,
+        ?string $dateFrom = null,
+        ?string $dateTo = null,
+        bool $allDates = false
+    ): array {
+        $tz = (string) (config('app.timezone') ?: 'Asia/Kolkata');
+        $totalCases = $records->count();
+
+        $dischargedCount = 0;
+        $activeInWardCount = 0;
+        $cancelledCount = 0;
+        $atRequestCount = 0;
+        $mrdSignedCount = 0;
+        $icdCodedCount = 0;
+        $insuranceCount = 0;
+        $cashCount = 0;
+
+        $stayDaysSum = 0;
+        $stayDaysCount = 0;
+
+        $deliveryCount = 0;
+        $babiesTotal = 0;
+        $babiesMale = 0;
+        $babiesFemale = 0;
+        $babiesOther = 0;
+        $multipleBirthsCount = 0;
+        $birthWeights = [];
+
+        $workflowCounts = [];
+        foreach (Admission::WORKFLOWS as $wf) {
+            $workflowCounts[$wf] = [
+                'key' => $wf,
+                'label' => $this->workflowLabel($wf),
+                'total' => 0,
+                'discharged' => 0,
+                'active' => 0,
+                'cancelled' => 0,
+            ];
+        }
+
+        $formatCounts = [];
+        foreach (Admission::FORMATS as $fmt) {
+            $formatCounts[$fmt] = [
+                'key' => $fmt,
+                'label' => Admission::formatDisplayLabel($fmt),
+                'total' => 0,
+            ];
+        }
+
+        $paymentCounts = [
+            'cash' => ['key' => 'cash', 'label' => 'Cash / Self-Pay', 'total' => 0],
+            'cmchistn' => ['key' => 'cmchistn', 'label' => 'CMCHISTN Govt Scheme', 'total' => 0],
+            'private' => ['key' => 'private', 'label' => 'Private Insurance / TPA', 'total' => 0],
+            'employee' => ['key' => 'employee', 'label' => 'Corporate / Employee', 'total' => 0],
+            'other_insurance' => ['key' => 'other_insurance', 'label' => 'Other Insurance', 'total' => 0],
+        ];
+
+        $statusLabels = [
+            'draft' => 'Draft',
+            'ready_for_review' => 'Ready for Review',
+            'returned_for_correction' => 'Returned for Correction',
+            'approved' => 'Approved',
+            'generated' => 'PDF Generated',
+            'superseded' => 'Superseded',
+        ];
+        $statusCounts = [];
+        foreach ($statusLabels as $key => $label) {
+            $statusCounts[$key] = ['key' => $key, 'label' => $label, 'total' => 0];
+        }
+
+        $consultantMap = [];
+        $trendBuckets = [];
+
+        // Determine daily vs monthly trend granularity
+        $granularity = $this->resolveTrendGranularity($records, $dateFrom, $dateTo, $allDates, $tz);
+
+        foreach ($records as $adm) {
+            $isCancelled = $adm->isCancelled();
+            $isDischarged = !empty($adm->discharge_at);
+            $isActive = !$isDischarged && !$isCancelled;
+
+            if ($isCancelled) {
+                $cancelledCount++;
+            } elseif ($isDischarged) {
+                $dischargedCount++;
+            } else {
+                $activeInWardCount++;
+            }
+
+            if ($adm->isDischargeAtRequest()) {
+                $atRequestCount++;
+            }
+
+            if (trim((string) $adm->mrd_incharge_name) !== '') {
+                $mrdSignedCount++;
+            }
+            if (trim((string) $adm->icd_code) !== '') {
+                $icdCodedCount++;
+            }
+
+            if ($isDischarged && $adm->admission_at && $adm->discharge_at) {
+                $admitDay = Carbon::parse($adm->admission_at, $tz)->startOfDay();
+                $dischDay = Carbon::parse($adm->discharge_at, $tz)->startOfDay();
+                $stayDaysSum += max(1, (int) $admitDay->diffInDays($dischDay));
+                $stayDaysCount++;
+            }
+
+            // Workflow breakdown
+            $wfKey = in_array($adm->surgery_type, Admission::WORKFLOWS, true)
+                ? (string) $adm->surgery_type
+                : Admission::WORKFLOW_SURGICAL;
+            $workflowCounts[$wfKey]['total']++;
+            if ($isCancelled) {
+                $workflowCounts[$wfKey]['cancelled']++;
+            } elseif ($isDischarged) {
+                $workflowCounts[$wfKey]['discharged']++;
+            } else {
+                $workflowCounts[$wfKey]['active']++;
+            }
+
+            // Format breakdown
+            $fmtKey = strtolower(trim((string) $adm->format));
+            if (!isset($formatCounts[$fmtKey])) {
+                $fmtKey = Admission::FORMAT_GENERAL;
+            }
+            $formatCounts[$fmtKey]['total']++;
+
+            // Payment breakdown
+            $payKey = $this->resolvePaymentBucket($adm);
+            $paymentCounts[$payKey]['total']++;
+            if ($payKey === 'cash') {
+                $cashCount++;
+            } else {
+                $insuranceCount++;
+            }
+
+            // Status breakdown
+            $stKey = strtolower(trim((string) ($adm->status ?: 'draft')));
+            if (!isset($statusCounts[$stKey])) {
+                $statusCounts[$stKey] = [
+                    'key' => $stKey,
+                    'label' => ucwords(str_replace('_', ' ', $stKey)),
+                    'total' => 0,
+                ];
+            }
+            $statusCounts[$stKey]['total']++;
+
+            // Obstetric & newborn abstract
+            if ($wfKey === Admission::WORKFLOW_DELIVERY) {
+                $deliveryCount++;
+            }
+            $newborns = $adm->relationLoaded('newborns') ? $adm->newborns : collect();
+            if ($newborns->count() >= 2) {
+                $multipleBirthsCount++;
+            }
+            foreach ($newborns as $baby) {
+                $babiesTotal++;
+                $sex = strtolower(trim((string) $baby->sex));
+                if (in_array($sex, ['male', 'm', 'boy'], true)) {
+                    $babiesMale++;
+                } elseif (in_array($sex, ['female', 'f', 'girl'], true)) {
+                    $babiesFemale++;
+                } else {
+                    $babiesOther++;
+                }
+                if ($baby->birth_weight_kg !== null && (float) $baby->birth_weight_kg > 0) {
+                    $birthWeights[] = (float) $baby->birth_weight_kg;
+                }
+            }
+
+            // Consultant workload breakdown
+            $docName = trim((string) ($adm->consultant ?: $adm->surgeon ?: 'Unassigned'));
+            if ($docName === '') {
+                $docName = 'Unassigned';
+            }
+            if (!isset($consultantMap[$docName])) {
+                $consultantMap[$docName] = [
+                    'name' => $docName,
+                    'total' => 0,
+                    'delivery' => 0,
+                    'surgical' => 0,
+                    'medical' => 0,
+                    'observation' => 0,
+                    'discharged' => 0,
+                    'active' => 0,
+                    'cancelled' => 0,
+                ];
+            }
+            $consultantMap[$docName]['total']++;
+            if ($wfKey === Admission::WORKFLOW_DELIVERY) {
+                $consultantMap[$docName]['delivery']++;
+            } elseif (in_array($wfKey, Admission::SURGICAL_WORKFLOWS, true)) {
+                $consultantMap[$docName]['surgical']++;
+            } elseif ($wfKey === Admission::WORKFLOW_MEDICAL) {
+                $consultantMap[$docName]['medical']++;
+            } else {
+                $consultantMap[$docName]['observation']++;
+            }
+            if ($isCancelled) {
+                $consultantMap[$docName]['cancelled']++;
+            } elseif ($isDischarged) {
+                $consultantMap[$docName]['discharged']++;
+            } else {
+                $consultantMap[$docName]['active']++;
+            }
+
+            // Trend buckets keyed by admission date
+            if ($adm->admission_at) {
+                $dt = Carbon::parse($adm->admission_at, $tz);
+                $bucketKey = $granularity === 'day' ? $dt->format('Y-m-d') : $dt->format('Y-m');
+                $bucketLabel = $granularity === 'day' ? $dt->format('d M Y') : $dt->format('M Y');
+
+                if (!isset($trendBuckets[$bucketKey])) {
+                    $trendBuckets[$bucketKey] = [
+                        'key' => $bucketKey,
+                        'label' => $bucketLabel,
+                        'admissions' => 0,
+                        'discharged' => 0,
+                        'active' => 0,
+                        'cancelled' => 0,
+                        'deliveries' => 0,
+                        'surgeries' => 0,
+                        'medical' => 0,
+                        'observation' => 0,
+                    ];
+                }
+
+                $trendBuckets[$bucketKey]['admissions']++;
+                if ($isCancelled) {
+                    $trendBuckets[$bucketKey]['cancelled']++;
+                } elseif ($isDischarged) {
+                    $trendBuckets[$bucketKey]['discharged']++;
+                } else {
+                    $trendBuckets[$bucketKey]['active']++;
+                }
+
+                if ($wfKey === Admission::WORKFLOW_DELIVERY) {
+                    $trendBuckets[$bucketKey]['deliveries']++;
+                } elseif (in_array($wfKey, Admission::SURGICAL_WORKFLOWS, true)) {
+                    $trendBuckets[$bucketKey]['surgeries']++;
+                } elseif ($wfKey === Admission::WORKFLOW_MEDICAL) {
+                    $trendBuckets[$bucketKey]['medical']++;
+                } else {
+                    $trendBuckets[$bucketKey]['observation']++;
+                }
+            }
+        }
+
+        ksort($trendBuckets);
+
+        $workflows = array_values(array_map(
+            fn (array $row) => array_merge($row, ['pct' => $this->percentage($row['total'], $totalCases)]),
+            $workflowCounts
+        ));
+
+        $formats = array_values(array_map(
+            fn (array $row) => array_merge($row, ['pct' => $this->percentage($row['total'], $totalCases)]),
+            $formatCounts
+        ));
+
+        $payments = array_values(array_map(
+            fn (array $row) => array_merge($row, ['pct' => $this->percentage($row['total'], $totalCases)]),
+            $paymentCounts
+        ));
+
+        $statuses = array_values(array_map(
+            fn (array $row) => array_merge($row, ['pct' => $this->percentage($row['total'], $totalCases)]),
+            $statusCounts
+        ));
+
+        usort($consultantMap, fn (array $a, array $b) => $b['total'] <=> $a['total'] ?: strcmp($a['name'], $b['name']));
+
+        $avgStayDays = $stayDaysCount > 0 ? round($stayDaysSum / $stayDaysCount, 1) : 0.0;
+        $avgBirthWeight = count($birthWeights) > 0
+            ? round(array_sum($birthWeights) / count($birthWeights), 2)
+            : 0.0;
+
+        $surgicalTotal = $workflowCounts[Admission::WORKFLOW_SURGICAL]['total']
+            + $workflowCounts[Admission::WORKFLOW_UROLOGY]['total'];
+
+        return [
+            'metrics' => [
+                'total_cases' => $totalCases,
+                'discharged_count' => $dischargedCount,
+                'active_in_ward' => $activeInWardCount,
+                'cancelled_count' => $cancelledCount,
+                'at_request_count' => $atRequestCount,
+                'delivery_count' => $deliveryCount,
+                'surgical_count' => $surgicalTotal,
+                'general_surgery_count' => $workflowCounts[Admission::WORKFLOW_SURGICAL]['total'],
+                'urology_count' => $workflowCounts[Admission::WORKFLOW_UROLOGY]['total'],
+                'medical_count' => $workflowCounts[Admission::WORKFLOW_MEDICAL]['total'],
+                'observation_count' => $workflowCounts[Admission::WORKFLOW_OBSERVATION]['total'],
+                'babies_total' => $babiesTotal,
+                'babies_male' => $babiesMale,
+                'babies_female' => $babiesFemale,
+                'babies_other' => $babiesOther,
+                'multiple_births_count' => $multipleBirthsCount,
+                'avg_birth_weight_kg' => $avgBirthWeight,
+                'insurance_count' => $insuranceCount,
+                'cash_count' => $cashCount,
+                'avg_stay_days' => $avgStayDays,
+                'mrd_signed_count' => $mrdSignedCount,
+                'icd_coded_count' => $icdCodedCount,
+            ],
+            'abstract' => [
+                'workflows' => $workflows,
+                'formats' => $formats,
+                'payments' => $payments,
+                'statuses' => $statuses,
+                'consultants' => array_values($consultantMap),
+                'obstetric' => [
+                    'total_deliveries' => $deliveryCount,
+                    'babies_total' => $babiesTotal,
+                    'male' => $babiesMale,
+                    'female' => $babiesFemale,
+                    'other' => $babiesOther,
+                    'multiple_births_count' => $multipleBirthsCount,
+                    'avg_birth_weight_kg' => $avgBirthWeight,
+                ],
+                'trends' => [
+                    'granularity' => $granularity,
+                    'label' => $granularity === 'day' ? 'Daily Admission Trend' : 'Monthly Admission Trend',
+                    'rows' => array_values($trendBuckets),
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * Filter the loaded cohort down to a specific Detailed Register slice.
+     *
+     * @param  Collection<int, Admission>  $records
+     * @return Collection<int, Admission>
+     */
+    public function filterDetailSlice(Collection $records, string $section): Collection
+    {
+        return match ($section) {
+            'discharged' => $records->filter(fn (Admission $a) => !empty($a->discharge_at))->values(),
+            'active' => $records->filter(fn (Admission $a) => empty($a->discharge_at) && !$a->isCancelled())->values(),
+            'cancelled' => $records->filter(fn (Admission $a) => $a->isCancelled())->values(),
+            'delivery' => $records->where('surgery_type', Admission::WORKFLOW_DELIVERY)->values(),
+            'surgical' => $records->whereIn('surgery_type', Admission::SURGICAL_WORKFLOWS)->values(),
+            'medical' => $records->where('surgery_type', Admission::WORKFLOW_MEDICAL)->values(),
+            'observation' => $records->where('surgery_type', Admission::WORKFLOW_OBSERVATION)->values(),
+            default => $records->values(),
+        };
+    }
+
+    protected function resolveTrendGranularity(
+        Collection $records,
+        ?string $dateFrom,
+        ?string $dateTo,
+        bool $allDates,
+        string $tz
+    ): string {
+        if (!$allDates && $dateFrom && $dateTo) {
+            try {
+                $days = Carbon::parse($dateFrom, $tz)->diffInDays(Carbon::parse($dateTo, $tz));
+                return $days <= 62 ? 'day' : 'month';
+            } catch (\Throwable) {
+                return 'day';
+            }
+        }
+
+        $timestamps = $records->pluck('admission_at')->filter()->values();
+        if ($timestamps->count() < 2) {
+            return 'day';
+        }
+
+        $min = Carbon::parse($timestamps->min(), $tz);
+        $max = Carbon::parse($timestamps->max(), $tz);
+
+        return $min->diffInDays($max) <= 62 ? 'day' : 'month';
+    }
+
+    protected function workflowLabel(string $workflow): string
+    {
+        return match ($workflow) {
+            Admission::WORKFLOW_DELIVERY => 'Delivery / Obstetric',
+            Admission::WORKFLOW_SURGICAL => 'Surgical / Operative',
+            Admission::WORKFLOW_UROLOGY => 'Urology',
+            Admission::WORKFLOW_MEDICAL => 'Medical Case',
+            Admission::WORKFLOW_OBSERVATION => 'Observation',
+            default => ucwords(str_replace('_', ' ', $workflow)),
+        };
+    }
+
+    protected function resolvePaymentBucket(Admission $adm): string
+    {
+        $fmt = strtolower(trim((string) $adm->format));
+        $insType = strtolower(trim((string) $adm->insurance_type));
+        $isIns = $adm->isInsurance() || in_array($fmt, [Admission::FORMAT_CMCHISTN, Admission::FORMAT_PRIVATE], true);
+
+        if (!$isIns) {
+            return 'cash';
+        }
+        if ($fmt === Admission::FORMAT_CMCHISTN || str_contains($insType, 'cmchistn') || str_contains($insType, 'govt')) {
+            return 'cmchistn';
+        }
+        if ($fmt === Admission::FORMAT_PRIVATE || str_contains($insType, 'private') || str_contains($insType, 'tpa')) {
+            return 'private';
+        }
+        if ($fmt === Admission::FORMAT_EMPLOYEE || str_contains($insType, 'employee') || str_contains($insType, 'corporate')) {
+            return 'employee';
+        }
+
+        return 'other_insurance';
+    }
+
+    protected function percentage(int $part, int $total): float
+    {
+        if ($total <= 0) {
+            return 0.0;
+        }
+
+        return round(($part / $total) * 100, 1);
+    }
+}

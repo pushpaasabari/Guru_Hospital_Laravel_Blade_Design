@@ -1,0 +1,634 @@
+@php
+    $records = $records ?? collect();
+    $metrics = $metrics ?? [];
+    $abstract = $abstract ?? [];
+    $viewMode = $viewMode ?? 'both';
+    $section = $section ?? 'all';
+    $filters = $filters ?? [];
+    $periodLabel = $periodLabel ?? 'All Historical Dates';
+
+    $showAbstract = $viewMode !== 'detailed';
+    $showDetailed = $viewMode !== 'abstract';
+
+    $headingTitle = match ($viewMode) {
+        'abstract' => 'GURU HOSPITAL — EXECUTIVE ABSTRACT REPORT',
+        'detailed' => 'GURU HOSPITAL — DETAILED CASE REGISTER',
+        default => 'GURU HOSPITAL — COMPLETE REPORT (ABSTRACT & DETAILED)',
+    };
+
+    $activeScopeTags = array_values(array_filter([
+        !empty($filters['consultant']) ? 'Doctor: ' . $filters['consultant'] : null,
+        !empty($filters['surgery_type']) ? 'Workflow: ' . strtoupper((string) $filters['surgery_type']) : null,
+        !empty($filters['format']) ? 'Format: ' . strtoupper(\App\Models\Admission::formatDisplayLabel($filters['format'])) : null,
+        !empty($filters['payment_mode']) ? 'Payment: ' . ucfirst((string) $filters['payment_mode']) : null,
+        !empty($filters['search']) ? 'Search: ' . $filters['search'] : null,
+        $section !== 'all' ? 'Detail Slice: ' . strtoupper($section) : null,
+    ]));
+
+    $workflows = $abstract['workflows'] ?? [];
+    $formats = $abstract['formats'] ?? [];
+    $payments = $abstract['payments'] ?? [];
+    $statuses = $abstract['statuses'] ?? [];
+    $consultants = $abstract['consultants'] ?? [];
+    $obstetric = $abstract['obstetric'] ?? [];
+    $trends = $abstract['trends'] ?? ['label' => 'Admission Trend', 'rows' => []];
+@endphp
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <title>{{ $headingTitle }} ({{ $periodLabel }})</title>
+    <style>
+        @if(is_file(public_path('fonts/OpenSans-Regular.ttf')))
+        @font-face {
+            font-family: 'Open Sans';
+            font-style: normal;
+            font-weight: 400;
+            src: url('data:font/ttf;base64,{{ base64_encode(file_get_contents(public_path('fonts/OpenSans-Regular.ttf'))) }}') format('truetype');
+        }
+        @endif
+        @if(is_file(public_path('fonts/OpenSans-Bold.ttf')))
+        @font-face {
+            font-family: 'Open Sans';
+            font-style: normal;
+            font-weight: 700;
+            src: url('data:font/ttf;base64,{{ base64_encode(file_get_contents(public_path('fonts/OpenSans-Bold.ttf'))) }}') format('truetype');
+        }
+        @endif
+        @if(!empty($isPdf))
+        @page {
+            size: A4 landscape;
+            margin: 9mm 9mm 13mm 9mm;
+        }
+        @endif
+        * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        html, body {
+            margin: 0;
+            padding: 0;
+            background: {{ !empty($isPdf) ? '#ffffff' : '#f8fafc' }};
+            font-family: 'Open Sans', 'Segoe UI', Arial, sans-serif;
+            color: #0f172a;
+            -webkit-font-smoothing: antialiased;
+        }
+        .report-sheet {
+            width: {{ !empty($isPdf) ? '100%' : '1580px' }};
+            background: #ffffff;
+            padding: {{ !empty($isPdf) ? '0' : '24px 28px 22px 28px' }};
+        }
+        .header-band {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 2.5px solid #1e3a8a;
+            padding-bottom: 10px;
+            margin-bottom: 12px;
+        }
+        .header-left { display: flex; align-items: center; gap: 14px; }
+        .header-logo { height: 46px; width: auto; object-fit: contain; }
+        .hospital-title { font-size: {{ !empty($isPdf) ? '13.5pt' : '18.5px' }}; font-weight: 700; color: #1e3a8a; margin: 0 0 2px 0; }
+        .report-subtitle { font-size: {{ !empty($isPdf) ? '8.5pt' : '12px' }}; color: #475569; margin: 0; }
+        .header-right { text-align: right; font-size: {{ !empty($isPdf) ? '7.8pt' : '11.2px' }}; color: #334155; line-height: 1.45; }
+        .period-pill {
+            display: inline-block;
+            background: #eff6ff;
+            color: #1e3a8a;
+            border: 1px solid #bfdbfe;
+            border-radius: 6px;
+            padding: 3px 10px;
+            font-weight: 700;
+            font-size: {{ !empty($isPdf) ? '8.2pt' : '11.5px' }};
+            margin-bottom: 3px;
+        }
+        .scope-bar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-bottom: 10px;
+        }
+        .scope-tag {
+            background: #f1f5f9;
+            border: 1px solid #cbd5e1;
+            border-radius: 999px;
+            padding: 2px 9px;
+            font-size: {{ !empty($isPdf) ? '7.2pt' : '10.2px' }};
+            font-weight: 600;
+            color: #334155;
+        }
+        .part-banner {
+            background: #eff6ff;
+            border-left: 4px solid #1e3a8a;
+            padding: 6px 10px;
+            font-size: {{ !empty($isPdf) ? '9pt' : '13px' }};
+            font-weight: 700;
+            color: #1e3a8a;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            margin: 12px 0 10px 0;
+        }
+        .page-break {
+            {{ !empty($isPdf) ? 'page-break-before: always; break-before: page;' : 'margin-top: 22px; padding-top: 16px; border-top: 2px dashed #cbd5e1;' }}
+        }
+        .kpi-strip {
+            display: grid;
+            grid-template-columns: repeat(6, minmax(0, 1fr));
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+        .kpi-card {
+            border: 1px solid #cbd5e1;
+            border-radius: 7px;
+            padding: 7px 10px;
+            background: #f8fafc;
+        }
+        .kpi-lbl {
+            font-size: {{ !empty($isPdf) ? '6.8pt' : '9.5px' }};
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: #64748b;
+        }
+        .kpi-val {
+            font-size: {{ !empty($isPdf) ? '13pt' : '18px' }};
+            font-weight: 700;
+            color: #0f172a;
+            margin-top: 2px;
+        }
+        .kpi-sub {
+            font-size: {{ !empty($isPdf) ? '6.5pt' : '9.5px' }};
+            color: #64748b;
+            margin-top: 1px;
+        }
+        .abstract-grid-2 {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+        .summary-box {
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            overflow: hidden;
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+        .summary-box-title {
+            background: #1e3a8a;
+            color: #ffffff;
+            padding: 5px 8px;
+            font-size: {{ !empty($isPdf) ? '7.4pt' : '10.5px' }};
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+        table.sum-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: {{ !empty($isPdf) ? '7.5pt' : '11px' }};
+        }
+        table.sum-table th {
+            background: #f1f5f9;
+            color: #334155;
+            font-weight: 700;
+            text-align: left;
+            padding: 4px 6px;
+            border-bottom: 1px solid #cbd5e1;
+            font-size: {{ !empty($isPdf) ? '6.8pt' : '9.8px' }};
+            text-transform: uppercase;
+        }
+        table.sum-table td {
+            padding: 4px 6px;
+            border-bottom: 1px solid #e2e8f0;
+        }
+        table.sum-table tr:last-child td { border-bottom: none; }
+        table.sum-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+        table.rep-table {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+            font-size: {{ !empty($isPdf) ? '7.2pt' : '10.8px' }};
+        }
+        table.rep-table thead { display: table-header-group; }
+        table.rep-table tbody tr { break-inside: avoid; page-break-inside: avoid; }
+        table.rep-table th {
+            background: #1e3a8a;
+            color: #ffffff;
+            text-align: left;
+            font-size: {{ !empty($isPdf) ? '6.6pt' : '9.6px' }};
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+            padding: {{ !empty($isPdf) ? '4px 4px' : '7px 6px' }};
+            border: 1px solid #172554;
+        }
+        table.rep-table td {
+            padding: {{ !empty($isPdf) ? '4px 4px' : '6px 6px' }};
+            border: 1px solid #cbd5e1;
+            vertical-align: top;
+            word-wrap: break-word;
+            line-height: 1.35;
+        }
+        table.rep-table tbody tr:nth-child(even) td { background: #f8fafc; }
+        .pt-name { font-weight: 700; color: #0f172a; margin-bottom: 1px; }
+        .meta-line { font-size: {{ !empty($isPdf) ? '6.6pt' : '9.8px' }}; color: #475569; }
+        .mono { font-family: Consolas, 'Courier New', monospace; color: #0f172a; font-weight: 600; }
+        .badge {
+            display: inline-block;
+            padding: 1px 5px;
+            border-radius: 4px;
+            font-size: {{ !empty($isPdf) ? '6.2pt' : '9px' }};
+            font-weight: 700;
+            text-transform: uppercase;
+            margin: 0 2px 2px 0;
+        }
+        .badge-active { background: #dcfce7; color: #15803d; border: 1px solid #bbf7d0; }
+        .badge-disch { background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; }
+        .badge-cancel { background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; }
+        .badge-neutral { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+        .footer-bar {
+            margin-top: 12px;
+            padding-top: 8px;
+            border-top: 1px solid #cbd5e1;
+            display: flex;
+            justify-content: space-between;
+            font-size: {{ !empty($isPdf) ? '7.2pt' : '10.2px' }};
+            color: #64748b;
+        }
+    </style>
+</head>
+<body>
+<div class="report-sheet">
+    <div class="header-band">
+        <div class="header-left">
+            @if(!empty($logoDataUri))
+                <img src="{{ $logoDataUri }}" alt="Guru Hospital" class="header-logo" />
+            @endif
+            <div>
+                <h1 class="hospital-title">{{ $headingTitle }}</h1>
+                <p class="report-subtitle">Executive Hospital Census Abstract, Clinical Breakdown &amp; Full Patient Case Register (Admission Cohort)</p>
+            </div>
+        </div>
+        <div class="header-right">
+            <div class="period-pill">{{ $periodLabel }}</div>
+            <div>Generated: {{ now('Asia/Kolkata')->format('d.m.Y h:i A') }} IST &bull; Cohort: <strong>{{ $metrics['total_cases'] ?? 0 }}</strong> Cases</div>
+        </div>
+    </div>
+
+    @if(!empty($activeScopeTags))
+        <div class="scope-bar">
+            @foreach($activeScopeTags as $tag)
+                <span class="scope-tag">{{ $tag }}</span>
+            @endforeach
+        </div>
+    @endif
+
+    @if($showAbstract)
+        <div class="part-banner">Part A — Executive Abstract &amp; Summary</div>
+
+        <div class="kpi-strip">
+            <div class="kpi-card">
+                <div class="kpi-lbl">Total Admissions</div>
+                <div class="kpi-val">{{ $metrics['total_cases'] ?? 0 }}</div>
+                <div class="kpi-sub">Ins: {{ $metrics['insurance_count'] ?? 0 }} &bull; Cash: {{ $metrics['cash_count'] ?? 0 }}</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-lbl">Discharged</div>
+                <div class="kpi-val" style="color:#0369a1;">{{ $metrics['discharged_count'] ?? 0 }}</div>
+                <div class="kpi-sub">At Request: {{ $metrics['at_request_count'] ?? 0 }}</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-lbl">Active In-Ward</div>
+                <div class="kpi-val" style="color:#15803d;">{{ $metrics['active_in_ward'] ?? 0 }}</div>
+                <div class="kpi-sub">Excludes Cancelled</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-lbl">Cancelled</div>
+                <div class="kpi-val" style="color:#b91c1c;">{{ $metrics['cancelled_count'] ?? 0 }}</div>
+                <div class="kpi-sub">Denied / Not Willing</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-lbl">Total Births</div>
+                <div class="kpi-val" style="color:#7e22ce;">{{ $metrics['babies_total'] ?? 0 }}</div>
+                <div class="kpi-sub">M: {{ $metrics['babies_male'] ?? 0 }} &bull; F: {{ $metrics['babies_female'] ?? 0 }}</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-lbl">Avg. Stay (Days)</div>
+                <div class="kpi-val">{{ number_format((float) ($metrics['avg_stay_days'] ?? 0), 1) }}</div>
+                <div class="kpi-sub">MRD Signed: {{ $metrics['mrd_signed_count'] ?? 0 }}</div>
+            </div>
+        </div>
+
+        <div class="abstract-grid-2">
+            <div class="summary-box">
+                <div class="summary-box-title">1. Clinical Workflow Breakdown</div>
+                <table class="sum-table">
+                    <thead>
+                        <tr>
+                            <th>Workflow</th>
+                            <th class="num">Total</th>
+                            <th class="num">%</th>
+                            <th class="num">Disch.</th>
+                            <th class="num">Active</th>
+                            <th class="num">Cancel</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($workflows as $row)
+                            <tr>
+                                <td><strong>{{ $row['label'] }}</strong></td>
+                                <td class="num">{{ $row['total'] }}</td>
+                                <td class="num">{{ $row['pct'] }}%</td>
+                                <td class="num">{{ $row['discharged'] }}</td>
+                                <td class="num">{{ $row['active'] }}</td>
+                                <td class="num">{{ $row['cancelled'] }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="summary-box">
+                <div class="summary-box-title">2. Discharge Summary Format Breakdown</div>
+                <table class="sum-table">
+                    <thead>
+                        <tr>
+                            <th>Format</th>
+                            <th class="num">Count</th>
+                            <th class="num">% Share</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($formats as $row)
+                            <tr>
+                                <td>
+                                    <strong @if($row['key'] === 'cancelled') style="color:#b91c1c;" @endif>{{ $row['label'] }}</strong>
+                                </td>
+                                <td class="num">{{ $row['total'] }}</td>
+                                <td class="num">{{ $row['pct'] }}%</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="summary-box">
+                <div class="summary-box-title">3. Payment / Insurance Breakdown</div>
+                <table class="sum-table">
+                    <thead>
+                        <tr>
+                            <th>Category</th>
+                            <th class="num">Count</th>
+                            <th class="num">% Share</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($payments as $row)
+                            <tr>
+                                <td>{{ $row['label'] }}</td>
+                                <td class="num">{{ $row['total'] }}</td>
+                                <td class="num">{{ $row['pct'] }}%</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="summary-box">
+                <div class="summary-box-title">4. Document Status &amp; Obstetric Abstract</div>
+                <table class="sum-table">
+                    <thead>
+                        <tr>
+                            <th>Document Status</th>
+                            <th class="num">Count</th>
+                            <th class="num">%</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($statuses as $row)
+                            <tr>
+                                <td>{{ $row['label'] }}</td>
+                                <td class="num">{{ $row['total'] }}</td>
+                                <td class="num">{{ $row['pct'] }}%</td>
+                            </tr>
+                        @endforeach
+                        <tr style="background:#faf5ff;">
+                            <td colspan="3" style="font-size:{{ !empty($isPdf) ? '7pt' : '10px' }}; color:#581c87;">
+                                <strong>Obstetric Summary:</strong>
+                                {{ $obstetric['total_deliveries'] ?? 0 }} Deliveries &bull;
+                                {{ $obstetric['babies_total'] ?? 0 }} Babies (M: {{ $obstetric['male'] ?? 0 }}, F: {{ $obstetric['female'] ?? 0 }}) &bull;
+                                Twins+: {{ $obstetric['multiple_births_count'] ?? 0 }} &bull;
+                                Avg Wt: {{ number_format((float) ($obstetric['avg_birth_weight_kg'] ?? 0), 2) }} kg
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="abstract-grid-2">
+            <div class="summary-box">
+                <div class="summary-box-title">5. Consultant / Doctor-Wise Workload</div>
+                <table class="sum-table">
+                    <thead>
+                        <tr>
+                            <th>Doctor</th>
+                            <th class="num">Total</th>
+                            <th class="num">Del.</th>
+                            <th class="num">Surg.</th>
+                            <th class="num">Med.</th>
+                            <th class="num">Obs.</th>
+                            <th class="num">Act.</th>
+                            <th class="num">Can.</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($consultants as $doc)
+                            <tr>
+                                <td><strong>{{ $doc['name'] }}</strong></td>
+                                <td class="num">{{ $doc['total'] }}</td>
+                                <td class="num">{{ $doc['delivery'] }}</td>
+                                <td class="num">{{ $doc['surgical'] }}</td>
+                                <td class="num">{{ $doc['medical'] }}</td>
+                                <td class="num">{{ $doc['observation'] }}</td>
+                                <td class="num">{{ $doc['active'] }}</td>
+                                <td class="num">{{ $doc['cancelled'] }}</td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="8" style="text-align:center;color:#64748b;">No records for selected period.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="summary-box">
+                <div class="summary-box-title">6. {{ $trends['label'] ?? 'Period Trend' }}</div>
+                <table class="sum-table">
+                    <thead>
+                        <tr>
+                            <th>Period</th>
+                            <th class="num">Adm.</th>
+                            <th class="num">Disch.</th>
+                            <th class="num">Act.</th>
+                            <th class="num">Can.</th>
+                            <th class="num">Del.</th>
+                            <th class="num">Surg.</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($trends['rows'] ?? [] as $tr)
+                            <tr>
+                                <td>{{ $tr['label'] }}</td>
+                                <td class="num"><strong>{{ $tr['admissions'] }}</strong></td>
+                                <td class="num">{{ $tr['discharged'] }}</td>
+                                <td class="num">{{ $tr['active'] }}</td>
+                                <td class="num">{{ $tr['cancelled'] }}</td>
+                                <td class="num">{{ $tr['deliveries'] }}</td>
+                                <td class="num">{{ $tr['surgeries'] }}</td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="7" style="text-align:center;color:#64748b;">No records for selected period.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    @endif
+
+    @if($showDetailed)
+        <div class="{{ $showAbstract ? 'page-break' : '' }}">
+            <div class="part-banner">Part B — Detailed Case Register ({{ $records->count() }} {{ $records->count() === 1 ? 'Record' : 'Records' }})</div>
+
+            <table class="rep-table">
+                <thead>
+                    <tr>
+                        <th style="width:3%;">#</th>
+                        <th style="width:14%;">Patient / Identifiers</th>
+                        <th style="width:12%;">Admission / Discharge</th>
+                        <th style="width:13%;">Consultant / Dept</th>
+                        <th style="width:12%;">Workflow / Format / Pay</th>
+                        <th style="width:18%;">Diagnosis / ICD / Procedure</th>
+                        <th style="width:12%;">Babies / Vitals</th>
+                        <th style="width:8%;">Follow-Up</th>
+                        <th style="width:8%;">Status / MRD</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse($records->values() as $idx => $adm)
+                        @php
+                            $isCancel = $adm->isCancelled();
+                            $isDisch = !empty($adm->discharge_at);
+                            $babyList = [];
+                            foreach ($adm->newborns as $baby) {
+                                $babyList[] = trim(($baby->sex ?: 'Baby') . ($baby->birth_weight_kg ? ' ' . number_format((float) $baby->birth_weight_kg, 2) . ' kg' : ''));
+                            }
+                            $admitVitals = implode(' · ', array_filter([
+                                $adm->vital_bp ? 'BP ' . $adm->vital_bp : null,
+                                $adm->vital_pulse ? 'PR ' . $adm->vital_pulse : null,
+                                $adm->vital_spo2 ? 'SpO2 ' . $adm->vital_spo2 : null,
+                            ]));
+                        @endphp
+                        <tr>
+                            <td>{{ $idx + 1 }}</td>
+                            <td>
+                                <div class="pt-name">{{ $adm->patient_name }}</div>
+                                <div class="meta-line">{{ $adm->age ? $adm->age . ' Yrs / ' : '' }}{{ $adm->sex ?: '—' }}</div>
+                                <div class="meta-line"><span class="mono">{{ $adm->uhid }}</span> &bull; <span class="mono">{{ $adm->ip_no }}</span></div>
+                                @if($adm->resolved_mrd_no)
+                                    <div class="meta-line">MRD: {{ $adm->resolved_mrd_no }}</div>
+                                @endif
+                                @if($adm->contact)
+                                    <div class="meta-line">{{ $adm->contact }}</div>
+                                @endif
+                            </td>
+                            <td>
+                                <div><strong>In:</strong> {{ $adm->admission_at?->format('d.m.Y h:i A') ?? '—' }}</div>
+                                @if($isCancel && !$isDisch)
+                                    <div style="margin-top:2px;"><span class="badge badge-cancel">Cancelled</span></div>
+                                @elseif($isDisch)
+                                    <div class="meta-line"><strong>Out:</strong> {{ $adm->discharge_at?->format('d.m.Y h:i A') }}</div>
+                                    <div class="meta-line">{{ $adm->stay_days }} day(s)</div>
+                                @else
+                                    <div style="margin-top:2px;"><span class="badge badge-active">Active In-Ward</span></div>
+                                    @if($adm->stay_days)
+                                        <div class="meta-line">Day {{ $adm->stay_days }}</div>
+                                    @endif
+                                @endif
+                            </td>
+                            <td>
+                                <div><strong>{{ $adm->consultant ?: '—' }}</strong></div>
+                                @if($adm->department)
+                                    <div class="meta-line">{{ $adm->department }}</div>
+                                @endif
+                                @if($adm->ward_room_no)
+                                    <div class="meta-line">{{ $adm->ward_room_no }}</div>
+                                @endif
+                            </td>
+                            <td>
+                                <span class="badge badge-neutral">{{ $adm->surgery_type }}</span>
+                                <span class="badge {{ $isCancel ? 'badge-cancel' : 'badge-disch' }}">{{ \App\Models\Admission::formatDisplayLabel($adm->format) }}</span>
+                                @if($adm->payment_summary && $adm->payment_summary !== '—')
+                                    <div class="meta-line">{{ $adm->payment_summary }}</div>
+                                @endif
+                            </td>
+                            <td>
+                                <div>{{ $adm->diagnosis ?: '—' }}</div>
+                                @if($adm->icd_code)
+                                    <div class="meta-line"><strong>ICD:</strong> {{ $adm->icd_code }}</div>
+                                @endif
+                                @if($adm->procedure_done ?: $adm->procedure_name)
+                                    <div class="meta-line"><strong>Proc:</strong> {{ $adm->procedure_done ?: $adm->procedure_name }}</div>
+                                @endif
+                                @if($adm->surgeon && $adm->surgeon !== $adm->consultant)
+                                    <div class="meta-line"><strong>Surgeon:</strong> {{ $adm->surgeon }}</div>
+                                @endif
+                            </td>
+                            <td>
+                                @if(!empty($babyList))
+                                    <div class="meta-line"><strong>Babies:</strong> {{ implode('; ', $babyList) }}</div>
+                                @endif
+                                @if($admitVitals)
+                                    <div class="meta-line">{{ $admitVitals }}</div>
+                                @endif
+                                @if(empty($babyList) && !$admitVitals)
+                                    <span class="meta-line">—</span>
+                                @endif
+                            </td>
+                            <td>
+                                @if($adm->resolved_review_date)
+                                    <div class="meta-line"><strong>Rev:</strong> {{ $adm->resolved_review_date }}</div>
+                                @endif
+                                @if($adm->suture_removal_date)
+                                    <div class="meta-line"><strong>Sut:</strong> {{ \Carbon\Carbon::parse($adm->suture_removal_date)->format('d.m.Y') }}</div>
+                                @endif
+                                @if($adm->stent_removal_date)
+                                    <div class="meta-line"><strong>Stent:</strong> {{ \Carbon\Carbon::parse($adm->stent_removal_date)->format('d.m.Y') }}</div>
+                                @endif
+                                @if(!$adm->resolved_review_date && !$adm->suture_removal_date && !$adm->stent_removal_date)
+                                    <span class="meta-line">—</span>
+                                @endif
+                            </td>
+                            <td>
+                                <span class="badge badge-neutral">{{ str_replace('_', ' ', (string) $adm->status) }}</span>
+                                @if($adm->mrd_incharge_name)
+                                    <div class="meta-line">{{ $adm->mrd_incharge_name }}</div>
+                                @endif
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="9" style="text-align:center; padding:18px; color:#64748b;">
+                                No admissions matched the selected period and filters.
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    @endif
+
+    <div class="footer-bar">
+        <span>Guru Hospital, Dharmapuri — Confidential Clinical &amp; Administrative Register</span>
+        <span>Period: {{ $periodLabel }} &bull; Generated {{ now('Asia/Kolkata')->format('d.m.Y h:i A') }} IST</span>
+    </div>
+</div>
+</body>
+</html>

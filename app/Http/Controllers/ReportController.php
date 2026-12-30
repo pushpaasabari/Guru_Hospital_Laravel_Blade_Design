@@ -6,6 +6,7 @@ use App\Models\Admission;
 use App\Models\AnesthesiaType;
 use App\Models\ClinicalStaff;
 use App\Models\Newborn;
+use App\Services\CompleteReportService;
 use App\Services\DeliveryReportService;
 use App\Services\DocumentPackPdfService;
 use Carbon\Carbon;
@@ -98,6 +99,296 @@ class ReportController extends Controller
                 $query->whereDate($column, '<=', $to);
             }
         }
+    }
+
+    /**
+     * Complete Hospital Report (Executive Abstract + Detailed Case Register)
+     */
+    public function complete(
+        Request $request,
+        CompleteReportService $reportService,
+        DocumentPackPdfService $pdfService
+    ) {
+        $dateRange = $this->resolveDateRangeFilter($request);
+        $dateFrom = $dateRange['date_from'];
+        $dateTo = $dateRange['date_to'];
+        $allDates = $dateRange['all_dates'];
+
+        $viewMode = strtolower(trim((string) $request->input('view', 'both')));
+        if (!in_array($viewMode, ['both', 'abstract', 'detailed'], true)) {
+            $viewMode = 'both';
+        }
+
+        $section = strtolower(trim((string) $request->input('section', 'all')));
+        $allowedSections = ['all', 'discharged', 'active', 'cancelled', 'delivery', 'surgical', 'medical', 'observation'];
+        if (!in_array($section, $allowedSections, true)) {
+            $section = 'all';
+        }
+
+        $query = Admission::query()
+            ->with('newborns')
+            ->latest('admission_at')
+            ->latest('id');
+
+        $this->applyDateBounds($query, 'admission_at', $dateFrom, $dateTo);
+        $this->applyCommonRegisterFilters($query, $request);
+
+        [, , $now] = $this->currentMonthWindow();
+        $todayIso = $now->toDateString();
+        $censusDate = (!$allDates && $dateTo && $dateTo < $todayIso) ? $dateTo : $todayIso;
+
+        $allMatches = $this->enrichDayAdmissions($query->get(), $censusDate);
+        $reportData = $reportService->build($allMatches, $dateFrom, $dateTo, $allDates);
+        $detailRecords = $reportService->filterDetailSlice($allMatches, $section);
+
+        $periodLabel = ($dateFrom || $dateTo)
+            ? trim(($dateFrom ? Carbon::parse($dateFrom)->format('d.m.Y') : 'Start') . ' to ' . ($dateTo ? Carbon::parse($dateTo)->format('d.m.Y') : 'End'))
+            : 'All Historical Dates';
+
+        $exportFormat = strtolower(trim((string) $request->input('export', '')));
+        if ($exportFormat === 'csv') {
+            return $this->exportCompleteCsv(
+                $reportData,
+                $detailRecords,
+                $viewMode,
+                $section,
+                $periodLabel
+            );
+        }
+
+        if (in_array($exportFormat, ['pdf', 'image'], true)) {
+            $rangeSlug = ($dateFrom || $dateTo) ? trim(($dateFrom ?: 'start') . '_to_' . ($dateTo ?: 'end')) : 'all';
+            $modeTitle = match ($viewMode) {
+                'abstract' => 'Abstract Report',
+                'detailed' => 'Detailed Report',
+                default => 'Complete Report (Abstract & Detailed)',
+            };
+
+            return $this->streamPlaywrightReport(
+                'pdf.complete-report-image',
+                [
+                    'metrics' => $reportData['metrics'],
+                    'abstract' => $reportData['abstract'],
+                    'records' => $detailRecords,
+                    'viewMode' => $viewMode,
+                    'section' => $section,
+                    'filters' => [
+                        'search' => trim((string) $request->input('search', '')),
+                        'surgery_type' => trim((string) $request->input('surgery_type', '')),
+                        'format' => trim((string) $request->input('format', '')),
+                        'consultant' => trim((string) $request->input('consultant', '')),
+                        'payment_mode' => trim((string) $request->input('payment_mode', '')),
+                        'date_from' => $dateFrom ?? '',
+                        'date_to' => $dateTo ?? '',
+                        'all_dates' => $allDates,
+                    ],
+                    'periodLabel' => $periodLabel,
+                ],
+                "complete_report_{$viewMode}_{$rangeSlug}",
+                "GURU HOSPITAL — {$modeTitle} ({$periodLabel})",
+                $exportFormat,
+                $pdfService
+            );
+        }
+
+        $perPage = (int) $request->input('per_page', 25);
+        if ($perPage < 5 || $perPage > 250) {
+            $perPage = 25;
+        }
+        $currentPage = max(1, (int) $request->input('page', 1));
+        $totalDetail = $detailRecords->count();
+        $sliced = $detailRecords->forPage($currentPage, $perPage)->values();
+
+        $records = new \Illuminate\Pagination\LengthAwarePaginator(
+            $sliced,
+            $totalDetail,
+            $perPage,
+            $currentPage,
+            ['path' => $request->url(), 'query' => $request->query()]
+        );
+
+        $filters = [
+            'search' => trim((string) $request->input('search', '')),
+            'surgery_type' => trim((string) $request->input('surgery_type', '')),
+            'format' => trim((string) $request->input('format', '')),
+            'consultant' => trim((string) $request->input('consultant', '')),
+            'payment_mode' => trim((string) $request->input('payment_mode', '')),
+            'date_from' => $dateFrom ?? '',
+            'date_to' => $dateTo ?? '',
+            'all_dates' => $allDates,
+            'view' => $viewMode,
+            'section' => $section,
+            'per_page' => $perPage,
+        ];
+
+        $clinicalStaff = ClinicalStaff::cachedActive();
+
+        return Inertia::render('Reports/CompleteReport', [
+            'metrics' => $reportData['metrics'],
+            'abstract' => $reportData['abstract'],
+            'records' => $records,
+            'sectionCounts' => [
+                'all' => $allMatches->count(),
+                'discharged' => $reportData['metrics']['discharged_count'],
+                'active' => $reportData['metrics']['active_in_ward'],
+                'cancelled' => $reportData['metrics']['cancelled_count'],
+                'delivery' => $reportData['metrics']['delivery_count'],
+                'surgical' => $reportData['metrics']['surgical_count'],
+                'medical' => $reportData['metrics']['medical_count'],
+                'observation' => $reportData['metrics']['observation_count'],
+            ],
+            'periodLabel' => $periodLabel,
+            'filters' => $filters,
+            'clinicalStaff' => $clinicalStaff,
+        ]);
+    }
+
+    /**
+     * CSV Exporter for Complete Report (Abstract Summary + Detailed Case Register).
+     */
+    protected function exportCompleteCsv(
+        array $reportData,
+        $detailRecords,
+        string $viewMode,
+        string $section,
+        string $periodLabel
+    ): StreamedResponse {
+        $filename = "complete_report_{$viewMode}_" . date('Y-m-d_His') . '.csv';
+
+        return response()->streamDownload(function () use ($reportData, $detailRecords, $viewMode, $section, $periodLabel) {
+            $handle = fopen('php://output', 'w');
+            fwrite($handle, "\xEF\xBB\xBF");
+
+            fputcsv($handle, CsvSanitizer::row(['GURU HOSPITAL — COMPLETE REPORT', $periodLabel, 'Mode: ' . strtoupper($viewMode)]));
+            fputcsv($handle, CsvSanitizer::row(['Generated At', now('Asia/Kolkata')->format('d.m.Y h:i A') . ' IST']));
+            fputcsv($handle, []);
+
+            if ($viewMode !== 'detailed') {
+                $m = $reportData['metrics'];
+                $abs = $reportData['abstract'];
+
+                fputcsv($handle, CsvSanitizer::row(['=== PART A: EXECUTIVE ABSTRACT ===']));
+                fputcsv($handle, CsvSanitizer::row(['KPI', 'Value']));
+                fputcsv($handle, CsvSanitizer::row(['Total Admissions (Cohort)', $m['total_cases']]));
+                fputcsv($handle, CsvSanitizer::row(['Discharged', $m['discharged_count']]));
+                fputcsv($handle, CsvSanitizer::row(['Active In-Ward', $m['active_in_ward']]));
+                fputcsv($handle, CsvSanitizer::row(['Cancelled / Not Willing', $m['cancelled_count']]));
+                fputcsv($handle, CsvSanitizer::row(['Discharge At Request', $m['at_request_count']]));
+                fputcsv($handle, CsvSanitizer::row(['Total Deliveries', $m['delivery_count']]));
+                fputcsv($handle, CsvSanitizer::row(['Total Births (Newborns)', $m['babies_total']]));
+                fputcsv($handle, CsvSanitizer::row(['Male / Female / Other Babies', "{$m['babies_male']} / {$m['babies_female']} / {$m['babies_other']}"]));
+                fputcsv($handle, CsvSanitizer::row(['Multiple Births (Twins+)', $m['multiple_births_count']]));
+                fputcsv($handle, CsvSanitizer::row(['Average Birth Weight (kg)', $m['avg_birth_weight_kg']]));
+                fputcsv($handle, CsvSanitizer::row(['Average Length of Stay (Days)', $m['avg_stay_days']]));
+                fputcsv($handle, CsvSanitizer::row(['Insurance / Cash Cases', "{$m['insurance_count']} / {$m['cash_count']}"]));
+                fputcsv($handle, CsvSanitizer::row(['MRD Signed / ICD Coded', "{$m['mrd_signed_count']} / {$m['icd_coded_count']}"]));
+                fputcsv($handle, []);
+
+                fputcsv($handle, CsvSanitizer::row(['WORKFLOW BREAKDOWN', 'Total', '% Share', 'Discharged', 'Active', 'Cancelled']));
+                foreach ($abs['workflows'] as $row) {
+                    fputcsv($handle, CsvSanitizer::row([$row['label'], $row['total'], $row['pct'] . '%', $row['discharged'], $row['active'], $row['cancelled']]));
+                }
+                fputcsv($handle, []);
+
+                fputcsv($handle, CsvSanitizer::row(['DISCHARGE SUMMARY FORMAT BREAKDOWN', 'Total', '% Share']));
+                foreach ($abs['formats'] as $row) {
+                    fputcsv($handle, CsvSanitizer::row([$row['label'], $row['total'], $row['pct'] . '%']));
+                }
+                fputcsv($handle, []);
+
+                fputcsv($handle, CsvSanitizer::row(['PAYMENT / INSURANCE BREAKDOWN', 'Total', '% Share']));
+                foreach ($abs['payments'] as $row) {
+                    fputcsv($handle, CsvSanitizer::row([$row['label'], $row['total'], $row['pct'] . '%']));
+                }
+                fputcsv($handle, []);
+
+                fputcsv($handle, CsvSanitizer::row(['DOCUMENT STATUS BREAKDOWN', 'Total', '% Share']));
+                foreach ($abs['statuses'] as $row) {
+                    fputcsv($handle, CsvSanitizer::row([$row['label'], $row['total'], $row['pct'] . '%']));
+                }
+                fputcsv($handle, []);
+
+                fputcsv($handle, CsvSanitizer::row(['CONSULTANT / DOCTOR WORKLOAD', 'Total', 'Delivery', 'Surgical/Urology', 'Medical', 'Observation', 'Discharged', 'Active', 'Cancelled']));
+                foreach ($abs['consultants'] as $row) {
+                    fputcsv($handle, CsvSanitizer::row([
+                        $row['name'], $row['total'], $row['delivery'], $row['surgical'],
+                        $row['medical'], $row['observation'], $row['discharged'], $row['active'], $row['cancelled'],
+                    ]));
+                }
+                fputcsv($handle, []);
+
+                fputcsv($handle, CsvSanitizer::row([strtoupper($abs['trends']['label']), 'Admissions', 'Discharged', 'Active', 'Cancelled', 'Deliveries', 'Surgeries', 'Medical', 'Observation']));
+                foreach ($abs['trends']['rows'] as $row) {
+                    fputcsv($handle, CsvSanitizer::row([
+                        $row['label'], $row['admissions'], $row['discharged'], $row['active'],
+                        $row['cancelled'], $row['deliveries'], $row['surgeries'], $row['medical'], $row['observation'],
+                    ]));
+                }
+                fputcsv($handle, []);
+            }
+
+            if ($viewMode !== 'abstract') {
+                fputcsv($handle, CsvSanitizer::row(['=== PART B: DETAILED CASE REGISTER ===', 'Section: ' . strtoupper($section), 'Rows: ' . $detailRecords->count()]));
+                fputcsv($handle, CsvSanitizer::row([
+                    'S.No', 'Patient Name', 'Age', 'Sex', 'Contact', 'UHID', 'IP No', 'MRD No',
+                    'Admission Date', 'Discharge Date', 'Stay Status', 'Stay Days',
+                    'Consultant', 'Department', 'Ward / Bed', 'Workflow', 'Format', 'Payment / Insurance',
+                    'Diagnosis', 'ICD Code', 'Procedure', 'Newborns',
+                    'Admit Vitals', 'Discharge Vitals', 'Follow-Up / Review', 'MRD Incharge', 'Doc Status',
+                ]));
+
+                foreach ($detailRecords->values() as $idx => $adm) {
+                    $stayStatus = $adm->isCancelled()
+                        ? 'Cancelled'
+                        : (empty($adm->discharge_at) ? 'Active In-Ward' : 'Discharged');
+                    $babyParts = [];
+                    foreach ($adm->newborns as $baby) {
+                        $babyParts[] = trim(($baby->sex ?: 'Baby') . ($baby->birth_weight_kg ? ' ' . number_format((float) $baby->birth_weight_kg, 2) . 'kg' : ''));
+                    }
+                    $admitVitals = $this->formatVitalsText($adm->vital_bp, $adm->vital_pulse, $adm->vital_spo2);
+                    $dischVitals = $this->formatVitalsText($adm->discharge_bp, $adm->discharge_pulse, $adm->discharge_spo2);
+                    $followUp = implode(' | ', array_filter([
+                        $adm->resolved_review_date ? 'Review: ' . $adm->resolved_review_date : null,
+                        $adm->suture_removal_date ? 'Suture: ' . Carbon::parse($adm->suture_removal_date)->format('d.m.Y') : null,
+                        $adm->stent_removal_date ? 'Stent: ' . Carbon::parse($adm->stent_removal_date)->format('d.m.Y') : null,
+                    ]));
+
+                    fputcsv($handle, CsvSanitizer::row([
+                        $idx + 1,
+                        $adm->patient_name,
+                        $adm->age,
+                        $adm->sex,
+                        $adm->contact,
+                        $adm->uhid,
+                        $adm->ip_no,
+                        $adm->resolved_mrd_no,
+                        $adm->admission_at ? Carbon::parse($adm->admission_at)->format('d.m.Y h:i A') : '',
+                        $adm->discharge_at ? Carbon::parse($adm->discharge_at)->format('d.m.Y h:i A') : '',
+                        $stayStatus,
+                        $adm->isCancelled() ? '' : $adm->stay_days,
+                        $adm->consultant,
+                        $adm->department,
+                        $adm->ward_room_no,
+                        $adm->surgery_type,
+                        Admission::formatDisplayLabel($adm->format),
+                        $adm->payment_summary,
+                        $adm->diagnosis,
+                        $adm->icd_code,
+                        $adm->procedure_done ?: $adm->procedure_name,
+                        implode('; ', $babyParts),
+                        $admitVitals,
+                        $dischVitals,
+                        $followUp,
+                        $adm->mrd_incharge_name,
+                        $adm->status,
+                    ]));
+                }
+            }
+
+            fclose($handle);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
     }
 
     /**
