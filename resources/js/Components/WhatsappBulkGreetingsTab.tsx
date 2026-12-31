@@ -230,6 +230,82 @@ function formatDurationEstimate(count: number, delayMs: number): string {
   return secs > 0 ? `~${mins}m ${secs}s` : `~${mins}m`;
 }
 
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+const IMAGE_OPTIMIZE_THRESHOLD_BYTES = 1.5 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+
+async function optimizeGreetingImage(file: File): Promise<{ file: File; optimizedFrom?: number }> {
+  if (!/^image\/(jpe?g|png|webp)$/i.test(file.type) || file.size <= IMAGE_OPTIMIZE_THRESHOLD_BYTES) {
+    return { file };
+  }
+
+  return new Promise((resolve) => {
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const maxSide = 1600;
+        let width = img.naturalWidth || img.width;
+        let height = img.naturalHeight || img.height;
+        if (!width || !height) {
+          URL.revokeObjectURL(objectUrl);
+          resolve({ file });
+          return;
+        }
+        if (Math.max(width, height) > maxSide) {
+          const scale = maxSide / Math.max(width, height);
+          width = Math.max(1, Math.round(width * scale));
+          height = Math.max(1, Math.round(height * scale));
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          URL.revokeObjectURL(objectUrl);
+          resolve({ file });
+          return;
+        }
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(img, 0, 0, width, height);
+
+        canvas.toBlob(
+          (blob) => {
+            URL.revokeObjectURL(objectUrl);
+            if (!blob || blob.size >= file.size) {
+              resolve({ file });
+              return;
+            }
+            const baseName = file.name.replace(/\.[^.]+$/, '') || 'greeting-card';
+            const compressed = new File([blob], `${baseName}.jpg`, {
+              type: 'image/jpeg',
+              lastModified: Date.now(),
+            });
+            resolve({ file: compressed, optimizedFrom: file.size });
+          },
+          'image/jpeg',
+          0.86
+        );
+      } catch {
+        URL.revokeObjectURL(objectUrl);
+        resolve({ file });
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve({ file });
+    };
+    img.src = objectUrl;
+  });
+}
+
 export default function WhatsappBulkGreetingsTab({
   isConnected,
   consultants,
@@ -288,6 +364,8 @@ export default function WhatsappBulkGreetingsTab({
   const [ctaUrl, setCtaUrl] = useState<string>('');
   const [contactNumber, setContactNumber] = useState<string>(DEFAULT_HOSPITAL_CONTACT);
   const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
+  const [attachmentNote, setAttachmentNote] = useState<string>('');
+  const [preparingAttachment, setPreparingAttachment] = useState<boolean>(false);
   const [attachmentPreviewUrl, setAttachmentPreviewUrl] = useState<string | null>(null);
   const [failedPreviewUrls, setFailedPreviewUrls] = useState<Record<string, boolean>>({});
 
@@ -579,13 +657,31 @@ export default function WhatsappBulkGreetingsTab({
         body: form,
       });
 
-      const data = await res.json().catch(() => null);
+      const rawText = await res.text().catch(() => '');
+      let data: any = null;
+      try {
+        data = rawText ? JSON.parse(rawText) : null;
+      } catch {
+        data = null;
+      }
+
       if (!res.ok || !data?.broadcast) {
         const firstErr =
           data?.errors && typeof data.errors === 'object'
             ? Object.values(data.errors).flat().join(' ')
             : data?.message;
-        setActionError(firstErr || 'Could not start bulk greeting campaign.');
+        let fallbackMsg = `Could not start bulk greeting campaign (HTTP ${res.status}).`;
+        if (res.status === 413) {
+          fallbackMsg =
+            'Upload failed (HTTP 413 — file too large for server limit). Try compressing the image under 1.5 MB or using JPG/WebP.';
+        } else if (res.status === 419) {
+          fallbackMsg = 'Session expired (HTTP 419). Please refresh the page and try again.';
+        } else if (res.status === 401 || res.status === 403) {
+          fallbackMsg = `Permission denied (HTTP ${res.status}). Sign in as an Admin and try again.`;
+        } else if (res.status >= 500) {
+          fallbackMsg = `Server error (HTTP ${res.status}) while starting broadcast. Check server logs (storage/logs/laravel.log) or try a smaller image.`;
+        }
+        setActionError(firstErr || fallbackMsg);
         setConfirmOpen(false);
         return;
       }
@@ -1568,7 +1664,41 @@ export default function WhatsappBulkGreetingsTab({
                   type="file"
                   className="form-control form-control-sm"
                   accept=".jpg,.jpeg,.png,.webp,.pdf"
-                  onChange={(e) => setAttachmentFile(e.target.files?.[0] || null)}
+                  disabled={preparingAttachment}
+                  onChange={async (e) => {
+                    const picked = e.target.files?.[0] || null;
+                    setActionError(null);
+                    setAttachmentNote('');
+                    if (!picked) {
+                      setAttachmentFile(null);
+                      return;
+                    }
+                    const isImage = /^image\/(jpe?g|png|webp)$/i.test(picked.type);
+                    if (!isImage && picked.size > MAX_UPLOAD_BYTES) {
+                      setAttachmentFile(null);
+                      e.target.value = '';
+                      setActionError(
+                        `Attachment "${picked.name}" is ${formatFileSize(picked.size)}. Maximum allowed PDF size is 10 MB.`
+                      );
+                      return;
+                    }
+                    if (isImage && picked.size > IMAGE_OPTIMIZE_THRESHOLD_BYTES) {
+                      setPreparingAttachment(true);
+                      const result = await optimizeGreetingImage(picked);
+                      setPreparingAttachment(false);
+                      setAttachmentFile(result.file);
+                      if (result.optimizedFrom) {
+                        setAttachmentNote(
+                          `Optimized for WhatsApp: ${formatFileSize(result.file.size)} (compressed from ${formatFileSize(result.optimizedFrom)}).`
+                        );
+                      } else {
+                        setAttachmentNote(`Selected: ${formatFileSize(result.file.size)}.`);
+                      }
+                      return;
+                    }
+                    setAttachmentFile(picked);
+                    setAttachmentNote(`Selected: ${formatFileSize(picked.size)}.`);
+                  }}
                 />
                 {attachmentFile && (
                   <button
@@ -1576,6 +1706,7 @@ export default function WhatsappBulkGreetingsTab({
                     className="btn btn-outline-danger btn-sm"
                     onClick={() => {
                       setAttachmentFile(null);
+                      setAttachmentNote('');
                       if (fileInputRef.current) fileInputRef.current.value = '';
                     }}
                   >
@@ -1583,6 +1714,16 @@ export default function WhatsappBulkGreetingsTab({
                   </button>
                 )}
               </div>
+              {preparingAttachment && (
+                <div className="text-primary mt-1" style={{ fontSize: '0.73rem' }}>
+                  Optimizing large greeting image for fast upload...
+                </div>
+              )}
+              {!preparingAttachment && attachmentNote && (
+                <div className="text-muted mt-1" style={{ fontSize: '0.73rem' }}>
+                  {attachmentNote}
+                </div>
+              )}
             </div>
           </div>
 
