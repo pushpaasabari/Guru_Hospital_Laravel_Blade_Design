@@ -408,6 +408,8 @@ class CompleteReportService
 
         ksort($trendBuckets);
 
+        $chartSeries = $this->buildTrendChartSeries($trendBuckets, $granularity, $dateFrom, $dateTo, $allDates, $tz);
+
         $workflows = array_values(array_map(
             fn (array $row) => array_merge($row, ['pct' => $this->percentage($row['total'], $totalCases)]),
             $workflowCounts
@@ -505,6 +507,9 @@ class CompleteReportService
                     'granularity' => $granularity,
                     'label' => $granularity === 'day' ? 'Daily Admission Trend' : 'Monthly Admission Trend',
                     'rows' => array_values($trendBuckets),
+                    'chart_rows' => $chartSeries['rows'],
+                    'peak' => $chartSeries['peak'],
+                    'average' => $chartSeries['average'],
                 ],
             ],
         ];
@@ -528,6 +533,132 @@ class CompleteReportService
             'observation' => $records->where('surgery_type', Admission::WORKFLOW_OBSERVATION)->values(),
             default => $records->values(),
         };
+    }
+
+    /**
+     * Build a continuous calendar series (filling quiet days/months with zero)
+     * so the Admission Graph renders evenly spaced bars without gaps.
+     *
+     * @param  array<string, array<string, mixed>>  $trendBuckets
+     * @return array{rows: array<int, array<string, mixed>>, peak: ?array{label: string, short_label: string, admissions: int}, average: float}
+     */
+    protected function buildTrendChartSeries(
+        array $trendBuckets,
+        string $granularity,
+        ?string $dateFrom,
+        ?string $dateTo,
+        bool $allDates,
+        string $tz
+    ): array {
+        $start = null;
+        $end = null;
+
+        if (!$allDates && $dateFrom && $dateTo) {
+            try {
+                $start = Carbon::parse($dateFrom, $tz)->startOfDay();
+                $end = Carbon::parse($dateTo, $tz)->startOfDay();
+            } catch (\Throwable) {
+                $start = null;
+                $end = null;
+            }
+        } elseif (!empty($trendBuckets)) {
+            $keys = array_keys($trendBuckets);
+            try {
+                $firstKey = reset($keys);
+                $lastKey = end($keys);
+                $start = $granularity === 'day'
+                    ? Carbon::createFromFormat('Y-m-d', $firstKey, $tz)->startOfDay()
+                    : Carbon::createFromFormat('Y-m', $firstKey, $tz)->startOfMonth();
+                $end = $granularity === 'day'
+                    ? Carbon::createFromFormat('Y-m-d', $lastKey, $tz)->startOfDay()
+                    : Carbon::createFromFormat('Y-m', $lastKey, $tz)->startOfMonth();
+            } catch (\Throwable) {
+                $start = null;
+                $end = null;
+            }
+        }
+
+        $series = [];
+        $canFillRange = false;
+
+        if ($start && $end && $start->lte($end)) {
+            if ($granularity === 'day' && $start->diffInDays($end) <= 62) {
+                $canFillRange = true;
+                $spansMultipleMonths = $start->format('Y-m') !== $end->format('Y-m');
+                $cursor = $start->copy();
+                while ($cursor->lte($end)) {
+                    $key = $cursor->format('Y-m-d');
+                    $existing = $trendBuckets[$key] ?? null;
+                    $series[] = [
+                        'key' => $key,
+                        'label' => $cursor->format('d M Y'),
+                        'short_label' => $spansMultipleMonths ? $cursor->format('d/m') : $cursor->format('d'),
+                        'admissions' => (int) ($existing['admissions'] ?? 0),
+                        'discharged' => (int) ($existing['discharged'] ?? 0),
+                        'active' => (int) ($existing['active'] ?? 0),
+                        'cancelled' => (int) ($existing['cancelled'] ?? 0),
+                        'deliveries' => (int) ($existing['deliveries'] ?? 0),
+                        'surgeries' => (int) ($existing['surgeries'] ?? 0),
+                        'medical' => (int) ($existing['medical'] ?? 0),
+                        'observation' => (int) ($existing['observation'] ?? 0),
+                    ];
+                    $cursor->addDay();
+                }
+            } elseif ($granularity === 'month' && $start->diffInMonths($end) <= 24) {
+                $canFillRange = true;
+                $spansMultipleYears = $start->format('Y') !== $end->format('Y');
+                $cursor = $start->copy()->startOfMonth();
+                $endMonth = $end->copy()->startOfMonth();
+                while ($cursor->lte($endMonth)) {
+                    $key = $cursor->format('Y-m');
+                    $existing = $trendBuckets[$key] ?? null;
+                    $series[] = [
+                        'key' => $key,
+                        'label' => $cursor->format('M Y'),
+                        'short_label' => $spansMultipleYears ? $cursor->format("M 'y") : $cursor->format('M'),
+                        'admissions' => (int) ($existing['admissions'] ?? 0),
+                        'discharged' => (int) ($existing['discharged'] ?? 0),
+                        'active' => (int) ($existing['active'] ?? 0),
+                        'cancelled' => (int) ($existing['cancelled'] ?? 0),
+                        'deliveries' => (int) ($existing['deliveries'] ?? 0),
+                        'surgeries' => (int) ($existing['surgeries'] ?? 0),
+                        'medical' => (int) ($existing['medical'] ?? 0),
+                        'observation' => (int) ($existing['observation'] ?? 0),
+                    ];
+                    $cursor->addMonth();
+                }
+            }
+        }
+
+        if (!$canFillRange) {
+            foreach ($trendBuckets as $row) {
+                $series[] = array_merge($row, [
+                    'short_label' => $row['label'],
+                ]);
+            }
+        }
+
+        $peak = null;
+        $sum = 0;
+        foreach ($series as $point) {
+            $count = (int) $point['admissions'];
+            $sum += $count;
+            if ($count > 0 && ($peak === null || $count > $peak['admissions'])) {
+                $peak = [
+                    'label' => $point['label'],
+                    'short_label' => $point['short_label'],
+                    'admissions' => $count,
+                ];
+            }
+        }
+
+        $avg = count($series) > 0 ? round($sum / count($series), 1) : 0.0;
+
+        return [
+            'rows' => $series,
+            'peak' => $peak,
+            'average' => $avg,
+        ];
     }
 
     protected function resolveTrendGranularity(

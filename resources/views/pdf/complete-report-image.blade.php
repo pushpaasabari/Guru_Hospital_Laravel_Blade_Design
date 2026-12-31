@@ -350,6 +350,77 @@
             </div>
         </div>
 
+        @php
+            $chartRows = $trends['chart_rows'] ?? ($trends['rows'] ?? []);
+            $chartPeak = $trends['peak'] ?? null;
+            $chartPeakVal = (int) ($chartPeak['admissions'] ?? 0);
+            $chartMax = 0;
+            foreach ($chartRows as $cr) {
+                $chartMax = max($chartMax, (int) ($cr['admissions'] ?? 0));
+            }
+            if ($chartMax <= 4) {
+                $chartAxisTop = max(4, $chartMax);
+            } elseif ($chartMax <= 10) {
+                $chartAxisTop = (int) (ceil($chartMax / 2) * 2);
+            } elseif ($chartMax <= 25) {
+                $chartAxisTop = (int) (ceil($chartMax / 5) * 5);
+            } else {
+                $chartAxisTop = (int) (ceil($chartMax / 10) * 10);
+            }
+            $chartMid = (int) round($chartAxisTop / 2);
+            $chartCount = count($chartRows);
+            $chartUnit = ($trends['granularity'] ?? 'day') === 'day' ? 'day' : 'month';
+            $chartHeightPx = !empty($isPdf) ? 98 : 138;
+        @endphp
+        @if($chartCount > 0)
+            <div class="summary-box" style="margin-bottom:10px;">
+                <div class="summary-box-title" style="display:flex;justify-content:space-between;align-items:center;">
+                    <span>Admission Graph ({{ ($trends['granularity'] ?? 'day') === 'day' ? 'Daily' : 'Monthly' }})</span>
+                    <span style="font-weight:400;text-transform:none;letter-spacing:0;">
+                        Total: <strong>{{ $metrics['total_cases'] ?? 0 }}</strong>
+                        @if($chartPeak)
+                            &bull; Peak: <strong>{{ $chartPeak['admissions'] }}</strong> ({{ $chartPeak['label'] }})
+                        @endif
+                        &bull; Avg: <strong>{{ number_format((float) ($trends['average'] ?? 0), 1) }}</strong> / {{ $chartUnit }}
+                    </span>
+                </div>
+                <div style="padding:10px 12px 8px 10px;display:flex;align-items:stretch;gap:6px;background:#ffffff;">
+                    <div style="width:24px;height:{{ $chartHeightPx }}px;margin-top:14px;display:flex;flex-direction:column;justify-content:space-between;text-align:right;font-size:{{ !empty($isPdf) ? '6.2pt' : '9px' }};color:#64748b;line-height:1;">
+                        <span>{{ $chartAxisTop }}</span>
+                        <span>{{ $chartMid }}</span>
+                        <span>0</span>
+                    </div>
+                    <div style="flex:1;position:relative;">
+                        <div style="position:absolute;left:0;right:0;top:14px;height:{{ $chartHeightPx }}px;border-top:1px solid #e2e8f0;border-bottom:1px solid #94a3b8;">
+                            <div style="position:absolute;left:0;right:0;top:50%;border-top:1px dashed #cbd5e1;"></div>
+                        </div>
+                        <div style="display:grid;grid-template-columns:repeat({{ $chartCount }}, minmax(0, 1fr));gap:{{ $chartCount > 24 ? '2px' : '5px' }};position:relative;z-index:1;">
+                            @foreach($chartRows as $ci => $cr)
+                                @php
+                                    $cVal = (int) ($cr['admissions'] ?? 0);
+                                    $cBarH = $cVal > 0 ? max(3, (int) round(($cVal / $chartAxisTop) * ($chartHeightPx - 2))) : 0;
+                                    $cIsPeak = $chartPeakVal > 0 && $cVal === $chartPeakVal;
+                                    $cShort = $cr['short_label'] ?? $cr['label'];
+                                    $cShowLbl = $chartCount <= 31 || ($ci % (int) ceil($chartCount / 24) === 0) || ($ci === $chartCount - 1);
+                                @endphp
+                                <div style="display:grid;grid-template-rows:14px {{ $chartHeightPx }}px 16px;align-items:end;justify-items:center;">
+                                    <span style="font-size:{{ !empty($isPdf) ? '5.8pt' : '8.5px' }};font-weight:700;line-height:14px;color:{{ $cIsPeak ? '#059669' : '#0f172a' }};">{{ $cVal > 0 ? $cVal : '' }}</span>
+                                    <div style="width:100%;height:{{ $chartHeightPx }}px;display:flex;align-items:flex-end;justify-content:center;">
+                                        @if($cVal > 0)
+                                            <div style="width:{{ $chartCount > 24 ? '72%' : '56%' }};max-width:28px;min-width:4px;height:{{ $cBarH }}px;border-radius:3px 3px 0 0;background:{{ $cIsPeak ? 'linear-gradient(180deg,#059669,#34d399)' : 'linear-gradient(180deg,#1e3a8a,#3b82f6)' }};"></div>
+                                        @else
+                                            <div style="width:40%;max-width:12px;height:1.5px;background:#e2e8f0;"></div>
+                                        @endif
+                                    </div>
+                                    <span style="font-size:{{ !empty($isPdf) ? ($chartCount > 24 ? '5.2pt' : '5.8pt') : '8.5px' }};line-height:16px;white-space:nowrap;color:{{ $cIsPeak ? '#0f172a' : '#64748b' }};font-weight:{{ $cIsPeak ? '700' : '400' }};">{{ $cShowLbl ? $cShort : '' }}</span>
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                </div>
+            </div>
+        @endif
+
         <div class="abstract-grid-2">
             <div class="summary-box">
                 <div class="summary-box-title">1. Surgery Type / Clinical Workflow Breakdown</div>

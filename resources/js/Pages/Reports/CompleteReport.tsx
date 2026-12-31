@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Head, router } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import Pagination from '../../Components/Pagination';
+import CompleteAdmissionGraph, { AdmissionGraphData } from '../../Components/CompleteAdmissionGraph';
 import { formatDate, formatDateTime } from '../../utils/dateFormatter';
 import { downloadReportFile } from '../../utils/reportDownload';
 import { openDocumentPreview } from '../../utils/documentPreviewModal';
@@ -194,22 +195,7 @@ interface Props {
       pediatrician: string;
       status: string;
     }>;
-    trends: {
-      granularity: 'day' | 'month';
-      label: string;
-      rows: Array<{
-        key: string;
-        label: string;
-        admissions: number;
-        discharged: number;
-        active: number;
-        cancelled: number;
-        deliveries: number;
-        surgeries: number;
-        medical: number;
-        observation: number;
-      }>;
-    };
+    trends: AdmissionGraphData;
   };
   records: {
     data: DetailedRecord[];
@@ -665,6 +651,9 @@ export default function CompleteReport({
               </div>
             ))}
           </div>
+
+          {/* Admission Graph */}
+          <CompleteAdmissionGraph trends={abstract.trends} totalCases={metrics.total_cases} />
 
           <div className="row g-3 mb-3">
             {/* 1. Workflow Breakdown */}

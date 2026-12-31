@@ -151,6 +151,8 @@ class CompleteReportTest extends TestCase
                 ->where('abstract.delivery_rows.0.category_label', 'G2')
                 ->where('abstract.delivery_rows.0.delivery_mode_label', 'LSCS')
                 ->has('abstract.birth_rows', 2)
+                ->has('abstract.trends.chart_rows', 31)
+                ->where('abstract.trends.peak.admissions', 1)
                 ->has('records.data', 3)
                 ->where('records.data.0.ip_no', 'IP-C-01')
                 ->where('records.data.1.ip_no', 'IP-C-02')
@@ -294,6 +296,7 @@ class CompleteReportTest extends TestCase
             'isPdf' => true,
         ])->render();
         $this->assertStringContainsString('pdf-watermark', $pdfHtml);
+        $this->assertStringContainsString('Admission Graph (Daily)', $pdfHtml);
         $this->assertStringContainsString('data:image/png;base64,', $pdfHtml);
 
         $pngHtml = view('pdf.complete-report-image', [
