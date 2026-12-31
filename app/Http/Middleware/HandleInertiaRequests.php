@@ -74,6 +74,7 @@ class HandleInertiaRequests extends Middleware
                 'forgot_email' => fn () => $request->session()->get('forgot_email'),
                 'forgot_otp_sent' => fn () => (bool) $request->session()->get('forgot_otp_sent'),
                 'forgot_cooldown' => fn () => $request->session()->get('forgot_cooldown'),
+                'birth_whatsapp_prompt' => fn () => $request->session()->get('birth_whatsapp_prompt'),
             ],
         ];
     }

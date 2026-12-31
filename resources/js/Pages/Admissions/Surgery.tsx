@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import StaffSelect, { ClinicalStaffMember } from '../../Components/StaffSelect';
@@ -13,6 +13,8 @@ import QuickAddDropdownModal, {
   SavedDropdownOption,
 } from '../../Components/QuickAddDropdownModal';
 import AdmissionStageNav from '../../Components/AdmissionStageNav';
+import BirthWhatsappModal from '../../Components/BirthWhatsappModal';
+import { BirthWhatsappPromptPayload, hasBirthDetailsEntered } from '../../utils/birthIntimation';
 import QuickPanelToggle, { useQuickPanelVisibility } from '../../Components/QuickPanelToggle';
 import { openDocumentPreview } from '../../utils/documentPreviewModal';
 import { PROCEDURE_TEMPLATES, ProcedureTemplate } from '../../constants/procedureTemplates';
@@ -164,8 +166,21 @@ export default function AdmissionsSurgery({
   postopOrderGroups = [],
   procedureTemplates,
 }: Props) {
-  const { auth } = usePage<{ auth?: { user?: { is_admin?: boolean } } }>().props;
+  const { auth, flash } = usePage<{
+    auth?: { user?: { is_admin?: boolean } };
+    flash?: { birth_whatsapp_prompt?: BirthWhatsappPromptPayload | null };
+  }>().props;
   const isAdmin = Boolean(auth?.user?.is_admin);
+  const [birthModalOpen, setBirthModalOpen] = useState<boolean>(false);
+  const lastPromptIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const prompt = flash?.birth_whatsapp_prompt;
+    if (prompt?.prompt_id && prompt.prompt_id !== lastPromptIdRef.current) {
+      lastPromptIdRef.current = prompt.prompt_id;
+      setBirthModalOpen(true);
+    }
+  }, [flash?.birth_whatsapp_prompt]);
   const activeProcedureTemplates: ServerProcedureTemplate[] =
     procedureTemplates !== undefined ? procedureTemplates : PROCEDURE_TEMPLATES;
   const matchesSurgeryType = (categoryOrSpecialty?: string | null) => {
@@ -1848,14 +1863,25 @@ export default function AdmissionsSurgery({
         {/* Section 4: Newborn Details (Delivery Only) */}
         {isDelivery && (
           <div className="card mb-4 border-0 shadow-sm border-start border-4 border-primary">
-            <div className="card-header bg-white py-3 fw-bold text-dark d-flex justify-content-between align-items-center">
+            <div className="card-header bg-white py-3 fw-bold text-dark d-flex flex-wrap justify-content-between align-items-center gap-2">
               <div>
                 <span className="badge bg-primary me-2">3.4</span> Newborn / Birth Information
                 <span className="text-muted small ms-2">(Delivery / Obstetric Workflow)</span>
               </div>
-              <button type="button" onClick={addBaby} className="btn btn-sm btn-outline-primary">
-                <i className="bi bi-plus-circle me-1"></i> Add Another Baby (Twins / Multiples)
-              </button>
+              <div className="d-flex flex-wrap gap-2">
+                {hasBirthDetailsEntered(data.newborns) && (
+                  <button
+                    type="button"
+                    onClick={() => setBirthModalOpen(true)}
+                    className="btn btn-sm btn-success fw-semibold"
+                  >
+                    <i className="bi bi-whatsapp me-1"></i> Send Birth WhatsApp
+                  </button>
+                )}
+                <button type="button" onClick={addBaby} className="btn btn-sm btn-outline-primary">
+                  <i className="bi bi-plus-circle me-1"></i> Add Another Baby (Twins / Multiples)
+                </button>
+              </div>
             </div>
             <div className="card-body">
               {data.newborns.length === 0 ? (
@@ -2164,6 +2190,25 @@ export default function AdmissionsSurgery({
         }}
         onSaved={handleSavedOrderOption}
       />
+
+      {isDelivery && (
+        <BirthWhatsappModal
+          show={birthModalOpen}
+          onClose={() => setBirthModalOpen(false)}
+          admission={{
+            ...(flash?.birth_whatsapp_prompt?.admission || admission),
+            procedure_done: data.procedure_done || admission.procedure_done,
+            procedure_name: data.procedure_name || admission.procedure_name,
+            surgeon: data.surgeon || admission.surgeon,
+            pediatrician_name: data.pediatrician_name || admission.pediatrician_name,
+          }}
+          newborns={
+            hasBirthDetailsEntered(data.newborns)
+              ? data.newborns
+              : flash?.birth_whatsapp_prompt?.newborns || []
+          }
+        />
+      )}
     </AppLayout>
   );
 }

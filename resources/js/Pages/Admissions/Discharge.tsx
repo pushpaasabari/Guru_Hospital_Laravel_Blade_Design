@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
-import { Head, Link, useForm } from '@inertiajs/react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import StaffSelect, { ClinicalStaffMember } from '../../Components/StaffSelect';
 import AdmissionStageNav from '../../Components/AdmissionStageNav';
+import BirthWhatsappModal from '../../Components/BirthWhatsappModal';
+import { BirthWhatsappPromptPayload } from '../../utils/birthIntimation';
 import QuickPanelToggle, { useQuickPanelVisibility } from '../../Components/QuickPanelToggle';
 import PaymentInsuranceFields, { normalizePaymentMode } from '../../Components/PaymentInsuranceFields';
 import ActionDropdown from '../../Components/ActionDropdown';
@@ -230,6 +232,20 @@ export default function AdmissionsDischarge({
   medicationOptions = [],
   procedureTemplates = [],
 }: Props) {
+  const { flash } = usePage<{
+    flash?: { birth_whatsapp_prompt?: BirthWhatsappPromptPayload | null };
+  }>().props;
+  const [birthPrompt, setBirthPrompt] = useState<BirthWhatsappPromptPayload | null>(null);
+  const lastBirthPromptIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const prompt = flash?.birth_whatsapp_prompt;
+    if (prompt?.prompt_id && prompt.prompt_id !== lastBirthPromptIdRef.current) {
+      lastBirthPromptIdRef.current = prompt.prompt_id;
+      setBirthPrompt(prompt);
+    }
+  }, [flash?.birth_whatsapp_prompt]);
+
   const initialMedRows = parseMedications(admission.medication_orders);
   const [medRows, setMedRows] = useState<MedicationRow[]>(initialMedRows);
   const [savedMedications, setSavedMedications] = useState<string[]>(() => {
@@ -1097,6 +1113,14 @@ export default function AdmissionsDischarge({
         }}
         onSaved={handleSavedMedicationOption}
       />
+      {birthPrompt && (
+        <BirthWhatsappModal
+          show={Boolean(birthPrompt)}
+          onClose={() => setBirthPrompt(null)}
+          admission={birthPrompt.admission}
+          newborns={birthPrompt.newborns}
+        />
+      )}
     </AppLayout>
   );
 }

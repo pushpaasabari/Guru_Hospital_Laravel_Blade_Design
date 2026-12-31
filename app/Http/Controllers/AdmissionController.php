@@ -258,7 +258,9 @@ class AdmissionController extends Controller
         $validated = $this->resolveAssistedBy($validated);
         $oldData = $admission->toArray();
 
-        DB::transaction(function () use ($admission, $validated, $newborns, $oldData) {
+        $previousBirthSig = $this->birthPromptSignature($admission->newborns()->get());
+
+        $updatedNewborns = DB::transaction(function () use ($admission, $validated, $newborns, $oldData) {
             $admission->update($validated);
             $this->syncNewborns($admission, $newborns);
 
@@ -270,7 +272,57 @@ class AdmissionController extends Controller
                 $oldData,
                 $admission->toArray()
             );
+
+            return $admission->newborns()->orderBy('id')->get();
         });
+
+        $newBirthSig = $this->birthPromptSignature($updatedNewborns);
+        $hasEnteredBirth = $admission->isDelivery() && $updatedNewborns->contains(function (Newborn $nb) {
+            return trim((string) $nb->sex) !== ''
+                || $nb->birth_at !== null
+                || ($nb->birth_weight_kg !== null && (float) $nb->birth_weight_kg > 0);
+        });
+
+        if ($hasEnteredBirth && $newBirthSig !== $previousBirthSig) {
+            $request->session()->flash('birth_whatsapp_prompt', [
+                'prompt_id' => uniqid('birth_', true),
+                'admission' => [
+                    'id' => $admission->id,
+                    'patient_name' => $admission->patient_name,
+                    'uhid' => $admission->uhid,
+                    'ip_no' => $admission->ip_no,
+                    'age' => $admission->age,
+                    'sex' => $admission->sex,
+                    'contact' => $admission->contact,
+                    'attender_name' => $admission->attender_name,
+                    'attender_relation' => $admission->attender_relation,
+                    'address_line1' => $admission->address_line1,
+                    'address_line2' => $admission->address_line2,
+                    'address_line3' => $admission->address_line3,
+                    'address' => $admission->address,
+                    'picme_no' => $admission->picme_no,
+                    'vhn_name' => $admission->vhn_name,
+                    'phc' => $admission->phc,
+                    'procedure_done' => $admission->procedure_done,
+                    'procedure_name' => $admission->procedure_name,
+                    'surgeon' => $admission->surgeon,
+                    'consultant' => $admission->consultant,
+                    'pediatrician_name' => $admission->pediatrician_name,
+                ],
+                'newborns' => $updatedNewborns->map(fn (Newborn $nb) => [
+                    'id' => $nb->id,
+                    'sex' => $nb->sex,
+                    'birth_at' => $nb->birth_at?->toIso8601String(),
+                    'birth_weight_kg' => $nb->birth_weight_kg,
+                    'discharge_weight_kg' => $nb->discharge_weight_kg,
+                    'apgar_1_min' => $nb->apgar_1_min,
+                    'apgar_5_min' => $nb->apgar_5_min,
+                    'birth_vaccines' => $nb->birth_vaccines,
+                    'vaccine_date' => $nb->vaccine_date?->toDateString(),
+                    'vaccine_dates' => $nb->vaccine_dates,
+                ])->values()->all(),
+            ]);
+        }
 
         if (!empty($validated['postoperative_orders'])) {
             ClinicalDropdownOption::rememberMany(
@@ -472,6 +524,18 @@ class AdmissionController extends Controller
         }
 
         return $validated;
+    }
+
+    private function birthPromptSignature($newborns): string
+    {
+        return collect($newborns)
+            ->map(fn (Newborn $nb) => implode('|', [
+                strtolower(trim((string) $nb->sex)),
+                $nb->birth_at?->format('Y-m-d H:i') ?? '',
+                $nb->birth_weight_kg !== null ? number_format((float) $nb->birth_weight_kg, 2, '.', '') : '',
+            ]))
+            ->filter(fn (string $sig) => $sig !== '||')
+            ->implode(';');
     }
 
     private function syncNewborns(Admission $admission, array $newborns, bool $replaceExisting = true): void
