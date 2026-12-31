@@ -359,7 +359,7 @@ export default function WhatsappBulkGreetingsTab({
   const [headline, setHeadline] = useState<string>(GREETING_PRESETS[0].headline);
   const [messageText, setMessageText] = useState<string>(GREETING_PRESETS[0].message);
   const [footerText, setFooterText] = useState<string>(GREETING_PRESETS[0].footer);
-  const [includeFooter, setIncludeFooter] = useState<boolean>(true);
+  const [includeFooter, setIncludeFooter] = useState<boolean>(false);
   const [ctaLabel, setCtaLabel] = useState<string>('Explore More');
   const [ctaUrl, setCtaUrl] = useState<string>('');
   const [contactNumber, setContactNumber] = useState<string>(DEFAULT_HOSPITAL_CONTACT);
