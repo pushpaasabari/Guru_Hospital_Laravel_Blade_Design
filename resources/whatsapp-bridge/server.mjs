@@ -175,6 +175,7 @@ async function startSocket() {
         connectedUser = me
           ? {
               id: me.id,
+              lid: me.lid || null,
               name: me.name || 'Linked WhatsApp',
               phone: phoneFromJid(me.id),
             }
@@ -313,6 +314,119 @@ const server = http.createServer(async (req, res) => {
       connectedUser = null;
       lastError = null;
       sendJson(res, 200, getStatusPayload());
+      return;
+    }
+
+    if (req.method === 'GET' && pathname === '/groups') {
+      if (status !== 'connected' || !sock) {
+        sendJson(res, 409, {
+          ok: false,
+          error: 'WhatsApp Linked Device is not connected. Scan the QR code first.',
+          groups: [],
+          status,
+        });
+        return;
+      }
+
+      const rawGroups = (await sock.groupFetchAllParticipating()) || {};
+      const myPhone = connectedUser?.phone || '';
+      const myLidBase = connectedUser?.lid ? String(connectedUser.lid).split(':')[0].split('@')[0] : '';
+      const myIdBase = connectedUser?.id ? String(connectedUser.id).split(':')[0].split('@')[0] : '';
+
+      const resolveLidToPhone = async (lidJid) => {
+        if (!lidJid) return '';
+        try {
+          const fn = sock?.signalRepository?.lidMapping?.getPNForLID;
+          if (typeof fn === 'function') {
+            const pn = await fn.call(sock.signalRepository.lidMapping, lidJid);
+            if (pn) return normalizePhone(pn) || phoneFromJid(pn);
+          }
+        } catch {}
+        return '';
+      };
+
+      const groups = [];
+      for (const [jid, meta] of Object.entries(rawGroups)) {
+        if (!jid || !jid.endsWith('@g.us')) continue;
+        const rawParticipants = Array.isArray(meta?.participants) ? meta.participants : [];
+        const members = [];
+        const seenPhones = new Set();
+        let selfExcluded = 0;
+        let hiddenCount = 0;
+        let duplicatesMerged = 0;
+        let adminCount = 0;
+
+        for (const p of rawParticipants) {
+          const rawId = String(p?.id || '');
+          const rawIdBase = rawId.split(':')[0].split('@')[0];
+          const pnCandidate = p?.phoneNumber || p?.jid || (rawId.endsWith('@s.whatsapp.net') ? rawId : '');
+          let phone = normalizePhone(pnCandidate);
+
+          if (!phone && rawId.endsWith('@lid')) {
+            phone = await resolveLidToPhone(rawId);
+          }
+
+          const isSelf =
+            (myPhone && phone && phone === myPhone) ||
+            (myLidBase && rawIdBase && rawIdBase === myLidBase) ||
+            (myIdBase && rawIdBase && rawIdBase === myIdBase);
+
+          if (isSelf) {
+            selfExcluded += 1;
+            continue;
+          }
+
+          const isAdmin = p?.admin === 'admin' || p?.admin === 'superadmin';
+          if (isAdmin) adminCount += 1;
+
+          if (!phone) {
+            hiddenCount += 1;
+            continue;
+          }
+
+          if (seenPhones.has(phone)) {
+            duplicatesMerged += 1;
+            continue;
+          }
+          seenPhones.add(phone);
+
+          const rawName = String(p?.notify || p?.name || p?.verifiedName || '').trim();
+          members.push({
+            id: rawId || `${phone}@s.whatsapp.net`,
+            phone,
+            name: rawName || `Member +${phone}`,
+            is_admin: isAdmin,
+            role: p?.admin === 'superadmin' ? 'Owner' : isAdmin ? 'Admin' : 'Member',
+          });
+        }
+
+        members.sort((a, b) => {
+          if (a.is_admin !== b.is_admin) return a.is_admin ? -1 : 1;
+          return a.name.localeCompare(b.name);
+        });
+
+        groups.push({
+          id: jid,
+          subject: String(meta?.subject || jid),
+          size: Number(meta?.size || rawParticipants.length || 0),
+          is_community: Boolean(meta?.isCommunity),
+          is_announce: Boolean(meta?.announce),
+          self_excluded: selfExcluded,
+          hidden_count: hiddenCount,
+          duplicates_merged: duplicatesMerged,
+          admin_count: adminCount,
+          resolvable_count: members.length,
+          members,
+        });
+      }
+
+      groups.sort((a, b) => a.subject.localeCompare(b.subject));
+
+      sendJson(res, 200, {
+        ok: true,
+        groups,
+        status,
+      });
       return;
     }
 

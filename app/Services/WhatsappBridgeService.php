@@ -205,6 +205,36 @@ class WhatsappBridgeService
     /**
      * @return array<string, mixed>
      */
+    public function listGroups(): array
+    {
+        try {
+            $res = $this->client(15)->get('/groups');
+            $data = $res->json();
+            if ($res->successful() && is_array($data)) {
+                return array_merge($data, ['bridge_running' => true]);
+            }
+
+            return [
+                'ok' => false,
+                'bridge_running' => true,
+                'groups' => [],
+                'status' => (string) ($data['status'] ?? 'disconnected'),
+                'error' => (string) ($data['error'] ?? ('Could not fetch WhatsApp groups (HTTP ' . $res->status() . ').')),
+            ];
+        } catch (ConnectionException) {
+            return [
+                'ok' => false,
+                'bridge_running' => false,
+                'groups' => [],
+                'status' => 'offline',
+                'error' => 'WhatsApp linked-device bridge is offline. Connect QR first.',
+            ];
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
     public function listChats(?string $search = null): array
     {
         try {

@@ -147,6 +147,28 @@ const GREETING_PRESETS = [
   },
 ];
 
+interface WhatsappGroupMember {
+  id: string;
+  phone: string;
+  name: string;
+  is_admin: boolean;
+  role: string;
+}
+
+interface WhatsappGroupItem {
+  id: string;
+  subject: string;
+  size: number;
+  is_community: boolean;
+  is_announce: boolean;
+  self_excluded: number;
+  hidden_count: number;
+  duplicates_merged: number;
+  admin_count: number;
+  resolvable_count: number;
+  members: WhatsappGroupMember[];
+}
+
 const SCOPE_LABELS: Record<string, string> = {
   all: 'All Unique Patients (Entire Registry)',
   current_month: 'This Month Admissions',
@@ -156,6 +178,7 @@ const SCOPE_LABELS: Record<string, string> = {
   clinical_staff: 'Clinical Staff (Doctors / OT / Nurses)',
   other_staff: 'Other Staff (Admin / Non-Clinical)',
   all_staff: 'All Hospital Staff (Clinical + Other)',
+  whatsapp_group: 'WhatsApp Group Members (Individual Send)',
   custom_numbers: 'Custom Number Group (Testing)',
 };
 
@@ -330,6 +353,13 @@ export default function WhatsappBulkGreetingsTab({
       return '';
     }
   });
+  const [waGroups, setWaGroups] = useState<WhatsappGroupItem[]>([]);
+  const [loadingGroups, setLoadingGroups] = useState<boolean>(false);
+  const [groupsError, setGroupsError] = useState<string>('');
+  const [selectedGroupJid, setSelectedGroupJid] = useState<string>('');
+  const [excludeGroupAdmins, setExcludeGroupAdmins] = useState<boolean>(false);
+  const [excludedGroupPhones, setExcludedGroupPhones] = useState<Record<string, boolean>>({});
+  const [groupMemberSearch, setGroupMemberSearch] = useState<string>('');
   const [delayMs, setDelayMs] = useState<number>(6000);
   const [scheduledAt, setScheduledAt] = useState<string>('');
 
@@ -426,11 +456,105 @@ export default function WhatsappBulkGreetingsTab({
     } catch {}
   }, [customNumbers]);
 
+  const loadWhatsappGroups = async () => {
+    setLoadingGroups(true);
+    setGroupsError('');
+    try {
+      const res = await fetch('/whatsapp/bridge/groups', {
+        headers: { Accept: 'application/json' },
+        credentials: 'same-origin',
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        setWaGroups([]);
+        setGroupsError(data?.error || 'Connect WhatsApp QR first to load joined groups.');
+        return;
+      }
+      const list: WhatsappGroupItem[] = Array.isArray(data.groups) ? data.groups : [];
+      setWaGroups(list);
+      setSelectedGroupJid((prev) => {
+        if (prev && list.some((g) => g.id === prev)) return prev;
+        return list[0]?.id || '';
+      });
+    } catch {
+      setGroupsError('Could not load WhatsApp groups. Ensure the WhatsApp bridge is running.');
+      setWaGroups([]);
+    } finally {
+      setLoadingGroups(false);
+    }
+  };
+
+  useEffect(() => {
+    if (scope === 'whatsapp_group' && isConnected && waGroups.length === 0 && !loadingGroups) {
+      loadWhatsappGroups();
+    }
+  }, [scope, isConnected]);
+
+  const selectedGroup = useMemo(
+    () => waGroups.find((g) => g.id === selectedGroupJid) || null,
+    [waGroups, selectedGroupJid]
+  );
+
+  const visibleGroupMembers = useMemo(() => {
+    if (!selectedGroup) return [];
+    const q = groupMemberSearch.trim().toLowerCase();
+    return selectedGroup.members.filter((m) => {
+      if (excludeGroupAdmins && m.is_admin) return false;
+      if (!q) return true;
+      return m.name.toLowerCase().includes(q) || m.phone.includes(q);
+    });
+  }, [selectedGroup, excludeGroupAdmins, groupMemberSearch]);
+
+  const excludedPhonesList = useMemo(
+    () => Object.keys(excludedGroupPhones).filter((p) => excludedGroupPhones[p]),
+    [excludedGroupPhones]
+  );
+
   // Refresh recipient count preview whenever audience filters change
   useEffect(() => {
     let cancelled = false;
 
     const fetchPreview = async () => {
+      if (scope === 'whatsapp_group') {
+        if (!selectedGroup) {
+          if (!cancelled) {
+            setPreview({
+              total_matched: 0,
+              unique_count: 0,
+              invalid_skipped: 0,
+              duplicates_merged: 0,
+              sample: [],
+            });
+            setLoadingPreview(false);
+          }
+          return;
+        }
+        const included = selectedGroup.members.filter(
+          (m) => !(excludeGroupAdmins && m.is_admin) && !excludedGroupPhones[m.phone]
+        );
+        const skippedCount =
+          selectedGroup.hidden_count +
+          (excludeGroupAdmins ? selectedGroup.members.filter((m) => m.is_admin).length : 0);
+        if (!cancelled) {
+          setPreview({
+            total_matched: selectedGroup.members.length + selectedGroup.hidden_count,
+            unique_count: included.length,
+            invalid_skipped: skippedCount,
+            duplicates_merged: selectedGroup.duplicates_merged,
+            sample: included.slice(0, 15).map((m, i) => ({
+              admission_id: i,
+              patient_name: m.name,
+              uhid: 'WA-GROUP',
+              ip_no: m.role,
+              consultant: selectedGroup.subject,
+              phone_normalized: m.phone,
+            })),
+          });
+          setLoadingPreview(false);
+        }
+        return;
+      }
+
       if (scope === 'custom_numbers' && !customNumbers.trim()) {
         if (!cancelled) {
           setPreview({
@@ -493,7 +617,17 @@ export default function WhatsappBulkGreetingsTab({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [scope, workflow, consultant, fromDate, toDate, customNumbers]);
+  }, [
+    scope,
+    workflow,
+    consultant,
+    fromDate,
+    toDate,
+    customNumbers,
+    selectedGroup,
+    excludeGroupAdmins,
+    excludedGroupPhones,
+  ]);
 
   const isRunningOrPaused =
     activeBroadcast && (activeBroadcast.status === 'running' || activeBroadcast.status === 'paused');
@@ -632,6 +766,11 @@ export default function WhatsappBulkGreetingsTab({
       }
       if (scope === 'custom_numbers') {
         form.append('custom_numbers', customNumbers);
+      }
+      if (scope === 'whatsapp_group') {
+        form.append('group_jid', selectedGroupJid);
+        form.append('exclude_admins', excludeGroupAdmins ? '1' : '0');
+        form.append('excluded_phones', JSON.stringify(excludedPhonesList));
       }
       const composedMessage = composeCardMessage(
         headline,
@@ -1273,13 +1412,16 @@ export default function WhatsappBulkGreetingsTab({
                   <option value="other_staff">{SCOPE_LABELS.other_staff}</option>
                   <option value="all_staff">{SCOPE_LABELS.all_staff}</option>
                 </optgroup>
+                <optgroup label="WhatsApp Groups">
+                  <option value="whatsapp_group">{SCOPE_LABELS.whatsapp_group}</option>
+                </optgroup>
                 <optgroup label="Testing">
                   <option value="custom_numbers">{SCOPE_LABELS.custom_numbers}</option>
                 </optgroup>
               </select>
             </div>
 
-            {scope !== 'custom_numbers' && !STAFF_SCOPES.has(scope) && (
+            {scope !== 'custom_numbers' && scope !== 'whatsapp_group' && !STAFF_SCOPES.has(scope) && (
               <>
                 <div className="col-6 col-md-4 col-lg-3">
                   <label className="form-label small fw-semibold mb-1">Clinical Workflow</label>
@@ -1359,6 +1501,184 @@ export default function WhatsappBulkGreetingsTab({
                   <i className="bi bi-flask me-1"></i>
                   <strong>Test Mode:</strong> Real patient records untouched (max 100 numbers).
                 </div>
+              </div>
+            )}
+
+            {scope === 'whatsapp_group' && (
+              <div className="col-12">
+                <div className="alert alert-warning py-2 px-3 small mb-2 d-flex align-items-start gap-2">
+                  <i className="bi bi-shield-exclamation flex-shrink-0 mt-1"></i>
+                  <div>
+                    <strong>Anti-Ban Reminder:</strong> Messaging group members privately (1-to-1) carries higher spam-report risk than messaging saved patients. Keep <strong>Extra Safe (6.0s+)</strong> pacing, exclude admins if not needed, and send in small batches.
+                  </div>
+                </div>
+
+                <div className="row g-2 align-items-end mb-2">
+                  <div className="col-12 col-md-6">
+                    <label className="form-label small fw-semibold mb-1">
+                      Select Joined WhatsApp Group *
+                    </label>
+                    <div className="d-flex gap-2">
+                      <select
+                        className="form-select form-select-sm"
+                        value={selectedGroupJid}
+                        disabled={!isConnected || loadingGroups}
+                        onChange={(e) => {
+                          setSelectedGroupJid(e.target.value);
+                          setExcludedGroupPhones({});
+                          setGroupMemberSearch('');
+                        }}
+                      >
+                        {waGroups.length === 0 ? (
+                          <option value="">
+                            {!isConnected
+                              ? 'Connect WhatsApp QR first...'
+                              : loadingGroups
+                              ? 'Loading groups...'
+                              : 'No joined groups found'}
+                          </option>
+                        ) : (
+                          waGroups.map((g) => (
+                            <option key={g.id} value={g.id}>
+                              {g.subject} ({g.resolvable_count} sendable / {g.size} total)
+                              {g.is_announce ? ' [Announce]' : ''}
+                              {g.is_community ? ' [Community]' : ''}
+                            </option>
+                          ))
+                        )}
+                      </select>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline-primary flex-shrink-0"
+                        disabled={!isConnected || loadingGroups}
+                        onClick={loadWhatsappGroups}
+                        title="Refresh joined groups from WhatsApp"
+                      >
+                        {loadingGroups ? (
+                          <span className="spinner-border spinner-border-sm" role="status" />
+                        ) : (
+                          <i className="bi bi-arrow-clockwise"></i>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="col-12 col-md-6 d-flex flex-wrap align-items-center gap-3 pb-1">
+                    <div className="form-check mb-0">
+                      <input
+                        id="wa-exclude-group-admins"
+                        type="checkbox"
+                        className="form-check-input"
+                        checked={excludeGroupAdmins}
+                        onChange={(e) => setExcludeGroupAdmins(e.target.checked)}
+                      />
+                      <label htmlFor="wa-exclude-group-admins" className="form-check-label small fw-semibold">
+                        Skip Group Admins
+                        {selectedGroup ? ` (${selectedGroup.admin_count})` : ''}
+                      </label>
+                    </div>
+                    {selectedGroup && selectedGroup.hidden_count > 0 && (
+                      <span className="badge bg-secondary-subtle text-secondary border small">
+                        {selectedGroup.hidden_count} hidden phone(s) skipped
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {groupsError && (
+                  <div className="alert alert-danger py-1 px-2 small mb-2">{groupsError}</div>
+                )}
+
+                {selectedGroup && (
+                  <div className="bg-white border rounded-2 p-2">
+                    <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                      <input
+                        type="text"
+                        className="form-control form-control-sm"
+                        style={{ maxWidth: 260 }}
+                        placeholder="Search member name or phone..."
+                        value={groupMemberSearch}
+                        onChange={(e) => setGroupMemberSearch(e.target.value)}
+                      />
+                      <div className="d-flex align-items-center gap-2">
+                        <button
+                          type="button"
+                          className="btn btn-link btn-sm p-0 text-decoration-none"
+                          style={{ fontSize: '0.75rem' }}
+                          onClick={() => setExcludedGroupPhones({})}
+                        >
+                          Select All
+                        </button>
+                        <span className="text-muted small">&bull;</span>
+                        <button
+                          type="button"
+                          className="btn btn-link btn-sm text-danger p-0 text-decoration-none"
+                          style={{ fontSize: '0.75rem' }}
+                          onClick={() => {
+                            const next: Record<string, boolean> = {};
+                            selectedGroup.members.forEach((m) => {
+                              next[m.phone] = true;
+                            });
+                            setExcludedGroupPhones(next);
+                          }}
+                        >
+                          Clear All
+                        </button>
+                      </div>
+                    </div>
+
+                    <div
+                      className="border rounded-2 overflow-auto"
+                      style={{ maxHeight: 210 }}
+                    >
+                      {visibleGroupMembers.length === 0 ? (
+                        <div className="text-center text-muted small py-3">
+                          No matching sendable members in this group.
+                        </div>
+                      ) : (
+                        visibleGroupMembers.map((member) => {
+                          const isChecked = !excludedGroupPhones[member.phone];
+                          return (
+                            <label
+                              key={member.phone}
+                              className="d-flex align-items-center justify-content-between px-2 py-1 border-bottom small mb-0"
+                              style={{ cursor: 'pointer' }}
+                            >
+                              <span className="d-flex align-items-center gap-2">
+                                <input
+                                  type="checkbox"
+                                  className="form-check-input mt-0"
+                                  checked={isChecked}
+                                  onChange={(e) => {
+                                    const checked = e.target.checked;
+                                    setExcludedGroupPhones((prev) => {
+                                      const copy = { ...prev };
+                                      if (checked) {
+                                        delete copy[member.phone];
+                                      } else {
+                                        copy[member.phone] = true;
+                                      }
+                                      return copy;
+                                    });
+                                  }}
+                                />
+                                <span className="fw-semibold text-dark">{member.name}</span>
+                                {member.is_admin && (
+                                  <span className="badge bg-primary-subtle text-primary border border-primary-subtle" style={{ fontSize: '0.65rem' }}>
+                                    {member.role}
+                                  </span>
+                                )}
+                              </span>
+                              <span className="font-monospace text-success" style={{ fontSize: '0.75rem' }}>
+                                {formatWhatsAppPhoneDisplay(member.phone)}
+                              </span>
+                            </label>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -1445,7 +1765,7 @@ export default function WhatsappBulkGreetingsTab({
               >
                 {showSampleList
                   ? 'Hide Recipient Preview'
-                  : `Preview First ${preview.sample.length} ${STAFF_SCOPES.has(scope) ? 'Staff Members' : scope === 'custom_numbers' ? 'Recipients' : 'Patients'}`}
+                  : `Preview First ${preview.sample.length} ${STAFF_SCOPES.has(scope) ? 'Staff Members' : scope === 'whatsapp_group' ? 'Group Members' : scope === 'custom_numbers' ? 'Recipients' : 'Patients'}`}
               </button>
             )}
           </div>
@@ -1834,6 +2154,8 @@ export default function WhatsappBulkGreetingsTab({
                   ? 'Broadcast In Progress Above...'
                   : scheduledAt.trim()
                   ? `Schedule for ${preview.unique_count} Recipient${preview.unique_count === 1 ? '' : 's'} (${formatDateTime(scheduledAt)})`
+                  : scope === 'whatsapp_group'
+                  ? `Send Individually to ${preview.unique_count} Group Member${preview.unique_count === 1 ? '' : 's'}`
                   : scope === 'custom_numbers'
                   ? `Send Test Greeting to ${preview.unique_count} Number${preview.unique_count === 1 ? '' : 's'}`
                   : STAFF_SCOPES.has(scope)
@@ -1914,7 +2236,13 @@ export default function WhatsappBulkGreetingsTab({
                       <div>{SCOPE_LABELS[b.scope] || b.scope}</div>
                       <div className="small text-muted">
                         {b.total_recipients}{' '}
-                        {STAFF_SCOPES.has(b.scope) ? 'unique staff' : b.scope === 'custom_numbers' ? 'test numbers' : 'unique patients'}
+                        {STAFF_SCOPES.has(b.scope)
+                          ? 'unique staff'
+                          : b.scope === 'whatsapp_group'
+                          ? `group members${b.filter_consultant ? ` (${b.filter_consultant})` : ''}`
+                          : b.scope === 'custom_numbers'
+                          ? 'test numbers'
+                          : 'unique patients'}
                       </div>
                     </td>
                     <td>
@@ -2006,7 +2334,9 @@ export default function WhatsappBulkGreetingsTab({
                   You are about to send an in-app WhatsApp greeting to{' '}
                   <strong className="text-dark">
                     {preview.unique_count} unique{' '}
-                    {scope === 'custom_numbers'
+                    {scope === 'whatsapp_group'
+                      ? `group member(s)${selectedGroup ? ` from "${selectedGroup.subject}"` : ''}`
+                      : scope === 'custom_numbers'
                       ? 'test number(s)'
                       : STAFF_SCOPES.has(scope)
                       ? 'staff member(s)'

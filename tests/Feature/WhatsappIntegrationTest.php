@@ -917,4 +917,97 @@ class WhatsappIntegrationTest extends TestCase
             'phone_normalized' => '919000099999',
         ]);
     }
+
+    public function test_admin_can_list_whatsapp_groups_and_send_individual_messages_to_selected_members(): void
+    {
+        Http::fake([
+            'http://127.0.0.1:3100/groups' => Http::response([
+                'ok' => true,
+                'status' => 'connected',
+                'groups' => [
+                    [
+                        'id' => '120363000001@g.us',
+                        'subject' => 'Hospital Doctors Group',
+                        'size' => 5,
+                        'is_community' => false,
+                        'is_announce' => false,
+                        'self_excluded' => 1,
+                        'hidden_count' => 1,
+                        'duplicates_merged' => 0,
+                        'admin_count' => 1,
+                        'resolvable_count' => 3,
+                        'members' => [
+                            ['id' => '919111100001@s.whatsapp.net', 'phone' => '919111100001', 'name' => 'Dr. Admin', 'is_admin' => true, 'role' => 'Admin'],
+                            ['id' => '919111100002@s.whatsapp.net', 'phone' => '919111100002', 'name' => 'Dr. Priya', 'is_admin' => false, 'role' => 'Member'],
+                            ['id' => '919111100003@s.whatsapp.net', 'phone' => '919111100003', 'name' => 'Nurse Kavya', 'is_admin' => false, 'role' => 'Member'],
+                        ],
+                    ],
+                ],
+            ], 200),
+            'http://127.0.0.1:3100/send' => Http::response([
+                'ok' => true,
+                'message_id' => 'WA_GRP_01',
+                'jid' => '919111100002@s.whatsapp.net',
+            ], 200),
+        ]);
+
+        // Non-admin blocked from listing joined groups
+        $this->actingAs($this->staff)
+            ->getJson(route('whatsapp.bridge.groups'))
+            ->assertForbidden();
+
+        // Admin lists joined groups
+        $this->actingAs($this->admin)
+            ->getJson(route('whatsapp.bridge.groups'))
+            ->assertOk()
+            ->assertJsonPath('groups.0.id', '120363000001@g.us')
+            ->assertJsonPath('groups.0.resolvable_count', 3)
+            ->assertJsonPath('groups.0.hidden_count', 1);
+
+        // Preview excluding admins and unchecking Nurse Kavya leaves only Dr. Priya
+        $this->actingAs($this->admin)
+            ->postJson(route('whatsapp.broadcast.preview'), [
+                'scope' => 'whatsapp_group',
+                'group_jid' => '120363000001@g.us',
+                'exclude_admins' => true,
+                'excluded_phones' => json_encode(['919111100003']),
+            ])
+            ->assertOk()
+            ->assertJsonPath('unique_count', 1)
+            ->assertJsonPath('hidden_count', 1)
+            ->assertJsonPath('sample.0.patient_name', 'Dr. Priya')
+            ->assertJsonPath('sample.0.phone_normalized', '919111100002');
+
+        // Start & dispatch individual 1-to-1 message
+        $startResp = $this->actingAs($this->admin)
+            ->postJson(route('whatsapp.broadcast.start'), [
+                'title' => 'CME Reminder',
+                'scope' => 'whatsapp_group',
+                'group_jid' => '120363000001@g.us',
+                'exclude_admins' => true,
+                'excluded_phones' => json_encode(['919111100003']),
+                'delay_ms' => 6000,
+                'message_text' => 'Hi {patient_name}, CME meeting starts at 4 PM.',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('broadcast.scope', 'whatsapp_group')
+            ->assertJsonPath('broadcast.filter_consultant', 'Hospital Doctors Group')
+            ->assertJsonPath('broadcast.total_recipients', 1);
+
+        $broadcastId = (int) $startResp->json('broadcast.id');
+
+        $this->actingAs($this->admin)
+            ->postJson(route('whatsapp.broadcast.next', ['broadcast' => $broadcastId]))
+            ->assertOk()
+            ->assertJsonPath('done', true)
+            ->assertJsonPath('log.patient_name', 'Dr. Priya')
+            ->assertJsonPath('log.phone_normalized', '919111100002');
+
+        $this->assertDatabaseMissing('whatsapp_message_logs', [
+            'phone_normalized' => '919111100001',
+        ]);
+        $this->assertDatabaseMissing('whatsapp_message_logs', [
+            'phone_normalized' => '919111100003',
+        ]);
+    }
 }

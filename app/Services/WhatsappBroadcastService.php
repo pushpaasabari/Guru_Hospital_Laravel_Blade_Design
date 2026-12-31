@@ -26,6 +26,7 @@ class WhatsappBroadcastService
         'clinical_staff',
         'other_staff',
         'all_staff',
+        'whatsapp_group',
         'custom_numbers',
     ];
 
@@ -54,6 +55,25 @@ class WhatsappBroadcastService
 
         if ($scope === 'custom_numbers') {
             return $this->resolveCustomNumbersAudience((string) ($filters['custom_numbers'] ?? ''));
+        }
+
+        if ($scope === 'whatsapp_group') {
+            $excludedRaw = (string) ($filters['excluded_phones'] ?? '');
+            $excludedList = [];
+            if ($excludedRaw !== '') {
+                $decoded = json_decode($excludedRaw, true);
+                if (is_array($decoded)) {
+                    $excludedList = $decoded;
+                } else {
+                    $excludedList = preg_split('/[\s,;]+/', $excludedRaw) ?: [];
+                }
+            }
+
+            return $this->resolveWhatsappGroupAudience(
+                trim((string) ($filters['group_jid'] ?? '')),
+                filter_var($filters['exclude_admins'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                $excludedList
+            );
         }
 
         if (in_array($scope, self::STAFF_SCOPES, true)) {
@@ -241,6 +261,127 @@ class WhatsappBroadcastService
             'duplicates_merged' => $duplicatesMerged,
             'recipients' => $uniqueRecipients,
             'sample' => array_slice($uniqueRecipients, 0, 15),
+        ];
+    }
+
+    /**
+     * Resolve individual sendable members from a joined WhatsApp group via the linked bridge.
+     *
+     * @param  array<int, mixed>  $excludedPhones
+     * @return array<string, mixed>
+     */
+    public function resolveWhatsappGroupAudience(
+        string $groupJid,
+        bool $excludeAdmins = false,
+        array $excludedPhones = []
+    ): array {
+        $empty = [
+            'scope' => 'whatsapp_group',
+            'workflow' => 'all',
+            'consultant' => '',
+            'group_name' => '',
+            'total_matched' => 0,
+            'unique_count' => 0,
+            'invalid_skipped' => 0,
+            'duplicates_merged' => 0,
+            'hidden_count' => 0,
+            'admin_count' => 0,
+            'recipients' => [],
+            'sample' => [],
+            'error' => null,
+        ];
+
+        if ($groupJid === '' || !str_ends_with($groupJid, '@g.us')) {
+            $empty['error'] = 'Select a joined WhatsApp group first.';
+            return $empty;
+        }
+
+        $res = app(WhatsappBridgeService::class)->listGroups();
+        if (empty($res['ok']) || !is_array($res['groups'] ?? null)) {
+            $empty['error'] = (string) ($res['error'] ?? 'Could not load WhatsApp groups from bridge.');
+            return $empty;
+        }
+
+        $group = null;
+        foreach ($res['groups'] as $candidate) {
+            if (($candidate['id'] ?? '') === $groupJid) {
+                $group = $candidate;
+                break;
+            }
+        }
+
+        if (!$group) {
+            $empty['error'] = 'Selected WhatsApp group was not found on the connected device.';
+            return $empty;
+        }
+
+        $excludedSet = [];
+        foreach ($excludedPhones as $rawPhone) {
+            $norm = WhatsappMessageLog::normalizeIndianPhone((string) $rawPhone);
+            if ($norm !== '') {
+                $excludedSet[$norm] = true;
+            }
+        }
+
+        $groupName = SecurityInputSanitizer::cleanText((string) ($group['subject'] ?? $groupJid), 120);
+        $hiddenCount = (int) ($group['hidden_count'] ?? 0);
+        $duplicatesMerged = (int) ($group['duplicates_merged'] ?? 0);
+        $adminCount = (int) ($group['admin_count'] ?? 0);
+        $members = is_array($group['members'] ?? null) ? $group['members'] : [];
+
+        $uniqueRecipients = [];
+        $seenPhones = [];
+        $invalidSkipped = $hiddenCount;
+
+        foreach ($members as $member) {
+            $phoneNorm = WhatsappMessageLog::normalizeIndianPhone((string) ($member['phone'] ?? ''));
+            if ($phoneNorm === '') {
+                $invalidSkipped++;
+                continue;
+            }
+            if ($excludeAdmins && !empty($member['is_admin'])) {
+                $invalidSkipped++;
+                continue;
+            }
+            if (isset($excludedSet[$phoneNorm])) {
+                continue;
+            }
+            if (isset($seenPhones[$phoneNorm])) {
+                $duplicatesMerged++;
+                continue;
+            }
+
+            $seenPhones[$phoneNorm] = true;
+            $label = SecurityInputSanitizer::cleanText((string) ($member['name'] ?? ''), 120) ?: ('Member +' . $phoneNorm);
+
+            $uniqueRecipients[] = [
+                'admission_id' => null,
+                'patient_name' => $label,
+                'uhid' => 'WA-GROUP',
+                'ip_no' => !empty($member['is_admin']) ? 'Admin' : 'Member',
+                'consultant' => $groupName,
+                'diagnosis' => '',
+                'procedure' => '',
+                'follow_up' => '',
+                'phone_raw' => $phoneNorm,
+                'phone_normalized' => $phoneNorm,
+            ];
+        }
+
+        return [
+            'scope' => 'whatsapp_group',
+            'workflow' => 'all',
+            'consultant' => $groupName,
+            'group_name' => $groupName,
+            'total_matched' => count($members) + $hiddenCount,
+            'unique_count' => count($uniqueRecipients),
+            'invalid_skipped' => $invalidSkipped,
+            'duplicates_merged' => $duplicatesMerged,
+            'hidden_count' => $hiddenCount,
+            'admin_count' => $adminCount,
+            'recipients' => $uniqueRecipients,
+            'sample' => array_slice($uniqueRecipients, 0, 15),
+            'error' => null,
         ];
     }
 
@@ -433,7 +574,10 @@ class WhatsappBroadcastService
         return DB::transaction(function () use ($actor, $data, $recipients, $attachmentPath, $attachmentName, $attachmentMime) {
             $now = now();
             $scope = (string) ($data['scope'] ?? 'all');
-            $isNonPatientScope = $scope === 'custom_numbers' || in_array($scope, self::STAFF_SCOPES, true);
+            $isNonPatientScope = $scope === 'custom_numbers' || $scope === 'whatsapp_group' || in_array($scope, self::STAFF_SCOPES, true);
+            $storedFilterConsultant = $scope === 'whatsapp_group'
+                ? (SecurityInputSanitizer::cleanNullableText((string) ($data['group_name'] ?? $data['consultant'] ?? ''), 150))
+                : (!$isNonPatientScope ? (trim((string) ($data['consultant'] ?? '')) ?: null) : null);
             $scheduledAt = null;
             if (!empty($data['scheduled_at'])) {
                 $tz = (string) (config('app.timezone') ?: 'Asia/Kolkata');
@@ -450,7 +594,7 @@ class WhatsappBroadcastService
                 'title' => SecurityInputSanitizer::cleanText((string) ($data['title'] ?? 'Patient Greeting'), 120),
                 'scope' => $scope,
                 'filter_workflow' => !$isNonPatientScope && ($data['workflow'] ?? 'all') !== 'all' ? (string) $data['workflow'] : null,
-                'filter_consultant' => !$isNonPatientScope ? (trim((string) ($data['consultant'] ?? '')) ?: null) : null,
+                'filter_consultant' => $storedFilterConsultant,
                 'filter_from_date' => $scope === 'custom_dates' && !empty($data['from_date']) ? $data['from_date'] : null,
                 'filter_to_date' => $scope === 'custom_dates' && !empty($data['to_date']) ? $data['to_date'] : null,
                 'message_template' => (string) $data['message_text'],

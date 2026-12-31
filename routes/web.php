@@ -263,6 +263,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/whatsapp/bridge/connect', [WhatsappController::class, 'bridgeConnect'])->name('whatsapp.bridge.connect');
     Route::post('/whatsapp/bridge/logout', [WhatsappController::class, 'bridgeLogout'])->name('whatsapp.bridge.logout');
     Route::get('/whatsapp/bridge/chats', [WhatsappController::class, 'bridgeChats'])->name('whatsapp.bridge.chats');
+    Route::get('/whatsapp/bridge/groups', [WhatsappController::class, 'bridgeGroups'])->name('whatsapp.bridge.groups');
     Route::get('/whatsapp/bridge/messages', [WhatsappController::class, 'bridgeMessages'])->name('whatsapp.bridge.messages');
     Route::get('/whatsapp/patients', [WhatsappController::class, 'patients'])->name('whatsapp.patients');
     Route::get('/whatsapp/patient-messages', [WhatsappController::class, 'patientMessages'])->name('whatsapp.patient_messages');

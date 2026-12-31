@@ -198,6 +198,14 @@ class WhatsappController extends Controller
         ]);
     }
 
+    public function bridgeGroups(Request $request, WhatsappBridgeService $bridge): JsonResponse
+    {
+        $this->ensureAdmin($request);
+        $result = $bridge->listGroups();
+
+        return response()->json($result, !empty($result['ok']) ? 200 : 409);
+    }
+
     public function bridgeMessages(Request $request): JsonResponse
     {
         return response()->json([
@@ -568,6 +576,9 @@ class WhatsappController extends Controller
             'from_date' => ['nullable', 'date'],
             'to_date' => ['nullable', 'date', 'after_or_equal:from_date'],
             'custom_numbers' => ['nullable', 'string', 'max:4000'],
+            'group_jid' => ['nullable', 'string', 'max:120'],
+            'exclude_admins' => ['nullable', 'boolean'],
+            'excluded_phones' => ['nullable', 'string', 'max:15000'],
         ]);
 
         $audience = $broadcastService->resolveAudience($validated);
@@ -578,6 +589,10 @@ class WhatsappController extends Controller
             'unique_count' => $audience['unique_count'],
             'invalid_skipped' => $audience['invalid_skipped'],
             'duplicates_merged' => $audience['duplicates_merged'],
+            'hidden_count' => $audience['hidden_count'] ?? 0,
+            'admin_count' => $audience['admin_count'] ?? 0,
+            'group_name' => $audience['group_name'] ?? '',
+            'error' => $audience['error'] ?? null,
             'sample' => $audience['sample'],
         ]);
     }
@@ -594,6 +609,9 @@ class WhatsappController extends Controller
             'from_date' => ['nullable', 'date'],
             'to_date' => ['nullable', 'date', 'after_or_equal:from_date'],
             'custom_numbers' => ['nullable', 'string', 'max:4000'],
+            'group_jid' => ['nullable', 'string', 'max:120'],
+            'exclude_admins' => ['nullable', 'boolean'],
+            'excluded_phones' => ['nullable', 'string', 'max:15000'],
             'message_text' => ['required', 'string', 'max:4000'],
             'delay_ms' => ['nullable', 'integer', 'min:2000', 'max:15000'],
             'scheduled_at' => ['nullable', 'date'],
@@ -632,6 +650,7 @@ class WhatsappController extends Controller
         $audience = $broadcastService->resolveAudience($validated);
         if ($audience['unique_count'] === 0) {
             $errMsg = match ($validated['scope']) {
+                'whatsapp_group' => (string) ($audience['error'] ?? 'No sendable members selected from the chosen WhatsApp group.'),
                 'custom_numbers' => 'Enter at least one valid 10-digit or international WhatsApp number for the test group.',
                 'clinical_staff' => 'No active clinical staff members with valid WhatsApp mobile numbers were found.',
                 'other_staff' => 'No active non-clinical (other) staff members with valid WhatsApp mobile numbers were found.',
@@ -643,6 +662,10 @@ class WhatsappController extends Controller
             ]);
         }
 
+        if (!empty($audience['group_name'])) {
+            $validated['group_name'] = (string) $audience['group_name'];
+        }
+
         $validated['message_text'] = $cleanMessage;
         $broadcast = $broadcastService->createCampaign(
             $request->user(),
@@ -652,6 +675,7 @@ class WhatsappController extends Controller
         );
 
         $audienceLabel = match ($broadcast->scope) {
+            'whatsapp_group' => 'WhatsApp group members',
             'custom_numbers' => 'test numbers',
             'clinical_staff' => 'clinical staff',
             'other_staff' => 'other staff',
