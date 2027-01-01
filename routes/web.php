@@ -113,6 +113,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/reports/mrd', [ReportController::class, 'mrd'])->name('reports.mrd');
     Route::get('/reports/birth', [ReportController::class, 'birth'])->name('reports.birth');
     Route::get('/reports/delivery', [ReportController::class, 'delivery'])->name('reports.delivery');
+    Route::get('/reports/family-welfare', [ReportController::class, 'familyWelfare'])->name('reports.family-welfare');
+    Route::put('/reports/family-welfare', [ReportController::class, 'saveFamilyWelfare'])->name('reports.family-welfare.save');
     Route::get('/reports/surgery', [ReportController::class, 'surgery'])->name('reports.surgery');
     Route::get('/reports/medical', [ReportController::class, 'medical'])->name('reports.medical');
     Route::get('/reports/month-wise', [ReportController::class, 'monthWise'])->name('reports.month-wise');

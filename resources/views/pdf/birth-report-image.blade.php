@@ -249,7 +249,7 @@
             <tr>
                 <th class="col-sno" style="text-align: center;">S.No</th>
                 <th class="col-mother">Mother Details</th>
-                <th class="col-dates">Admission / Delivery</th>
+                <th class="col-dates">Birth Date &amp; Time</th>
                 <th class="col-proc">Procedure / Obstetrician</th>
                 <th class="col-baby">Newborn Baby Details</th>
                 <th class="col-status">Status</th>
@@ -258,8 +258,10 @@
         <tbody>
             @forelse($deliveries as $index => $item)
                 @php
-                    $deliveryDt = $item->procedure_at ?: $item->admission_at;
+                    $firstBirthAt = $item->newborns?->firstWhere('birth_at', '!=', null)?->birth_at;
+                    $deliveryDt = $firstBirthAt ?: ($item->procedure_at ?: $item->admission_at);
                     $deliveryDisplay = $deliveryDt ? \Carbon\Carbon::parse($deliveryDt)->format('d.m.Y h:i A') : '—';
+                    $admitDisplay = $item->admission_at ? \Carbon\Carbon::parse($item->admission_at)->format('d.m.Y h:i A') : null;
                     $dischargeDisplay = $item->discharge_at ? \Carbon\Carbon::parse($item->discharge_at)->format('d.m.Y') : null;
                 @endphp
                 <tr>
@@ -275,7 +277,10 @@
                         </div>
                     </td>
                     <td>
-                        <div style="font-weight: 600; color: #0f172a;">{{ $deliveryDisplay }}</div>
+                        <div style="font-weight: 700; color: #0f172a;">{{ $deliveryDisplay }}</div>
+                        @if($admitDisplay)
+                            <div class="meta-line">Adm: {{ $admitDisplay }}</div>
+                        @endif
                         @if($dischargeDisplay)
                             <div class="meta-line">Discharged: {{ $dischargeDisplay }}</div>
                         @endif

@@ -62,7 +62,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapse }: Sidebar
   ];
   const isAnyAdminActive = adminPaths.some((p) => isLinkActive(p));
 
-  const reportPaths = ['/reports/complete', '/reports/day', '/reports/inpatient', '/reports/discharge', '/reports/mrd', '/reports/birth', '/reports/delivery', '/reports/surgery', '/reports/medical', '/reports/month-wise', '/reports'];
+  const reportPaths = ['/reports/complete', '/reports/family-welfare', '/reports/day', '/reports/inpatient', '/reports/discharge', '/reports/mrd', '/reports/birth', '/reports/delivery', '/reports/surgery', '/reports/medical', '/reports/month-wise', '/reports'];
   const isAnyReportActive = reportPaths.some((p) => isLinkActive(p));
 
   const [adminMenuOpen, setAdminMenuOpen] = useState<boolean>(() => {
@@ -452,6 +452,17 @@ export default function Sidebar({ collapsed = false, onToggleCollapse }: Sidebar
                     >
                       <i className="bi bi-clipboard2-heart icon-report-delivery"></i>
                       <span>Delivery Report</span>
+                    </Link>
+
+                    <Link
+                      href="/reports/family-welfare"
+                      prefetch
+                      className={`fg-sidebar-sublink ${isLinkActive('/reports/family-welfare') ? 'active' : ''}`}
+                      onClick={closeMobile}
+                      title="Family Welfare Monthly Progress Report (During the Month)"
+                    >
+                      <i className="bi bi-file-earmark-medical text-danger"></i>
+                      <span>Family Welfare Report</span>
                     </Link>
 
                     <Link

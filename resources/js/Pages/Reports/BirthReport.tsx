@@ -452,8 +452,8 @@ export default function BirthReport({ deliveries, metrics, filters, clinicalStaf
             <thead className="table-light text-muted small text-uppercase" style={{ fontSize: '11px', letterSpacing: '0.04em' }}>
               <tr>
                 <th className="ps-4" style={{ width: '21%' }}>Mother Details</th>
-                <th style={{ width: '15%' }}>Admission / Delivery</th>
-                <th style={{ width: '22%' }}>Procedure / Obstetrician</th>
+                <th style={{ width: '16%' }}>Birth Date &amp; Time</th>
+                <th style={{ width: '21%' }}>Procedure / Obstetrician</th>
                 <th style={{ width: '22%' }}>Newborn Baby Details</th>
                 <th style={{ width: '10%' }}>Status</th>
                 <th className="text-end pe-4" style={{ width: '10%' }}>Actions</th>
@@ -468,7 +468,10 @@ export default function BirthReport({ deliveries, metrics, filters, clinicalStaf
                   </td>
                 </tr>
               ) : (
-                deliveries.data.map((item) => (
+                deliveries.data.map((item) => {
+                  const firstBirthAt = item.newborns?.find((nb) => Boolean(nb.birth_at))?.birth_at;
+                  const displayBirthAt = firstBirthAt || item.procedure_at || item.admission_at;
+                  return (
                   <tr key={item.id}>
                     <td className="ps-4" data-label="Mother Details">
                       <div className="fw-bold text-dark">{item.patient_name}</div>
@@ -477,10 +480,17 @@ export default function BirthReport({ deliveries, metrics, filters, clinicalStaf
                         {item.age && <> &bull; {item.age} Yrs</>}
                       </div>
                     </td>
-                    <td data-label="Admission / Delivery">
-                      <div>{item.procedure_at ? formatDateTime(item.procedure_at) : (item.admission_at ? formatDate(item.admission_at) : '—')}</div>
+                    <td data-label="Birth Date & Time">
+                      <div className="fw-semibold text-dark">
+                        {displayBirthAt ? formatDateTime(displayBirthAt) : '—'}
+                      </div>
+                      {item.admission_at && (
+                        <div className="text-muted small" style={{ fontSize: '11.2px' }}>
+                          Adm: {formatDateTime(item.admission_at)}
+                        </div>
+                      )}
                       {item.discharge_at && (
-                        <div className="text-muted small" style={{ fontSize: '11.5px' }}>
+                        <div className="text-muted small" style={{ fontSize: '11.2px' }}>
                           Discharged: {formatDate(item.discharge_at)}
                         </div>
                       )}
@@ -548,7 +558,8 @@ export default function BirthReport({ deliveries, metrics, filters, clinicalStaf
                       </button>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>

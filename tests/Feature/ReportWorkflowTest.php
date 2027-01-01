@@ -875,6 +875,62 @@ class ReportWorkflowTest extends TestCase
         $this->assertStringStartsWith("\x89PNG\r\n\x1a\n", (string) $imgResp->getContent());
     }
 
+    public function test_birth_report_filters_and_sorts_by_birth_datetime_not_admission_datetime(): void
+    {
+        // Admitted on 31 Dec, baby delivered on 01 Jan at 01:15 AM
+        $crossMidnight = $this->createAdmission([
+            'patient_name' => 'MIDNIGHT MOTHER',
+            'uhid' => 'GH-MID-01',
+            'ip_no' => 'IP-MID-01',
+            'surgery_type' => 'delivery',
+            'admission_at' => '2026-12-31 22:00:00',
+            'procedure_at' => null,
+            'discharge_at' => null,
+        ]);
+        Newborn::create([
+            'admission_id' => $crossMidnight->id,
+            'sex' => 'Male',
+            'birth_at' => '2027-01-01 01:15:00',
+            'birth_weight_kg' => 3.20,
+        ]);
+
+        // Admitted later (01 Jan 00:30), baby delivered earlier (01 Jan 00:50)
+        $laterAdmit = $this->createAdmission([
+            'patient_name' => 'LATER ADMIT MOTHER',
+            'uhid' => 'GH-MID-02',
+            'ip_no' => 'IP-MID-02',
+            'surgery_type' => 'delivery',
+            'admission_at' => '2027-01-01 00:30:00',
+            'procedure_at' => null,
+            'discharge_at' => null,
+        ]);
+        Newborn::create([
+            'admission_id' => $laterAdmit->id,
+            'sex' => 'Female',
+            'birth_at' => '2027-01-01 00:50:00',
+            'birth_weight_kg' => 2.95,
+        ]);
+
+        // December filter excludes MIDNIGHT MOTHER because baby was born on Jan 1
+        $this->actingAs($this->user)
+            ->get('/reports/birth?date_from=2026-12-01&date_to=2026-12-31')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('metrics.total_deliveries', 0)
+                ->has('deliveries.data', 0)
+            );
+
+        // January filter includes both, sorted by birth_at DESC (01:15 before 00:50)
+        $this->actingAs($this->user)
+            ->get('/reports/birth?date_from=2027-01-01&date_to=2027-01-31')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('metrics.total_deliveries', 2)
+                ->where('deliveries.data.0.ip_no', 'IP-MID-01')
+                ->where('deliveries.data.1.ip_no', 'IP-MID-02')
+            );
+    }
+
     public function test_inpatient_report_filters_metrics_and_exports_csv_pdf_and_image(): void
     {
         $nowTz = \Carbon\Carbon::now(config('app.timezone') ?: 'Asia/Kolkata');

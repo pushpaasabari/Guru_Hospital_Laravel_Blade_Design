@@ -311,4 +311,61 @@ class CompleteReportTest extends TestCase
         ])->render();
         $this->assertStringNotContainsString('<div class="pdf-watermark"', $pngHtml);
     }
+
+    public function test_complete_report_uses_birth_datetime_for_delivery_and_birth_sections(): void
+    {
+        // Mother admitted on Dec 31, baby born on Jan 1 at 01:15 AM
+        $adm = Admission::create([
+            'patient_name' => 'MRS. NEWYEAR MOTHER',
+            'uhid' => 'GH-NY-01',
+            'ip_no' => 'IP-NY-01',
+            'admission_at' => '2026-12-31 22:00:00',
+            'procedure_at' => null,
+            'diagnosis' => 'PRIMI | TERM',
+            'procedure_done' => 'NORMAL DELIVERY',
+            'format' => 'general',
+            'surgery_type' => 'delivery',
+            'status' => 'approved',
+            'created_by' => $this->admin->id,
+        ]);
+        Newborn::create([
+            'admission_id' => $adm->id,
+            'sex' => 'Female',
+            'birth_at' => '2027-01-01 01:15:00',
+            'birth_weight_kg' => 3.10,
+        ]);
+
+        // December Complete Report includes the admission cohort row, but 0 births/deliveries
+        $this->actingAs($this->admin)
+            ->get(route('reports.complete', [
+                'date_from' => '2026-12-01',
+                'date_to' => '2026-12-31',
+            ]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('metrics.total_cases', 1)
+                ->where('sectionCounts.delivery', 1)
+                ->where('metrics.babies_total', 0)
+                ->where('abstract.delivery_summary.total_deliveries', 0)
+                ->has('abstract.delivery_rows', 0)
+                ->has('abstract.birth_rows', 0)
+            );
+
+        // January Complete Report has 0 admissions, but 1 delivery and 1 birth (by birth_at)
+        $this->actingAs($this->admin)
+            ->get(route('reports.complete', [
+                'date_from' => '2027-01-01',
+                'date_to' => '2027-01-31',
+            ]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('metrics.total_cases', 0)
+                ->where('metrics.babies_total', 1)
+                ->where('abstract.delivery_summary.total_deliveries', 1)
+                ->has('abstract.delivery_rows', 1)
+                ->where('abstract.delivery_rows.0.ip_no', 'IP-NY-01')
+                ->has('abstract.birth_rows', 1)
+                ->where('abstract.birth_rows.0.ip_no', 'IP-NY-01')
+            );
+    }
 }

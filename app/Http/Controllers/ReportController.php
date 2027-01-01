@@ -5,10 +5,12 @@ namespace App\Http\Controllers;
 use App\Models\Admission;
 use App\Models\AnesthesiaType;
 use App\Models\ClinicalStaff;
+use App\Models\FamilyWelfareMonthlyReport;
 use App\Models\Newborn;
 use App\Services\CompleteReportService;
 use App\Services\DeliveryReportService;
 use App\Services\DocumentPackPdfService;
+use App\Services\FamilyWelfareMonthlyReportService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use App\Support\CsvSanitizer;
@@ -41,6 +43,44 @@ class ReportController extends Controller
             $now->copy()->endOfMonth()->toDateString(),
             $now,
         ];
+    }
+
+    /**
+     * SQL expression resolving an obstetric admission's effective birth date & time:
+     * earliest newborn birth_at, falling back to procedure_at, then admission_at.
+     */
+    protected function effectiveBirthOrderSql(): string
+    {
+        return 'COALESCE((SELECT MIN(birth_at) FROM newborns WHERE newborns.admission_id = admissions.id AND newborns.birth_at IS NOT NULL), procedure_at, admission_at)';
+    }
+
+    /**
+     * Constrain an obstetric query by newborn birth_at, falling back to procedure_at
+     * or admission_at only when no newborn birth_at timestamp is recorded.
+     */
+    protected function applyEffectiveBirthDateBounds(Builder $query, ?string $dateFrom, ?string $dateTo): void
+    {
+        if (!$dateFrom && !$dateTo) {
+            return;
+        }
+
+        $query->where(function (Builder $q) use ($dateFrom, $dateTo) {
+            $q->whereHas('newborns', function (Builder $nb) use ($dateFrom, $dateTo) {
+                $nb->whereNotNull('birth_at');
+                $this->applyDateBounds($nb, 'birth_at', $dateFrom, $dateTo);
+            })->orWhere(function (Builder $fallback) use ($dateFrom, $dateTo) {
+                $fallback->whereDoesntHave('newborns', fn (Builder $nb) => $nb->whereNotNull('birth_at'))
+                    ->where(function (Builder $dt) use ($dateFrom, $dateTo) {
+                        $dt->where(function (Builder $proc) use ($dateFrom, $dateTo) {
+                            $proc->whereNotNull('procedure_at');
+                            $this->applyDateBounds($proc, 'procedure_at', $dateFrom, $dateTo);
+                        })->orWhere(function (Builder $adm) use ($dateFrom, $dateTo) {
+                            $adm->whereNull('procedure_at');
+                            $this->applyDateBounds($adm, 'admission_at', $dateFrom, $dateTo);
+                        });
+                    });
+            });
+        });
     }
 
     /**
@@ -135,12 +175,25 @@ class ReportController extends Controller
         $this->applyDateBounds($query, 'admission_at', $dateFrom, $dateTo);
         $this->applyCommonRegisterFilters($query, $request);
 
+        // Obstetric / birth-date cohort (filtered by newborns.birth_at -> procedure_at -> admission_at)
+        $obstetricQuery = Admission::query()
+            ->where(function (Builder $q) {
+                $q->where('surgery_type', Admission::WORKFLOW_DELIVERY)
+                    ->orWhereHas('newborns');
+            })
+            ->with('newborns')
+            ->orderByRaw($this->effectiveBirthOrderSql() . ' DESC')
+            ->orderByDesc('id');
+        $this->applyEffectiveBirthDateBounds($obstetricQuery, $dateFrom, $dateTo);
+        $this->applyCommonRegisterFilters($obstetricQuery, $request);
+
         [, , $now] = $this->currentMonthWindow();
         $todayIso = $now->toDateString();
         $censusDate = (!$allDates && $dateTo && $dateTo < $todayIso) ? $dateTo : $todayIso;
 
         $allMatches = $this->enrichDayAdmissions($query->get(), $censusDate);
-        $reportData = $reportService->build($allMatches, $dateFrom, $dateTo, $allDates);
+        $obstetricMatches = $this->enrichDayAdmissions($obstetricQuery->get(), $censusDate);
+        $reportData = $reportService->build($allMatches, $dateFrom, $dateTo, $allDates, $obstetricMatches);
         $detailRecords = $reportService->filterDetailSlice($allMatches, $section);
 
         $periodLabel = ($dateFrom || $dateTo)
@@ -235,7 +288,7 @@ class ReportController extends Controller
                 'discharged' => $reportData['metrics']['discharged_count'],
                 'active' => $reportData['metrics']['active_in_ward'],
                 'cancelled' => $reportData['metrics']['cancelled_count'],
-                'delivery' => $reportData['metrics']['delivery_count'],
+                'delivery' => $allMatches->where('surgery_type', Admission::WORKFLOW_DELIVERY)->count(),
                 'surgical' => $reportData['metrics']['surgical_count'],
                 'medical' => $reportData['metrics']['medical_count'],
                 'observation' => $reportData['metrics']['observation_count'],
@@ -911,14 +964,15 @@ class ReportController extends Controller
                     ->orWhereHas('newborns');
             })
             ->with('newborns')
-            ->latest('admission_at');
+            ->orderByRaw($this->effectiveBirthOrderSql() . ' DESC')
+            ->orderByDesc('id');
 
-        // Date range (defaults to current calendar month unless all_dates or explicit dates passed)
+        // Date range (defaults to current calendar month based on newborn birth_at, falling back to procedure_at/admission_at when birth_at is blank)
         $dateRange = $this->resolveDateRangeFilter($request);
         $dateFrom = $dateRange['date_from'];
         $dateTo = $dateRange['date_to'];
         $allDates = $dateRange['all_dates'];
-        $this->applyDateBounds($query, 'admission_at', $dateFrom, $dateTo);
+        $this->applyEffectiveBirthDateBounds($query, $dateFrom, $dateTo);
 
         // Search
         if ($search = trim((string) $request->input('search'))) {
@@ -1622,17 +1676,21 @@ class ReportController extends Controller
                 'Pediatrician',
                 'Total Babies',
                 'Baby 1 Sex',
+                'Baby 1 Birth Date & Time',
                 'Baby 1 Birth Weight (kg)',
                 'Baby 1 APGAR 1m',
                 'Baby 1 APGAR 5m',
                 'Baby 1 Neonatal Care',
                 'Baby 2 Sex',
+                'Baby 2 Birth Date & Time',
                 'Baby 2 Birth Weight (kg)',
             ]));
 
             foreach ($admissions as $adm) {
                 $b1 = $adm->newborns->first();
                 $b2 = $adm->newborns->skip(1)->first();
+                $firstBirthAt = $adm->newborns->firstWhere('birth_at', '!=', null)?->birth_at;
+                $effectiveDeliveryDt = $firstBirthAt ?: ($adm->procedure_at ?: null);
 
                 fputcsv($handle, CsvSanitizer::row([
                     $adm->id,
@@ -1641,18 +1699,20 @@ class ReportController extends Controller
                     $adm->patient_name,
                     $adm->age,
                     $adm->admission_at ? Carbon::parse($adm->admission_at)->format('d.m.Y H:i') : '',
-                    $adm->procedure_at ? Carbon::parse($adm->procedure_at)->format('d.m.Y H:i') : ($b1 && $b1->birth_at ? Carbon::parse($b1->birth_at)->format('d.m.Y H:i') : ''),
+                    $effectiveDeliveryDt ? Carbon::parse($effectiveDeliveryDt)->format('d.m.Y H:i') : '',
                     $adm->procedure_done ?: $adm->procedure_name ?: 'Delivery',
                     $adm->surgeon,
                     $adm->consultant,
                     $adm->pediatrician_name,
                     $adm->newborns->count(),
                     $b1 ? ucfirst((string) $b1->sex) : '',
+                    $b1 && $b1->birth_at ? Carbon::parse($b1->birth_at)->format('d.m.Y H:i') : '',
                     $b1 ? $b1->birth_weight_kg : '',
                     $b1 ? $b1->apgar_1_min : '',
                     $b1 ? $b1->apgar_5_min : '',
                     $b1 ? $b1->neonatal_care : '',
                     $b2 ? ucfirst((string) $b2->sex) : '',
+                    $b2 && $b2->birth_at ? Carbon::parse($b2->birth_at)->format('d.m.Y H:i') : '',
                     $b2 ? $b2->birth_weight_kg : '',
                 ]));
             }
@@ -2560,6 +2620,135 @@ class ReportController extends Controller
             fclose($handle);
         }, $filename, [
             'Content-Type' => 'text/csv',
+        ]);
+    }
+
+    /**
+     * Institutional Monthly Progress Report on Family Welfare Programme (Private Facilities)
+     * — Strictly "During the Month" driven by Select Month (YYYY-MM).
+     */
+    public function familyWelfare(
+        Request $request,
+        FamilyWelfareMonthlyReportService $fwService,
+        DocumentPackPdfService $pdfService
+    ) {
+        $month = $fwService->resolveMonth((string) $request->input('month', ''));
+        $report = $fwService->build($month);
+
+        $exportFormat = strtolower(trim((string) $request->input('export', '')));
+        if ($exportFormat === 'csv') {
+            return $this->exportFamilyWelfareCsv($report, $fwService);
+        }
+
+        if (in_array($exportFormat, ['pdf', 'image'], true)) {
+            $isPdf = $exportFormat === 'pdf';
+            $ext = $isPdf ? 'pdf' : 'png';
+            $contentType = $isPdf ? 'application/pdf' : 'image/png';
+            $filename = "family_welfare_monthly_report_{$month}_" . date('Ymd_His') . ".{$ext}";
+            $title = "FAMILY WELFARE MONTHLY PROGRESS REPORT — {$report['month_label']} ({$report['institution_name']})";
+
+            $logoPath = public_path('images/guru-hospital-logo.png');
+            $logoDataUri = is_file($logoPath)
+                ? 'data:image/png;base64,' . base64_encode((string) file_get_contents($logoPath))
+                : null;
+
+            $html = view('pdf.family-welfare-report', [
+                'report' => $report,
+                'logoDataUri' => $logoDataUri,
+                'isPdf' => $isPdf,
+            ])->render();
+
+            $bytes = $isPdf
+                ? $pdfService->generatePortraitPdfWithPlaywright($html, $title)
+                : $pdfService->generateReportImageWithPlaywright($html, $title);
+
+            return response($bytes, 200, [
+                'Content-Type' => $contentType,
+                'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+                'Content-Length' => strlen($bytes),
+                'Cache-Control' => 'private, no-cache, no-store, must-revalidate',
+                'Pragma' => 'no-cache',
+                'Expires' => '0',
+            ]);
+        }
+
+        return Inertia::render('Reports/FamilyWelfareReport', [
+            'report' => $report,
+        ]);
+    }
+
+    /**
+     * Save manual monthly overrides (e.g., Rural/Urban adjustments, Nirodh, Antara, Chhaya, Religion, SC/ST)
+     * for the selected month without altering underlying admission/newborn records.
+     */
+    public function saveFamilyWelfare(
+        Request $request,
+        FamilyWelfareMonthlyReportService $fwService
+    ) {
+        $validated = $request->validate([
+            'month' => ['required', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/'],
+            'institution_name' => ['nullable', 'string', 'max:180'],
+            'remarks' => ['nullable', 'string', 'max:2000'],
+            'overrides' => ['nullable', 'array'],
+            'reset_to_auto' => ['nullable', 'boolean'],
+        ]);
+
+        $month = $validated['month'];
+        $allowedKeys = array_flip(FamilyWelfareMonthlyReportService::allowedCellKeys());
+
+        $cleanOverrides = [];
+        if (empty($validated['reset_to_auto'])) {
+            foreach ((array) ($validated['overrides'] ?? []) as $key => $val) {
+                if (!isset($allowedKeys[$key]) || $val === null || $val === '') {
+                    continue;
+                }
+                if (is_numeric($val)) {
+                    $intVal = max(0, min(999999, (int) $val));
+                    $cleanOverrides[$key] = $intVal;
+                }
+            }
+        }
+
+        $institutionName = trim((string) ($validated['institution_name'] ?? ''));
+
+        FamilyWelfareMonthlyReport::updateOrCreate(
+            ['report_month' => $month],
+            [
+                'institution_name' => $institutionName !== '' ? $institutionName : FamilyWelfareMonthlyReportService::DEFAULT_INSTITUTION,
+                'overrides' => empty($cleanOverrides) ? null : $cleanOverrides,
+                'remarks' => isset($validated['remarks']) ? trim((string) $validated['remarks']) : null,
+                'updated_by' => $request->user()?->id,
+            ]
+        );
+
+        $message = !empty($validated['reset_to_auto'])
+            ? "Reset all Family Welfare counts for {$month} back to live auto-detected hospital data."
+            : "Saved Family Welfare monthly report adjustments for {$month}.";
+
+        return redirect()
+            ->route('reports.family-welfare', ['month' => $month])
+            ->with('success', $message);
+    }
+
+    /**
+     * CSV Exporter for Institutional Monthly Progress Report on Family Welfare Programme (During the Month).
+     */
+    protected function exportFamilyWelfareCsv(
+        array $report,
+        FamilyWelfareMonthlyReportService $fwService
+    ): StreamedResponse {
+        $filename = "family_welfare_monthly_report_{$report['month']}_" . date('Ymd_His') . '.csv';
+        $rows = $fwService->buildCsvRows($report);
+
+        return response()->streamDownload(function () use ($rows) {
+            echo "\xEF\xBB\xBF";
+            $handle = fopen('php://output', 'w');
+            foreach ($rows as $line) {
+                fputcsv($handle, CsvSanitizer::row($line));
+            }
+            fclose($handle);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
         ]);
     }
 }

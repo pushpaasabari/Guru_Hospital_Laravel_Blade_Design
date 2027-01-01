@@ -971,7 +971,7 @@ export default function CompleteReport({
             <div className="col-12">
               <div className="card border-0 shadow-sm">
                 <div className="card-header bg-white py-2 fw-bold small text-dark d-flex flex-wrap justify-content-between align-items-center gap-2">
-                  <span>8. Delivery &amp; Obstetric Report Summary (Primi / G2–G5 / MTP / Twins)</span>
+                  <span>8. Delivery &amp; Obstetric Report Summary (Primi / G2–G5 / MTP / Twins — by Birth Date)</span>
                   <div className="d-flex flex-wrap gap-1 fw-normal">
                     <span className="badge bg-primary-subtle text-primary border border-primary-subtle">
                       LSCS: {abstract.delivery_summary?.modes?.lscs ?? 0}
@@ -1250,7 +1250,7 @@ export default function CompleteReport({
                 <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
                   <h2 className="h6 fw-bold text-uppercase text-primary mb-0" style={{ letterSpacing: '0.04em' }}>
                     <i className="bi bi-clipboard2-heart me-2"></i>Part C — Delivery Report ({(abstract.delivery_rows || []).length}{' '}
-                    {(abstract.delivery_rows || []).length === 1 ? 'delivery' : 'deliveries'})
+                    {(abstract.delivery_rows || []).length === 1 ? 'delivery' : 'deliveries'} &bull; by Birth Date &amp; Time)
                   </h2>
                 </div>
                 <div className="card border-0 shadow-sm overflow-hidden">
@@ -1260,7 +1260,7 @@ export default function CompleteReport({
                         <tr>
                           <th className="ps-3">#</th>
                           <th>Mother / Identifiers</th>
-                          <th>Admission / Delivery</th>
+                          <th>Birth / Delivery Time</th>
                           <th>Category / Mode</th>
                           <th>Diagnosis / Procedure</th>
                           <th>Obstetrician / Pediatrician</th>
@@ -1364,7 +1364,7 @@ export default function CompleteReport({
                 <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
                   <h2 className="h6 fw-bold text-uppercase text-primary mb-0" style={{ letterSpacing: '0.04em' }}>
                     <i className="bi bi-gender-ambiguous me-2"></i>Part D — Birth Details Register ({(abstract.birth_rows || []).length}{' '}
-                    {(abstract.birth_rows || []).length === 1 ? 'baby' : 'babies'})
+                    {(abstract.birth_rows || []).length === 1 ? 'baby' : 'babies'} &bull; by Birth Date &amp; Time)
                   </h2>
                 </div>
                 <div className="card border-0 shadow-sm overflow-hidden">

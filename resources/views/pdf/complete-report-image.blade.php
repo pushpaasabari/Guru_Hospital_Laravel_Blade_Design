@@ -631,7 +631,7 @@
         </div>
 
         <div class="summary-box" style="margin-bottom:10px;">
-            <div class="summary-box-title">8. Delivery &amp; Obstetric Report Summary (Primi / G2–G5 / MTP / Twins)</div>
+            <div class="summary-box-title">8. Delivery &amp; Obstetric Report Summary (Primi / G2–G5 / MTP / Twins — by Birth Date)</div>
             <table class="sum-table">
                 <thead>
                     <tr>
@@ -808,13 +808,13 @@
 
         @if(in_array($section, ['all', 'delivery'], true))
             <div class="page-break">
-                <div class="part-banner">Part C — Delivery Report ({{ count($deliveryRows) }} {{ count($deliveryRows) === 1 ? 'Delivery' : 'Deliveries' }})</div>
+                <div class="part-banner">Part C — Delivery Report ({{ count($deliveryRows) }} {{ count($deliveryRows) === 1 ? 'Delivery' : 'Deliveries' }} &bull; by Birth Date &amp; Time)</div>
                 <table class="rep-table">
                     <thead>
                         <tr>
                             <th style="width:3%;">#</th>
                             <th style="width:16%;">Mother / Identifiers</th>
-                            <th style="width:14%;">Admission / Delivery</th>
+                            <th style="width:14%;">Birth / Delivery Time</th>
                             <th style="width:13%;">Category / Mode</th>
                             <th style="width:22%;">Diagnosis / Procedure</th>
                             <th style="width:16%;">Obstetrician / Pediatrician</th>
@@ -832,7 +832,7 @@
                                     <div class="meta-line"><span class="mono">{{ $dr['uhid'] }}</span> &bull; <span class="mono">{{ $dr['ip_no'] }}</span></div>
                                 </td>
                                 <td>
-                                    <div class="meta-line"><strong>Del:</strong> {{ $dr['delivery_at'] ? \Carbon\Carbon::parse($dr['delivery_at'])->format('d.m.Y h:i A') : '—' }}</div>
+                                    <div class="meta-line"><strong>Birth:</strong> {{ $dr['delivery_at'] ? \Carbon\Carbon::parse($dr['delivery_at'])->format('d.m.Y h:i A') : '—' }}</div>
                                     <div class="meta-line"><strong>Adm:</strong> {{ $dr['admission_at'] ? \Carbon\Carbon::parse($dr['admission_at'])->format('d.m.Y') : '—' }}</div>
                                     @if($dr['discharge_at'])
                                         <div class="meta-line"><strong>Disch:</strong> {{ \Carbon\Carbon::parse($dr['discharge_at'])->format('d.m.Y') }}</div>
@@ -874,7 +874,7 @@
             </div>
 
             <div style="margin-top:16px; {{ !empty($isPdf) && count($birthRows) > 0 ? 'page-break-inside: avoid;' : '' }}">
-                <div class="part-banner">Part D — Birth Details Register ({{ count($birthRows) }} {{ count($birthRows) === 1 ? 'Baby' : 'Babies' }})</div>
+                <div class="part-banner">Part D — Birth Details Register ({{ count($birthRows) }} {{ count($birthRows) === 1 ? 'Baby' : 'Babies' }} &bull; by Birth Date &amp; Time)</div>
                 <table class="rep-table">
                     <thead>
                         <tr>
